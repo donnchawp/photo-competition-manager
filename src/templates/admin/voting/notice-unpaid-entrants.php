@@ -25,7 +25,7 @@ echo '<p>';
 echo esc_html(
 	sprintf(
 		/* translators: 1: Number of entrants, 2: Comma-separated entrant names */
-		_n( '%1$d entrant hasn\'t paid the entry fee: %2$s.', '%1$d entrants haven\'t paid the entry fee: %2$s.', $count, 'photo-competition-manager' ),
+		_n( '%1$d entrant with entries on the ballot hasn\'t paid the entry fee: %2$s.', '%1$d entrants with entries on the ballot haven\'t paid the entry fee: %2$s.', $count, 'photo-competition-manager' ),
 		$count,
 		implode( ', ', $data['names'] )
 	)
