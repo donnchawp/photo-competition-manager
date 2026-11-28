@@ -708,7 +708,13 @@ class Competition_Settings {
 	 * slug yet, and gets one made from its label, with a number added if a
 	 * renamed grade still holds that slug.
 	 *
+	 * A new slug is a plain key (a-z, 0-9, - and _) so every form that posts
+	 * it keeps it: sanitize_title() %-encodes a label with no Latin spelling,
+	 * such as Greek, and sanitize_text_field() strips that to nothing. A slug
+	 * made %-encoded before 0.5.1 is kept, so its members stay in the grade.
+	 *
 	 * @since 0.4.0
+	 * @since 0.5.1 New slugs are plain keys.
 	 * @param array<int, mixed> $rows Posted grade rows.
 	 * @return array<int, array{label: string, slug: string}>
 	 */
@@ -735,7 +741,7 @@ class Competition_Settings {
 				continue;
 			}
 
-			$base   = sanitize_title( $grade['label'] );
+			$base   = sanitize_key( sanitize_title( $grade['label'] ) );
 			$slug   = $base;
 			$suffix = 1;
 			while ( in_array( $slug, $taken, true ) ) {
