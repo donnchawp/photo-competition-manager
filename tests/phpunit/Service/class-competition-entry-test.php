@@ -282,6 +282,21 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$this->assertFalse( $this->entrants->has( (int) $competition->id, $member ) );
 	}
 
+	/**
+	 * A deactivated member can't be entered, by an admin or by registering:
+	 * they're reactivated first (#325).
+	 */
+	public function test_add_entrant_refuses_a_deactivated_member(): void {
+		$competition = $this->competition( 'Individual', 'selected' );
+		$cat         = $this->member( 'Cat', 'Individual', false );
+
+		$result = $this->entry->add_entrant( $competition, $cat );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'inactive', $result->get_error_code() );
+		$this->assertFalse( $this->entrants->has( (int) $competition->id, $cat ) );
+	}
+
 	public function test_add_entrant_refused_when_open_to_all(): void {
 		$competition = $this->competition( 'Individual', 'all' );
 		$bob         = $this->member( 'Bob' );

@@ -121,6 +121,36 @@ class Competition_Entry {
 	}
 
 	/**
+	 * Why a member can't be entered in a competition, or null when they can.
+	 * The one place the rules live: an admin adding an entrant and someone
+	 * registering both ask it, and each words the answer for its reader.
+	 *
+	 * @since 0.6.0
+	 * @param object $competition Competition row.
+	 * @param object $member      Member row.
+	 * @return string|null 'inactive', 'no_type', 'not_in_type', 'grade_not_used', or null.
+	 */
+	public function entry_refusal( object $competition, object $member ): ?string {
+		if ( empty( $member->active ) ) {
+			return 'inactive';
+		}
+
+		if ( null === $member->type_id ) {
+			return 'no_type';
+		}
+
+		if ( ! $this->in_type( $competition, $member ) ) {
+			return 'not_in_type';
+		}
+
+		if ( ! $this->uses_grade_of( $competition, $member ) ) {
+			return 'grade_not_used';
+		}
+
+		return null;
+	}
+
+	/**
 	 * Whether a member's type is the competition's type.
 	 *
 	 * @param object $competition Competition row.
@@ -211,7 +241,7 @@ class Competition_Entry {
 	 *
 	 * @param object $competition Competition row.
 	 * @param int    $member_id   Member ID.
-	 * @return true|WP_Error 'entry_closed', 'not_selected_mode', 'missing_member', 'no_type', 'not_in_type', 'grade_not_used', or
+	 * @return true|WP_Error 'entry_closed', 'not_selected_mode', 'missing_member', a code from entry_refusal(), or
 	 *                       'upload_link_not_sent' when they were entered but the link didn't go.
 	 */
 	public function add_entrant( object $competition, int $member_id ) {
@@ -225,38 +255,21 @@ class Competition_Entry {
 			return new WP_Error( 'missing_member', __( 'Member not found.', 'photo-competition-manager' ) );
 		}
 
-		if ( null === $member->type_id ) {
-			return new WP_Error(
-				'no_type',
-				sprintf(
-					/* translators: %s: Member name */
-					__( '%s has no type. Give them one on the Members screen first.', 'photo-competition-manager' ),
-					$member->name
-				)
+		$refusal = $this->entry_refusal( $competition, $member );
+		if ( null !== $refusal ) {
+			$messages = array(
+				/* translators: %s: Member name */
+				'inactive'       => __( '%s is deactivated. Reactivate them on the Members screen first.', 'photo-competition-manager' ),
+				/* translators: %s: Member name */
+				'no_type'        => __( '%s has no type. Give them one on the Members screen first.', 'photo-competition-manager' ),
+				// A competition's entrants come from its type, which can have its own rules, such as clubs entering.
+				/* translators: %s: Member name */
+				'not_in_type'    => __( '%s is a member of another type. Change their type on the Members screen first.', 'photo-competition-manager' ),
+				/* translators: %s: Member name */
+				'grade_not_used' => __( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
 			);
-		}
 
-		// A competition's entrants come from its type, which can have its own rules, such as clubs entering.
-		if ( ! $this->in_type( $competition, $member ) ) {
-			return new WP_Error(
-				'not_in_type',
-				sprintf(
-					/* translators: %s: Member name */
-					__( '%s is a member of another type. Change their type on the Members screen first.', 'photo-competition-manager' ),
-					$member->name
-				)
-			);
-		}
-
-		if ( ! $this->uses_grade_of( $competition, $member ) ) {
-			return new WP_Error(
-				'grade_not_used',
-				sprintf(
-					/* translators: %s: Member name */
-					__( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
-					$member->name
-				)
-			);
+			return new WP_Error( $refusal, sprintf( $messages[ $refusal ], $member->name ) );
 		}
 
 		$this->entrants->add( (int) $competition->id, $member_id );
