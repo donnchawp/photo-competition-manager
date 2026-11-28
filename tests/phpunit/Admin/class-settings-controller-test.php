@@ -210,6 +210,25 @@ class Settings_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * A grade named in Greek before 0.5.1 has a %-encoded slug. Saving
+	 * Settings keeps it, so its members stay in the grade.
+	 */
+	public function test_saving_keeps_a_grade_slug_made_before_slugs_were_plain_keys(): void {
+		$old_slug = sanitize_title( 'Αρχάριος' );
+		$member   = Member_Fixtures::insert_with_grade( 'Eleni', 'eleni@example.com', $old_slug );
+
+		$rows   = $this->default_grade_rows();
+		$rows[] = array(
+			'label' => 'Αρχάριος',
+			'slug'  => $old_slug,
+		);
+		$this->save_grades( $rows );
+
+		$this->assertSame( $old_slug, $this->saved_grades()[3]['slug'] );
+		$this->assertSame( $old_slug, $this->grade_of( $member ) );
+	}
+
+	/**
 	 * After a rename, a new grade can take the old name. Its slug is made
 	 * unique because the renamed grade kept the old one.
 	 */
