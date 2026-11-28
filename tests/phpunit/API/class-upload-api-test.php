@@ -192,7 +192,7 @@ class Upload_API_Test extends WP_UnitTestCase {
 		$response = rest_do_request( $this->change_categories_request( $request->get_param( 'token' ), array( $colour => 'black-white' ) ) );
 
 		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'That would leave Black & White with 2 entries, but the limit is 1.', $response->get_data()['message'] );
+		$this->assertSame( 'That would leave Mono with 2 entries, but the limit is 1.', $response->get_data()['message'] );
 		$this->assertSame( 'colour', $images->find( $colour )->category );
 		$this->assertSame( array(), ( new Logs_Repository() )->find_by_competition( (int) $token->competition_id, 50, 0, array( 'event_type' => 'category_change_failed' ) ) );
 	}

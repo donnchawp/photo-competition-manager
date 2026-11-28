@@ -153,7 +153,7 @@ class Competition_Settings {
 				),
 				array(
 					'slug'  => 'black-white',
-					'label' => __( 'Black & White', 'photo-competition-manager' ),
+					'label' => __( 'Mono', 'photo-competition-manager' ),
 					'quota' => 1,
 				),
 			),
