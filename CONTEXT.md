@@ -15,7 +15,7 @@ The link between a member and the competition type they belong to. A member has 
 _Avoid_: Membership, group
 
 **Deactivated member**:
-A member who has left but whose record and history stay. They get no upload or voting links and can't upload or vote, and an admin can make them active again.
+A member who has left but whose record and history stay. They get no upload or voting links, can't upload or vote, and can't be added as an entrant or register; an admin can make them active again.
 _Avoid_: Archived member, former member (that's a deleted one)
 
 **Deleting a member**:
@@ -45,7 +45,7 @@ An image a member has entered in one category of a competition. It has an entry 
 _Avoid_: Submission, image (for the record)
 
 **Entrant**:
-A member who may enter a competition. A competition is either open to everyone in its type, where every active member tagged with the type is an entrant, or for selected entrants only, where an admin picks them from the type's members. Either way an entrant's grade must be one the type uses. In a selected-entrants competition an admin can add and remove entrants, and both stop once voting starts. If uploads are open, a new entrant is sent their upload link. An entrant can be removed only if they have no entries, and removing one revokes their link. An admin can create a member and enter them in one step. Only entrants get upload links and reminders, and only entrants can upload, on the upload page or through the API. In a competition open to everyone only active members of the type, in a grade it uses, can ask for a voting link; in a selected-entrants one only entrants can. When voting opens, the "voting opened" email goes to the type's active members with an email when members vote with the password. When voting links are emailed, those who may enter (the entrants, in a selected-entrants competition) are sent their voting link instead, and no "voting opened" email. Emailing the results link to all members goes to the type's active members.
+A member who may enter a competition. A competition is either open to everyone in its type, where every active member tagged with the type is an entrant, or for selected entrants only, where an admin picks them from the type's active members. Either way an entrant's grade must be one the type uses. In a selected-entrants competition an admin can add and remove entrants, and both stop once voting starts. If uploads are open, a new entrant is sent their upload link. An entrant can be removed only if they have no entries, and removing one revokes their link. An admin can create a member and enter them in one step. Only entrants get upload links and reminders, and only entrants can upload, on the upload page or through the API. In a competition open to everyone only active members of the type, in a grade it uses, can ask for a voting link; in a selected-entrants one only entrants can. When voting opens, the "voting opened" email goes to the type's active members with an email when members vote with the password. When voting links are emailed, those who may enter (the entrants, in a selected-entrants competition) are sent their voting link instead, and no "voting opened" email. Emailing the results link to all members goes to the type's active members.
 _Avoid_: Participant, contestant
 
 **Registration**:

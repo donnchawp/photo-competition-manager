@@ -26,6 +26,38 @@ use WP_Error;
 class Competition_Entry {
 
 	/**
+	 * Why a member can't enter: deactivated.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const INACTIVE = 'inactive';
+
+	/**
+	 * Why a member can't enter: they have no type.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const NO_TYPE = 'no_type';
+
+	/**
+	 * Why a member can't enter: their type isn't the competition's.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const NOT_IN_TYPE = 'not_in_type';
+
+	/**
+	 * Why a member can't enter: the competition's type doesn't use their grade.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const GRADE_NOT_USED = 'grade_not_used';
+
+	/**
 	 * Entrants repository.
 	 *
 	 * @var Entrants_Repository
@@ -122,29 +154,30 @@ class Competition_Entry {
 
 	/**
 	 * Why a member can't be entered in a competition, or null when they can.
-	 * The one place the rules live: an admin adding an entrant and someone
-	 * registering both ask it, and each words the answer for its reader.
+	 * An admin adding an entrant and someone registering both ask it, and
+	 * each words the answer for its reader.
 	 *
 	 * @since 0.6.0
 	 * @param object $competition Competition row.
 	 * @param object $member      Member row.
-	 * @return string|null 'inactive', 'no_type', 'not_in_type', 'grade_not_used', or null.
+	 * @return string|null One of the INACTIVE, NO_TYPE, NOT_IN_TYPE or GRADE_NOT_USED codes, or null.
 	 */
 	public function entry_refusal( object $competition, object $member ): ?string {
 		if ( empty( $member->active ) ) {
-			return 'inactive';
+			return self::INACTIVE;
 		}
 
 		if ( null === $member->type_id ) {
-			return 'no_type';
+			return self::NO_TYPE;
 		}
 
+		// A competition's entrants come from its type, which can have its own rules, such as clubs entering.
 		if ( ! $this->in_type( $competition, $member ) ) {
-			return 'not_in_type';
+			return self::NOT_IN_TYPE;
 		}
 
 		if ( ! $this->uses_grade_of( $competition, $member ) ) {
-			return 'grade_not_used';
+			return self::GRADE_NOT_USED;
 		}
 
 		return null;
@@ -259,14 +292,13 @@ class Competition_Entry {
 		if ( null !== $refusal ) {
 			$messages = array(
 				/* translators: %s: Member name */
-				'inactive'       => __( '%s is deactivated. Reactivate them on the Members screen first.', 'photo-competition-manager' ),
+				self::INACTIVE       => __( '%s is deactivated. Reactivate them on the Members screen first.', 'photo-competition-manager' ),
 				/* translators: %s: Member name */
-				'no_type'        => __( '%s has no type. Give them one on the Members screen first.', 'photo-competition-manager' ),
-				// A competition's entrants come from its type, which can have its own rules, such as clubs entering.
+				self::NO_TYPE        => __( '%s has no type. Give them one on the Members screen first.', 'photo-competition-manager' ),
 				/* translators: %s: Member name */
-				'not_in_type'    => __( '%s is a member of another type. Change their type on the Members screen first.', 'photo-competition-manager' ),
+				self::NOT_IN_TYPE    => __( '%s is a member of another type. Change their type on the Members screen first.', 'photo-competition-manager' ),
 				/* translators: %s: Member name */
-				'grade_not_used' => __( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
+				self::GRADE_NOT_USED => __( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
 			);
 
 			return new WP_Error( $refusal, sprintf( $messages[ $refusal ], $member->name ) );

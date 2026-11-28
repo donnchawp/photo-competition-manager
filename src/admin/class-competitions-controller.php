@@ -833,23 +833,13 @@ class Competitions_Controller {
 
 	/**
 	 * Enter a member whose email was typed into "Add a new member", as if they'd
-	 * been picked. An inactive member isn't entered, since they couldn't upload.
+	 * been picked.
 	 *
 	 * @param object $competition Competition row.
 	 * @param object $member      The member holding that email.
 	 * @return void
 	 */
 	private function enter_existing_member( object $competition, object $member ): void {
-		if ( empty( $member->active ) ) {
-			$this->queue_notice(
-				'inactive_member',
-				/* translators: %s: Member name */
-				sprintf( __( '%s is an inactive member. Reactivate them on the Members screen, then add them as an entrant.', 'photo-competition-manager' ), $member->name ),
-				'error'
-			);
-			return;
-		}
-
 		$result = $this->entry->add_entrant( $competition, (int) $member->id );
 		$this->entrant_notice(
 			$result,
