@@ -292,7 +292,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$result = $this->entry->add_entrant( $competition, $cat );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'inactive', $result->get_error_code() );
+		$this->assertSame( 'inactive_member', $result->get_error_code() );
 		$this->assertFalse( $this->entrants->has( (int) $competition->id, $cat ) );
 	}
 

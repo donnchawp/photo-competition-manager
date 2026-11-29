@@ -2400,7 +2400,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertCount( 1, $members->find_all_by_email( 'ann@example.com' ) );
 		$this->assertSame( array(), ( new Entrants_Repository() )->member_ids( $id ) );
-		$this->assertSame( array( 'inactive' ), $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertSame( array( 'inactive_member' ), $this->settings_error_codes( 'photo_competition_manager' ) );
 	}
 
 	public function test_create_member_with_a_bad_email_shows_the_error(): void {

@@ -31,7 +31,7 @@ class Competition_Entry {
 	 * @since 0.6.0
 	 * @var string
 	 */
-	const INACTIVE = 'inactive';
+	const INACTIVE = 'inactive_member';
 
 	/**
 	 * Why a member can't enter: they have no type.
@@ -211,7 +211,7 @@ class Competition_Entry {
 			array_filter(
 				$this->members->find_by_type( (int) $competition->type_id ),
 				function ( $member ) use ( $competition, $entrants ) {
-					return ! isset( $entrants[ (int) $member->id ] ) && $this->uses_grade_of( $competition, $member );
+					return ! isset( $entrants[ (int) $member->id ] ) && null === $this->entry_refusal( $competition, $member );
 				}
 			)
 		);
