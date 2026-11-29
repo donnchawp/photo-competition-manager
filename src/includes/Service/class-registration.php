@@ -414,19 +414,19 @@ class Registration {
 				: sprintf( __( 'The grade you chose isn\'t one %s uses any more. Register again and choose another.', 'photo-competition-manager' ), $title );
 		}
 
-		if ( empty( $member->active ) ) {
+		$refusal = $this->entry->entry_refusal( $competition, $member );
+		if ( Competition_Entry::INACTIVE === $refusal ) {
 			return __( 'This email address belongs to a deactivated member. Ask the competition organiser to reactivate it.', 'photo-competition-manager' );
 		}
 
-		// A member must have a type. Nothing says whether one with none is a
-		// person or a club, so registering mustn't decide it.
-		if ( null === $member->type_id ) {
+		// Nothing says whether a member with no type is a person or a club, so registering mustn't decide it.
+		if ( Competition_Entry::NO_TYPE === $refusal ) {
 			/* translators: %s: Competition title */
 			return sprintf( __( 'This email address belongs to a member with no type, so it can\'t register for %s. Ask the competition organiser to give it a type.', 'photo-competition-manager' ), $title );
 		}
 
 		// A member has one type, and only an admin changes it.
-		if ( (int) $competition->type_id !== (int) $member->type_id ) {
+		if ( Competition_Entry::NOT_IN_TYPE === $refusal ) {
 			$type      = $this->types->find( (int) $member->type_id );
 			$is_a_club = $type && Competition_Settings::type_is_interclub( $type );
 			$interclub = Competition_Settings::is_interclub( $competition );
@@ -443,7 +443,7 @@ class Registration {
 			return sprintf( __( 'This email address belongs to a member of %2$s, so it can\'t register for %1$s. Ask the competition organiser if you should be moved.', 'photo-competition-manager' ), $title, $type ? $type->name : '' );
 		}
 
-		if ( ! $this->entry->uses_grade_of( $competition, $member ) ) {
+		if ( Competition_Entry::GRADE_NOT_USED === $refusal ) {
 			/* translators: %s: Competition title */
 			return sprintf( __( 'Your grade isn\'t one %s uses, so you can\'t enter it. Ask the competition organiser if you think your grade is wrong.', 'photo-competition-manager' ), $title );
 		}
