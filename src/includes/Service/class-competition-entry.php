@@ -155,7 +155,9 @@ class Competition_Entry {
 	/**
 	 * Why a member can't be entered in a competition, or null when they can.
 	 * An admin adding an entrant and someone registering both ask it, and
-	 * each words the answer for its reader.
+	 * each words the answer for its reader. The Entrants picker asks it too,
+	 * though its list already holds only active members of the type, so
+	 * there only the grade can rule someone out.
 	 *
 	 * @since 0.6.0
 	 * @param object $competition Competition row.
@@ -301,7 +303,10 @@ class Competition_Entry {
 				self::GRADE_NOT_USED => __( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
 			);
 
-			return new WP_Error( $refusal, sprintf( $messages[ $refusal ], $member->name ) );
+			/* translators: %s: Member name */
+			$message = $messages[ $refusal ] ?? __( '%s can\'t enter this competition.', 'photo-competition-manager' );
+
+			return new WP_Error( $refusal, sprintf( $message, $member->name ) );
 		}
 
 		$this->entrants->add( (int) $competition->id, $member_id );
