@@ -340,14 +340,14 @@ class Registration {
 			return self::outcome( 'invalid', __( 'This link has expired or has already been used. Register again to get a new one.', 'photo-competition-manager' ) );
 		}
 
-		$competition = $registration->competition;
-		$title       = $this->labels->title_for_everyone( $competition );
-		$member      = $this->members->find_by_email( (string) $registration->email );
-
-		$blocked = $this->blocker( $registration, $title, $member );
+		$blocked = $this->wont_enter( $registration );
 		if ( null !== $blocked ) {
 			return $blocked;
 		}
+
+		$competition = $registration->competition;
+		$title       = $this->labels->title_for_everyone( $competition );
+		$member      = $this->members->find_by_email( (string) $registration->email );
 
 		/* translators: %s: Competition title */
 		$outcome = self::outcome( 'registered', sprintf( __( "You're entered in %s. We've emailed you the details.", 'photo-competition-manager' ), $title ) );
@@ -375,24 +375,9 @@ class Registration {
 	 * @return array{status: string, message: string}|null Status 'already_entrant' or 'refused', or null.
 	 */
 	public function wont_enter( object $registration ): ?array {
-		return $this->blocker(
-			$registration,
-			$this->labels->title_for_everyone( $registration->competition ),
-			$this->members->find_by_email( (string) $registration->email )
-		);
-	}
-
-	/**
-	 * Why a registration can't enter anyone: they're already an entrant, or
-	 * it's refused.
-	 *
-	 * @param object      $registration Registration row, with its competition.
-	 * @param string      $title        Competition title.
-	 * @param object|null $member       The member holding its address, if any.
-	 * @return array{status: string, message: string}|null
-	 */
-	private function blocker( object $registration, string $title, ?object $member ): ?array {
 		$competition = $registration->competition;
+		$title       = $this->labels->title_for_everyone( $competition );
+		$member      = $this->members->find_by_email( (string) $registration->email );
 
 		// First, so an entrant an admin has since moved to another type isn't told they can't register.
 		if ( $member && $this->entrants->has( (int) $competition->id, (int) $member->id ) ) {

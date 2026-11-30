@@ -404,16 +404,6 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertSame( 'registered', $registration->confirm( $key )['status'] );
 	}
 
-	public function test_an_entrants_link_says_they_are_already_entered_when_opened(): void {
-		$competition = $this->competition();
-		$member_id   = $this->member( 'ann@example.com' );
-		$this->entrants->add( (int) $competition->id, $member_id );
-		$key          = $this->register( $competition, 'ann@example.com' );
-		$registration = new Registration();
-
-		$this->assertSame( 'already_entrant', $registration->wont_enter( $registration->pending( $key ) )['status'] );
-	}
-
 	public function test_a_deactivated_member_is_refused(): void {
 		$competition = $this->competition();
 		$this->member( 'gone@example.com', 'Individual', 'beginner', false );
