@@ -80,7 +80,7 @@ class Competition_Labels {
 	 * The name of a grade recorded in a competition's results: "Ungraded" for
 	 * an entry ranked without one, as the results page shows it.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 * @param object $competition Competition row.
 	 * @param string $grade_slug  Recorded grade slug, '' when ungraded.
 	 * @return string

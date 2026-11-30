@@ -156,7 +156,8 @@ class Member_Deletion {
 	 *
 	 * Each page deletes one member record, so a member with many entries can't
 	 * run a request out of time. Every record holding the address goes, whether
-	 * or not it's marked as deactivated.
+	 * or not it's marked as deactivated. With no member, it deletes the log rows
+	 * about the address, such as a judge's or one registered and never confirmed.
 	 *
 	 * @param string $email Email address.
 	 * @param int    $page  Page, from 1; each page deletes the first record left.
@@ -171,8 +172,15 @@ class Member_Deletion {
 			'done'           => true,
 		);
 
+		// An address with no member can still be in the log, such as one someone registered and never confirmed.
 		$members = $this->members->find_all_by_email( $email );
 		if ( ! $members ) {
+			$deleted = $this->logs->delete_about_emails( Members_Repository::email_forms( $email ) );
+			if ( false === $deleted ) {
+				return new WP_Error( 'db_delete_failed', __( 'Could not delete the log entries about this address. Try again.', 'photo-competition-manager' ) );
+			}
+
+			$response['items_removed'] = $deleted > 0;
 			return $response;
 		}
 

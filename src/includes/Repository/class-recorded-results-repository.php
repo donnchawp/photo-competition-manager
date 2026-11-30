@@ -74,7 +74,7 @@ class Recorded_Results_Repository extends Abstract_Repository {
 	/**
 	 * A competition's recorded rows, every category's.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param int $competition_id Competition ID.
 	 * @return array<int, object>
@@ -98,7 +98,7 @@ class Recorded_Results_Repository extends Abstract_Repository {
 	 * was, which matters because a record can't be made again once entries or
 	 * members have gone.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param array<int, array{id: int, grade: string, position: int}> $rows Row IDs with their new grade and position.
 	 * @return true|WP_Error
