@@ -35,9 +35,10 @@ class Registration_Shortcode {
 	const CONFIRM = 'photo_comp_registration_confirm';
 
 	/**
-	 * Field a bot fills in and a person never sees.
+	 * Field a bot fills in and a person never sees. Named so autofill doesn't
+	 * recognise it: a filled one gets the usual reply and sends nothing.
 	 */
-	const HONEYPOT = 'photo_comp_website';
+	const HONEYPOT = 'photo_comp_hp';
 
 	/**
 	 * Registration, made when the page is shown: the shortcode is set up on every request.
@@ -303,9 +304,9 @@ class Registration_Shortcode {
 							<?php endforeach; ?>
 						</select>
 					</p>
-					<p class="photo-comp-registration-website" aria-hidden="true" style="position: absolute; left: -9999px;">
-						<label for="photo-comp-registration-website-<?php echo esc_attr( (string) $id ); ?>"><?php esc_html_e( 'Leave this empty', 'photo-competition-manager' ); ?></label>
-						<input type="text" id="photo-comp-registration-website-<?php echo esc_attr( (string) $id ); ?>" name="<?php echo esc_attr( self::HONEYPOT ); ?>" value="" tabindex="-1" autocomplete="off" />
+					<p class="photo-comp-registration-hp" aria-hidden="true" style="position: absolute; left: -9999px;">
+						<label for="photo-comp-registration-hp-<?php echo esc_attr( (string) $id ); ?>"><?php esc_html_e( 'Leave this empty', 'photo-competition-manager' ); ?></label>
+						<input type="text" id="photo-comp-registration-hp-<?php echo esc_attr( (string) $id ); ?>" name="<?php echo esc_attr( self::HONEYPOT ); ?>" value="" tabindex="-1" autocomplete="off" />
 					</p>
 					<p>
 						<button type="submit" name="photo_comp_register" value="1" class="button"><?php esc_html_e( 'Register', 'photo-competition-manager' ); ?></button>

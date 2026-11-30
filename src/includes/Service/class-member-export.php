@@ -330,8 +330,21 @@ class Member_Export {
 			$emails = array_merge( $emails, Members_Repository::email_forms( $member->email ) );
 		}
 
+		return self::log_items_about( wp_list_pluck( $members, 'id' ), $emails );
+	}
+
+	/**
+	 * The date and kind of each log row about some members or email
+	 * addresses, such as an address that registered but never confirmed.
+	 *
+	 * @since 0.6.0
+	 * @param int[]    $member_ids Member IDs.
+	 * @param string[] $emails     Email addresses.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function log_items_about( array $member_ids, array $emails ): array {
 		$items = array();
-		foreach ( ( new Logs_Repository() )->find_about_members( wp_list_pluck( $members, 'id' ), $emails ) as $row ) {
+		foreach ( ( new Logs_Repository() )->find_about_members( $member_ids, $emails ) as $row ) {
 			$type = (string) $row->event_type;
 			$kind = 'email' === $row->event_category ? Email_Kinds::get( self::OLD_EMAIL_KINDS[ $type ] ?? $type ) : null;
 
