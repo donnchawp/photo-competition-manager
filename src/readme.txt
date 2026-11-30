@@ -4,7 +4,7 @@ Tags: competitions, photography, voting, shortcodes, member management
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.0
+Stable tag: 0.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -206,7 +206,7 @@ Members and judges are included in **Tools → Export Personal Data** and **Tool
 
 == Changelog ==
 
-= 0.6.0 (unreleased) =
+= 0.6.0 =
 * **Before you upgrade**
   * A member now has one type. The upgrade keeps one type for a member tagged with several: a club type if they have one, otherwise the oldest. Each type removed is logged. Check **Competitions → Members** afterwards if you tagged members with more than one type
 * **Entry fees and registration**
