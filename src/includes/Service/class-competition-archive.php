@@ -112,7 +112,7 @@ class Competition_Archive {
 	 * winners. Both default to off.
 	 *
 	 * @since 0.5.0
-	 * @since 0.5.1 It's on when the club's results are public with past competitions.
+	 * @since 0.6.0 It's on when the club's results are public with past competitions.
 	 *
 	 * @return array{enabled: bool, show_winners: bool}
 	 */
@@ -127,9 +127,9 @@ class Competition_Archive {
 	}
 
 	/**
-	 * Whether the archive was on before 0.5.1, when it had its own switch.
+	 * Whether the archive was on before 0.6.0, when it had its own switch.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @return bool
 	 */
@@ -144,7 +144,7 @@ class Competition_Archive {
 	 * is the club's results choice (Public_Results).
 	 *
 	 * @since 0.5.0
-	 * @since 0.5.1 Takes only whether it shows winners.
+	 * @since 0.6.0 Takes only whether it shows winners.
 	 *
 	 * @param bool $show_winners Whether it shows positions and scores.
 	 * @return void

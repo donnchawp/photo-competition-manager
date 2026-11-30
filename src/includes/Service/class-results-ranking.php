@@ -337,7 +337,7 @@ class Results_Ranking {
 	 * competition. A grade must be one of the club's, unless it's the one
 	 * already recorded. Members with no recorded entries are ignored.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param object             $competition Competition row.
 	 * @param array<int, string> $grades      Member ID => grade slug.
@@ -410,7 +410,7 @@ class Results_Ranking {
 	 * The grade each member's entries are recorded in, in a competition.
 	 * Members deleted since aren't in it.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param object $competition Competition row.
 	 * @return array<int, string> Member ID => grade slug, '' for ungraded.
