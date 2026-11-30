@@ -344,15 +344,9 @@ class Registration {
 		$title       = $this->labels->title_for_everyone( $competition );
 		$member      = $this->members->find_by_email( (string) $registration->email );
 
-		// First, so an entrant an admin has since moved to another type isn't told they can't register.
-		if ( $member && $this->entrants->has( (int) $competition->id, (int) $member->id ) ) {
-			/* translators: %s: Competition title */
-			return self::outcome( 'already_entrant', sprintf( __( "You're already entered in %s, so nothing has changed.", 'photo-competition-manager' ), $title ) );
-		}
-
-		$refusal = $this->refusal( $competition, $title, $registration, $member );
-		if ( null !== $refusal ) {
-			return self::outcome( 'refused', $refusal );
+		$blocked = $this->blocker( $registration, $title, $member );
+		if ( null !== $blocked ) {
+			return $blocked;
 		}
 
 		/* translators: %s: Competition title */
@@ -369,6 +363,46 @@ class Registration {
 		$this->remember_use( $used_key, (int) $competition->id, (int) $member->id, $outcome );
 
 		return $outcome;
+	}
+
+	/**
+	 * Why confirming a registration wouldn't enter anyone, as confirm()
+	 * would answer, or null when it would. Changes nothing, so the page an
+	 * emailed link opens can show it in place of the Confirm button.
+	 *
+	 * @since 0.6.0
+	 * @param object $registration Registration row from pending().
+	 * @return array{status: string, message: string}|null Status 'already_entrant' or 'refused', or null.
+	 */
+	public function wont_enter( object $registration ): ?array {
+		return $this->blocker(
+			$registration,
+			$this->labels->title_for_everyone( $registration->competition ),
+			$this->members->find_by_email( (string) $registration->email )
+		);
+	}
+
+	/**
+	 * Why a registration can't enter anyone: they're already an entrant, or
+	 * it's refused.
+	 *
+	 * @param object      $registration Registration row, with its competition.
+	 * @param string      $title        Competition title.
+	 * @param object|null $member       The member holding its address, if any.
+	 * @return array{status: string, message: string}|null
+	 */
+	private function blocker( object $registration, string $title, ?object $member ): ?array {
+		$competition = $registration->competition;
+
+		// First, so an entrant an admin has since moved to another type isn't told they can't register.
+		if ( $member && $this->entrants->has( (int) $competition->id, (int) $member->id ) ) {
+			/* translators: %s: Competition title */
+			return self::outcome( 'already_entrant', sprintf( __( "You're already entered in %s, so nothing has changed.", 'photo-competition-manager' ), $title ) );
+		}
+
+		$refusal = $this->refusal( $competition, $title, $registration, $member );
+
+		return null === $refusal ? null : self::outcome( 'refused', $refusal );
 	}
 
 	/**

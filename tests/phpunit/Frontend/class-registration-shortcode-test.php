@@ -172,6 +172,27 @@ class Registration_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertTrue( $this->is_entrant( 'new@example.com' ) );
 	}
 
+	public function test_opening_a_refused_link_shows_why_instead_of_the_confirm_button(): void {
+		( new Members_Repository() )->create(
+			array(
+				'name'    => 'Gone',
+				'email'   => 'new@example.com',
+				'grade'   => 'beginner',
+				'active'  => false,
+				'type_id' => Type_Fixtures::id(),
+			)
+		);
+		$this->post_form();
+		$key = $this->emailed_key();
+
+		$_POST = array();
+		$_GET  = array( Registration::QUERY_ARG => $key );
+		$html  = $this->render();
+
+		$this->assertStringContainsString( 'deactivated', $html );
+		$this->assertStringNotContainsString( 'name="' . Registration_Shortcode::CONFIRM . '"', $html );
+	}
+
 	public function test_confirming_without_a_valid_nonce_enters_nobody_and_offers_the_button_again(): void {
 		$this->post_form();
 		$key = $this->emailed_key();
