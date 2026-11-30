@@ -594,7 +594,7 @@ class Results_Controller {
 	 * A competition an action works on, or back to the Results screen saying
 	 * it's gone, such as from a stale link to one since archived.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $redirect_url   Where to go when it's not found.
@@ -663,7 +663,7 @@ class Results_Controller {
 	 * that hasn't closed, whose results follow members' own grades until
 	 * they're recorded for good.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param object $competition Competition row.
 	 * @return string

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
  * top three pages show a competition's results only with its share link,
  * and there are no past competitions, since they show published results.
  *
- * @since 0.5.1
+ * @since 0.6.0
  */
 class Public_Results {
 

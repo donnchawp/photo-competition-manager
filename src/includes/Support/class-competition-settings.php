@@ -114,7 +114,7 @@ class Competition_Settings {
 	/**
 	 * Query parameter that carries a competition's share hash.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 */
 	public const SHARE_PARAM = 'share';
 
@@ -711,10 +711,10 @@ class Competition_Settings {
 	 * A new slug is a plain key (a-z, 0-9, - and _) so every form that posts
 	 * it keeps it: sanitize_title() %-encodes a label with no Latin spelling,
 	 * such as Greek, and sanitize_text_field() strips that to nothing. A slug
-	 * made %-encoded before 0.5.1 is kept, so its members stay in the grade.
+	 * made %-encoded before 0.6.0 is kept, so its members stay in the grade.
 	 *
 	 * @since 0.4.0
-	 * @since 0.5.1 New slugs are plain keys.
+	 * @since 0.6.0 New slugs are plain keys.
 	 * @param array<int, mixed> $rows Posted grade rows.
 	 * @return array<int, array{label: string, slug: string}>
 	 */
@@ -1013,7 +1013,7 @@ class Competition_Settings {
 	 * A competition's results or top three page with its share link, which
 	 * shows its results whoever the club lets see them.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 * @param object $competition Competition row.
 	 * @param string $page        'results_page' or 'top3_page'.
 	 * @return string The URL, or '' when the competition has no share hash or there's no page.

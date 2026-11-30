@@ -66,7 +66,7 @@ trait Results_Competition {
 	 * published and the club's results are public, or the request carries
 	 * the competition's share hash.
 	 *
-	 * @since 0.5.1 Published results need the hash while the club's results are private.
+	 * @since 0.6.0 Published results need the hash while the club's results are private.
 	 *
 	 * @param object $competition Competition.
 	 * @param string $share_hash  Share hash from the request, or ''.
@@ -86,7 +86,7 @@ trait Results_Competition {
 	 * Why a competition's results can't be shown: they're published but
 	 * private, or they're not out yet.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @param object $competition Competition whose results aren't viewable.
 	 * @return string

@@ -914,7 +914,7 @@ class Activator {
 	 * Give every competition without a share hash its own, so its results
 	 * can be shared while the club's results are private.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @return bool False if a competition still has none, so the step runs again.
 	 */
@@ -937,7 +937,7 @@ class Activator {
 	/**
 	 * Whether the site has any competitions, archived ones included.
 	 *
-	 * @since 0.5.1
+	 * @since 0.6.0
 	 *
 	 * @return bool
 	 */
