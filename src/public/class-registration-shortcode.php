@@ -160,10 +160,10 @@ class Registration_Shortcode {
 	}
 
 	/**
-	 * Show the confirm button for a link, or the outcome once it's pressed.
+	 * Show the confirm button for a link, why confirming wouldn't enter anyone, or the outcome once it's pressed.
 	 *
 	 * @param string $key Key from the link.
-	 * @return bool False when the link isn't valid, so the page lists the competitions instead.
+	 * @return bool False when the page should list the competitions too: the link isn't valid, or it was refused.
 	 */
 	private function render_confirmation( string $key ): bool {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- This is the nonce check.
@@ -173,19 +173,22 @@ class Registration_Shortcode {
 
 		if ( $pressed && false !== wp_verify_nonce( $nonce, self::CONFIRM ) ) {
 			$outcome = $this->registration()->confirm( $key );
-			$classes = array(
-				'registered'      => 'success',
-				'already_entrant' => 'notice',
-			);
-			echo '<p class="' . esc_attr( $classes[ $outcome['status'] ] ?? 'error' ) . '">' . esc_html( $outcome['message'] ) . '</p>';
+			$this->render_outcome( $outcome );
 
-			return 'invalid' !== $outcome['status'];
+			return $this->ends_here( $outcome );
 		}
 
 		$registration = $this->registration()->pending( $key );
 		if ( ! $registration ) {
 			echo '<p class="notice">' . esc_html__( 'This link has expired or has already been used. Register again below to get a new one.', 'photo-competition-manager' ) . '</p>';
 			return false;
+		}
+
+		// Shown in place of the button, and the link isn't used up, so it works once an admin fixes the reason.
+		$blocked = $this->registration()->wont_enter( $registration );
+		if ( null !== $blocked ) {
+			$this->render_outcome( $blocked );
+			return $this->ends_here( $blocked );
 		}
 
 		if ( $pressed ) {
@@ -207,6 +210,32 @@ class Registration_Shortcode {
 		echo '</form>';
 
 		return true;
+	}
+
+	/**
+	 * Whether the page stops at an outcome. After a refusal or a dead link
+	 * it lists the competitions too, since the reason often says to
+	 * register again.
+	 *
+	 * @param array{status: string, message: string} $outcome Outcome.
+	 * @return bool
+	 */
+	private function ends_here( array $outcome ): bool {
+		return in_array( $outcome['status'], array( 'registered', 'already_entrant' ), true );
+	}
+
+	/**
+	 * Show what confirming did, or why it wouldn't enter anyone.
+	 *
+	 * @param array{status: string, message: string} $outcome Outcome.
+	 * @return void
+	 */
+	private function render_outcome( array $outcome ): void {
+		$classes = array(
+			'registered'      => 'success',
+			'already_entrant' => 'notice',
+		);
+		echo '<p class="' . esc_attr( $classes[ $outcome['status'] ] ?? 'error' ) . '">' . esc_html( $outcome['message'] ) . '</p>';
 	}
 
 	/**

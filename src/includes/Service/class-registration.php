@@ -315,8 +315,8 @@ class Registration {
 	}
 
 	/**
-	 * Confirm a registration from its emailed link. A link works once,
-	 * whatever the outcome.
+	 * Confirm a registration from its emailed link. A link that enters
+	 * someone works once; a refused one keeps working until it expires.
 	 *
 	 * @param string $key Key from the link.
 	 * @return array{status: string, message: string} Status 'registered',
@@ -327,7 +327,13 @@ class Registration {
 		$registration = $this->pending( $key );
 		$used_key     = 'photo_comp_registration_used_' . hash( 'sha256', $key );
 
-		// Deleted first, so a second request with the same link finds nothing.
+		// A refusal leaves the link working, so it can be confirmed once an admin fixes the reason.
+		$blocked = $registration ? $this->wont_enter( $registration ) : null;
+		if ( null !== $blocked ) {
+			return $blocked;
+		}
+
+		// Deleted before entering them, so a second request with the same link finds nothing.
 		if ( ! $registration || ! $this->registrations->delete( (int) $registration->id ) ) {
 			// A double-click sends the link twice, and the second answer is
 			// the one shown: while the first is entering them, or once it has
@@ -344,17 +350,6 @@ class Registration {
 		$title       = $this->labels->title_for_everyone( $competition );
 		$member      = $this->members->find_by_email( (string) $registration->email );
 
-		// First, so an entrant an admin has since moved to another type isn't told they can't register.
-		if ( $member && $this->entrants->has( (int) $competition->id, (int) $member->id ) ) {
-			/* translators: %s: Competition title */
-			return self::outcome( 'already_entrant', sprintf( __( "You're already entered in %s, so nothing has changed.", 'photo-competition-manager' ), $title ) );
-		}
-
-		$refusal = $this->refusal( $competition, $title, $registration, $member );
-		if ( null !== $refusal ) {
-			return self::outcome( 'refused', $refusal );
-		}
-
 		/* translators: %s: Competition title */
 		$outcome = self::outcome( 'registered', sprintf( __( "You're entered in %s. We've emailed you the details.", 'photo-competition-manager' ), $title ) );
 		$this->remember_use( $used_key, (int) $competition->id, 0, $outcome );
@@ -369,6 +364,31 @@ class Registration {
 		$this->remember_use( $used_key, (int) $competition->id, (int) $member->id, $outcome );
 
 		return $outcome;
+	}
+
+	/**
+	 * Why confirming a registration wouldn't enter anyone, as confirm()
+	 * would answer, or null when it would. Changes nothing, so the page an
+	 * emailed link opens can show it in place of the Confirm button.
+	 *
+	 * @since 0.6.0
+	 * @param object $registration Registration row from pending().
+	 * @return array{status: string, message: string}|null Status 'already_entrant' or 'refused', or null.
+	 */
+	public function wont_enter( object $registration ): ?array {
+		$competition = $registration->competition;
+		$title       = $this->labels->title_for_everyone( $competition );
+		$member      = $this->members->find_by_email( (string) $registration->email );
+
+		// First, so an entrant an admin has since moved to another type isn't told they can't register.
+		if ( $member && $this->entrants->has( (int) $competition->id, (int) $member->id ) ) {
+			/* translators: %s: Competition title */
+			return self::outcome( 'already_entrant', sprintf( __( "You're already entered in %s, so nothing has changed.", 'photo-competition-manager' ), $title ) );
+		}
+
+		$refusal = $this->refusal( $competition, $title, $registration, $member );
+
+		return null === $refusal ? null : self::outcome( 'refused', $refusal );
 	}
 
 	/**
@@ -404,7 +424,7 @@ class Registration {
 	private function refusal( object $competition, string $title, object $registration, ?object $member ): ?string {
 		if ( ! $this->is_open( $competition ) ) {
 			/* translators: %s: Competition title */
-			return sprintf( __( 'Registration for %s has closed, so you weren\'t entered.', 'photo-competition-manager' ), $title );
+			return sprintf( __( 'Registration for %s has closed, so you can\'t enter it now.', 'photo-competition-manager' ), $title );
 		}
 
 		if ( ! $member ) {

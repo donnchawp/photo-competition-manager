@@ -384,6 +384,28 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertCount( $members_before, $this->members->all( 1000, false ) );
 	}
 
+	/**
+	 * Opening the link says why confirming wouldn't enter them, and neither
+	 * that nor a refused confirm uses it up, so once an admin fixes the
+	 * reason the same link works.
+	 */
+	public function test_a_refused_link_says_why_when_opened_and_works_once_the_reason_is_fixed(): void {
+		$competition  = $this->competition();
+		$member_id    = $this->member( 'gone@example.com', 'Individual', 'beginner', false );
+		$key          = $this->register( $competition, 'gone@example.com' );
+		$registration = new Registration();
+
+		$outcome = $registration->wont_enter( $registration->pending( $key ) );
+
+		$this->assertSame( 'refused', $outcome['status'] );
+		$this->assertStringContainsString( 'deactivated', $outcome['message'] );
+		$this->assertSame( 'refused', $registration->confirm( $key )['status'] );
+
+		$this->members->set_active( $member_id, true );
+		$this->assertNull( $registration->wont_enter( $registration->pending( $key ) ) );
+		$this->assertSame( 'registered', $registration->confirm( $key )['status'] );
+	}
+
 	public function test_a_deactivated_member_is_refused(): void {
 		$competition = $this->competition();
 		$this->member( 'gone@example.com', 'Individual', 'beginner', false );
