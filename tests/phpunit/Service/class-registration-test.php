@@ -385,8 +385,9 @@ class Registration_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Opening the link says why confirming wouldn't enter them, without
-	 * using it up, so once an admin fixes the reason the same link works.
+	 * Opening the link says why confirming wouldn't enter them, and neither
+	 * that nor a refused confirm uses it up, so once an admin fixes the
+	 * reason the same link works.
 	 */
 	public function test_a_refused_link_says_why_when_opened_and_works_once_the_reason_is_fixed(): void {
 		$competition  = $this->competition();
@@ -398,6 +399,7 @@ class Registration_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'refused', $outcome['status'] );
 		$this->assertStringContainsString( 'deactivated', $outcome['message'] );
+		$this->assertSame( 'refused', $registration->confirm( $key )['status'] );
 
 		$this->members->set_active( $member_id, true );
 		$this->assertNull( $registration->wont_enter( $registration->pending( $key ) ) );

@@ -315,8 +315,8 @@ class Registration {
 	}
 
 	/**
-	 * Confirm a registration from its emailed link. A link works once,
-	 * whatever the outcome.
+	 * Confirm a registration from its emailed link. A link that enters
+	 * someone works once; a refused one keeps working until it expires.
 	 *
 	 * @param string $key Key from the link.
 	 * @return array{status: string, message: string} Status 'registered',
@@ -327,7 +327,13 @@ class Registration {
 		$registration = $this->pending( $key );
 		$used_key     = 'photo_comp_registration_used_' . hash( 'sha256', $key );
 
-		// Deleted first, so a second request with the same link finds nothing.
+		// A refusal leaves the link working, so it can be confirmed once an admin fixes the reason.
+		$blocked = $registration ? $this->wont_enter( $registration ) : null;
+		if ( null !== $blocked ) {
+			return $blocked;
+		}
+
+		// Deleted before entering them, so a second request with the same link finds nothing.
 		if ( ! $registration || ! $this->registrations->delete( (int) $registration->id ) ) {
 			// A double-click sends the link twice, and the second answer is
 			// the one shown: while the first is entering them, or once it has
@@ -338,11 +344,6 @@ class Registration {
 			}
 
 			return self::outcome( 'invalid', __( 'This link has expired or has already been used. Register again to get a new one.', 'photo-competition-manager' ) );
-		}
-
-		$blocked = $this->wont_enter( $registration );
-		if ( null !== $blocked ) {
-			return $blocked;
 		}
 
 		$competition = $registration->competition;
@@ -423,7 +424,7 @@ class Registration {
 	private function refusal( object $competition, string $title, object $registration, ?object $member ): ?string {
 		if ( ! $this->is_open( $competition ) ) {
 			/* translators: %s: Competition title */
-			return sprintf( __( 'Registration for %s has closed, so you weren\'t entered.', 'photo-competition-manager' ), $title );
+			return sprintf( __( 'Registration for %s has closed, so you can\'t enter it now.', 'photo-competition-manager' ), $title );
 		}
 
 		if ( ! $member ) {

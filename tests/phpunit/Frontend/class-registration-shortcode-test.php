@@ -191,6 +191,7 @@ class Registration_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'deactivated', $html );
 		$this->assertStringNotContainsString( 'name="' . Registration_Shortcode::CONFIRM . '"', $html );
+		$this->assertStringContainsString( 'name="member_email"', $html, 'the form is there to register again' );
 	}
 
 	public function test_confirming_without_a_valid_nonce_enters_nobody_and_offers_the_button_again(): void {
