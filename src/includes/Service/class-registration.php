@@ -12,7 +12,6 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
-use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Registrations_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -638,11 +637,6 @@ class Registration {
 			);
 		}
 
-		// Its confirm emails are logged with the address. A member's are in the member export already.
-		if ( ! $this->members->find_all_by_email( $email ) ) {
-			$data = array_merge( $data, Member_Export::log_items_about( array(), Members_Repository::email_forms( $email ) ) );
-		}
-
 		return array(
 			'data' => $data,
 			'done' => true,
@@ -658,11 +652,8 @@ class Registration {
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
 	 */
 	public function erase( string $email, int $page = 1 ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WordPress passes the page; there is only one.
-		// Its confirm emails are logged with the address, and with no member the member eraser never sees them.
-		$logs = ( new Logs_Repository() )->delete_about_emails( Members_Repository::email_forms( $email ) );
-
 		return array(
-			'items_removed'  => $this->registrations->delete_by_email( strtolower( $email ) ) > 0 || $logs > 0,
+			'items_removed'  => $this->registrations->delete_by_email( strtolower( $email ) ) > 0,
 			'items_retained' => false,
 			'messages'       => array(),
 			'done'           => true,

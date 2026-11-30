@@ -171,8 +171,10 @@ class Member_Deletion {
 			'done'           => true,
 		);
 
+		// An address with no member can still be in the log, such as one someone registered and never confirmed.
 		$members = $this->members->find_all_by_email( $email );
 		if ( ! $members ) {
+			$response['items_removed'] = $this->logs->delete_about_emails( Members_Repository::email_forms( $email ) ) > 0;
 			return $response;
 		}
 

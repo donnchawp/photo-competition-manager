@@ -13,6 +13,8 @@ use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Registrations_Repository;
+use PhotoCompetitionManager\Service\Member_Deletion;
+use PhotoCompetitionManager\Service\Member_Export;
 use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -726,33 +728,18 @@ class Registration_Test extends WP_UnitTestCase {
 
 	/**
 	 * Anyone can type in someone's address, and the confirm email is logged
-	 * with it. With no member to hold it, the member exporter and eraser
-	 * never see that log row, so the registration ones cover it.
+	 * with it. With no member holding the address, the personal data export
+	 * and erasure still cover that log row.
 	 */
 	public function test_an_address_that_never_confirmed_has_its_logged_emails_exported_and_erased(): void {
 		$this->register( $this->competition(), 'new@example.com' );
-		$registration = new Registration();
-		$logs         = new Logs_Repository();
+		$logs = new Logs_Repository();
 		$this->assertNotSame( array(), $logs->find_about_members( array(), array( 'new@example.com' ) ), 'the confirm email is logged' );
 
-		$groups = wp_list_pluck( $registration->export( 'new@example.com' )['data'], 'group_id' );
+		$groups = wp_list_pluck( ( new Member_Export() )->export( 'new@example.com' )['data'], 'group_id' );
 		$this->assertContains( 'photo-competition-emails', $groups );
 
-		$registration->erase( 'new@example.com' );
-
+		$this->assertTrue( ( new Member_Deletion() )->erase( 'new@example.com' )['items_removed'] );
 		$this->assertSame( array(), $logs->find_about_members( array(), array( 'new@example.com' ) ) );
-	}
-
-	/**
-	 * A member's logged emails are already in the member export, so the
-	 * registration export doesn't list them again.
-	 */
-	public function test_a_members_logged_emails_are_not_exported_twice(): void {
-		$this->member( 'ann@example.com' );
-		$this->register( $this->competition(), 'ann@example.com' );
-
-		$groups = wp_list_pluck( ( new Registration() )->export( 'ann@example.com' )['data'], 'group_id' );
-
-		$this->assertNotContains( 'photo-competition-emails', $groups );
 	}
 }

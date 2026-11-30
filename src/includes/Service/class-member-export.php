@@ -122,7 +122,15 @@ class Member_Export {
 		$members = $this->members->find_all_by_email( $email );
 		$section = self::PAGES[ $page - 1 ] ?? null;
 
-		if ( ! $members || ! $section ) {
+		// An address with no member can still be in the log, such as one someone registered and never confirmed.
+		if ( ! $members ) {
+			return array(
+				'data' => 1 === $page ? $this->log_items_about( array(), Members_Repository::email_forms( $email ) ) : array(),
+				'done' => true,
+			);
+		}
+
+		if ( ! $section ) {
 			return array(
 				'data' => array(),
 				'done' => true,
@@ -330,19 +338,17 @@ class Member_Export {
 			$emails = array_merge( $emails, Members_Repository::email_forms( $member->email ) );
 		}
 
-		return self::log_items_about( wp_list_pluck( $members, 'id' ), $emails );
+		return $this->log_items_about( wp_list_pluck( $members, 'id' ), $emails );
 	}
 
 	/**
-	 * The date and kind of each log row about some members or email
-	 * addresses, such as an address that registered but never confirmed.
+	 * The date and kind of each log row about some members or email addresses.
 	 *
-	 * @since 0.6.0
 	 * @param int[]    $member_ids Member IDs.
 	 * @param string[] $emails     Email addresses.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function log_items_about( array $member_ids, array $emails ): array {
+	private function log_items_about( array $member_ids, array $emails ): array {
 		$items = array();
 		foreach ( ( new Logs_Repository() )->find_about_members( $member_ids, $emails ) as $row ) {
 			$type = (string) $row->event_type;
