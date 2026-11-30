@@ -122,7 +122,7 @@ Add the judges on **Competitions → Judges**. They aren't members and get none 
 
 = What are competition types? =
 
-A competition type holds a kind of competition's categories, default upload, voting and slideshow settings, and its own names for the club's grades, for example "Cup" for Advanced. Every site starts with one type, "Individual", and with one type there's nothing to choose. Add types on **Competitions → Competition Types** when you run more than one kind of competition. Members are tagged with the types they enter, and a competition is open to everyone in its type or only to the entrants you pick from the type's members on its Entrants tab.
+A competition type holds a kind of competition's categories, default upload, voting and slideshow settings, and its own names for the club's grades, for example "Cup" for Advanced. Every site starts with one type, "Individual", and with one type there's nothing to choose. Add types on **Competitions → Competition Types** when you run more than one kind of competition. Each member has one type, and a competition is open to everyone in its type or only to the entrants you pick from the type's members on its Entrants tab.
 
 = Can clubs compete against each other? =
 
@@ -206,7 +206,17 @@ Members and judges are included in **Tools → Export Personal Data** and **Tool
 
 == Changelog ==
 
-= 0.5.1 (unreleased) =
+= 0.6.0 (unreleased) =
+* **Before you upgrade**
+  * A member now has one type. The upgrade keeps one type for a member tagged with several: a club type if they have one, otherwise the oldest. Each type removed is logged. Check **Competitions → Members** afterwards if you tagged members with more than one type
+* **Entry fees and registration**
+  * A competition for selected entrants can have an entry fee, set on its Entrants tab with payment instructions. The plugin doesn't take payment: each entrant is marked Paid or Unpaid, entrants you add start Paid, and you can change it at any time. Unpaid entrants can still upload and are voted on; Voting Controls warns about those with entries on the ballot. The upload link email includes the fee and how to pay
+  * People, or clubs in an interclub competition, can register themselves for a competition for selected entrants. Turn registration on, with an optional closing day, on its Entrants tab, and add the new `[competition_registration]` shortcode to a page. Registering emails a link, and they're entered only once they press Confirm on the page it opens. A new address becomes a member with the competition's type; an existing member keeps their name, grade and type. If they can't enter, such as a deactivated member or a club's address for a competition between people, that page says why. New emails, **Confirm registration**, **Registration confirmed** and **Registration received** (to the organiser), are under **Competitions → Settings → Emails**. Registered entrants start Unpaid when there's a fee
+* **Members**
+  * A member has one type instead of several. The Members screen and edit form have a single Type, with None, and a "No type" filter; a notice links to active members with no type. CSV import takes one type in its `type` column. Deleting a type leaves its members with no type
+  * A deactivated member can't be added as an entrant. Reactivate them on the Members screen first
+  * Grade names in scripts with no Latin spelling, such as Greek, can be added and used
+  * New competition types call their black and white category **Mono**. Existing types keep their names
 * **Results**
   * New choice of who sees published results, under **Competitions → Settings → Results**: Private, Public, or Public with past competitions (which replaces the old past competitions checkbox). While private, the results and top three pages show a competition's results only with its share link, which members get in the results email, and there's no past competitions page. New installs start private. Sites that already have competitions, or have past competitions on, stay public, so nothing changes until you choose Private
   * A member recorded in the wrong grade can be put back in the grade they entered in, from a closed competition's Results screen, under **Grades in this competition**. Their entries in every category move, and the results are ranked again from the same scores. Results are recorded with members' grades at the time, and the 0.4.0 upgrade recorded every earlier competition with grades on the upgrade day, so a member moved up a grade before then was ranked in the new grade in older competitions
@@ -455,6 +465,9 @@ Members and judges are included in **Tools → Export Personal Data** and **Tool
   * PHPUnit test coverage for core functionality
 
 == Upgrade Notice ==
+
+= 0.6.0 =
+Back up your database first. A member now has one type: a member tagged with several keeps a club type if they have one, otherwise the oldest, and each type removed is logged.
 
 = 0.5.0 =
 Members voting with emailed links now need the competition's voting password if one is saved. If you've customised the Upload link email, add the new {archive_info} tag to it.
