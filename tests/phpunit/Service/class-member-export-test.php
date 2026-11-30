@@ -374,6 +374,22 @@ class Member_Export_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Anyone can type an address into the registration form, and the
+	 * confirm email is logged with it, so an address with no member can
+	 * still be in the log.
+	 */
+	public function test_exporting_an_address_with_no_member_gives_its_logged_emails(): void {
+		$competition_id = $this->create_competition( 'export-no-member', 'Spring Open' );
+		$logger         = new Event_Logger();
+		$logger->log_email_sent( $competition_id, 'registration_link', 'email@example.com', array( 'email' => 'email@example.com' ) );
+		$logger->log_email_sent( $competition_id, 'registration_link', 'someone@example.com', array( 'email' => 'someone@example.com' ) );
+
+		$exported = $this->only( $this->export( 'email@example.com' ), 'photo-competition-emails' );
+
+		$this->assertSame( array( 'Confirm registration' ), array_column( $exported, 'Kind' ) );
+	}
+
+	/**
 	 * The plugin's exporter callback, as WordPress registers it.
 	 *
 	 * @return callable

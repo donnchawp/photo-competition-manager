@@ -342,6 +342,45 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $johns_entry => 4.0 ), $this->votes->get_votes_by_voter( $competition_id, 'colour', 'Jane Doe' ) );
 	}
 
+	/**
+	 * Anyone can type an address into the registration form, and the
+	 * confirm email is logged with it. Erasing that address deletes those
+	 * rows, and not a member's whose address only ends in it.
+	 */
+	public function test_erasing_an_address_with_no_member_deletes_its_logged_emails_only(): void {
+		$competition_id = $this->create_competition( 'erase-no-member' );
+		$member_id      = $this->create_member( 'Big Long', 'biglongemail@example.com' );
+		$logger         = new Event_Logger();
+		$logger->log_email_sent( $competition_id, 'registration_link', 'email@example.com', array( 'email' => 'email@example.com' ) );
+		$logger->log_email_sent( $competition_id, 'voting_link', 'Big Long', array( 'email' => 'biglongemail@example.com' ) );
+
+		$response = $this->erase( 'email@example.com' );
+
+		$this->assertTrue( $response['items_removed'] );
+		$left = wp_list_pluck( ( new Logs_Repository() )->paginate( 50, 0, array( 'competition_id' => $competition_id ) ), 'metadata' );
+		$this->assertSame( array( '{"email":"biglongemail@example.com"}' ), $left );
+		$this->assertNotNull( $this->members->find( $member_id ) );
+	}
+
+	public function test_erasing_an_address_with_no_member_whose_log_rows_cant_be_deleted_returns_an_error(): void {
+		global $wpdb;
+
+		$competition_id = $this->create_competition( 'erase-no-member-fails' );
+		( new Event_Logger() )->log_email_sent( $competition_id, 'registration_link', 'email@example.com', array( 'email' => 'email@example.com' ) );
+		$fail = static function ( $query ) {
+			return 0 === strpos( $query, 'DELETE' ) && false !== strpos( $query, 'photocomp_logs' ) ? 'DELETE FROM photocomp_no_such_table' : $query;
+		};
+		add_filter( 'query', $fail );
+
+		$suppress = $wpdb->suppress_errors( true );
+		$response = $this->erase( 'email@example.com' );
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', $fail );
+
+		// WordPress shows a WP_Error and leaves the request open; an array would mark it completed.
+		$this->assertWPError( $response );
+	}
+
 	public function test_erasing_an_address_that_isnt_a_members_removes_nothing(): void {
 		$jane_id = $this->create_member( 'Jane Doe', 'jane@example.com' );
 
