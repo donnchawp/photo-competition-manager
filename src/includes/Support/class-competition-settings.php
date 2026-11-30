@@ -112,6 +112,13 @@ class Competition_Settings {
 	);
 
 	/**
+	 * Query parameter that carries a competition's share hash.
+	 *
+	 * @since 0.5.1
+	 */
+	public const SHARE_PARAM = 'share';
+
+	/**
 	 * Shortcode tag of each competition page, keyed by its settings URL key.
 	 *
 	 * @var array<string, string>
@@ -146,7 +153,7 @@ class Competition_Settings {
 				),
 				array(
 					'slug'  => 'black-white',
-					'label' => __( 'Black & White', 'photo-competition-manager' ),
+					'label' => __( 'Mono', 'photo-competition-manager' ),
 					'quota' => 1,
 				),
 			),
@@ -701,7 +708,13 @@ class Competition_Settings {
 	 * slug yet, and gets one made from its label, with a number added if a
 	 * renamed grade still holds that slug.
 	 *
+	 * A new slug is a plain key (a-z, 0-9, - and _) so every form that posts
+	 * it keeps it: sanitize_title() %-encodes a label with no Latin spelling,
+	 * such as Greek, and sanitize_text_field() strips that to nothing. A slug
+	 * made %-encoded before 0.5.1 is kept, so its members stay in the grade.
+	 *
 	 * @since 0.4.0
+	 * @since 0.5.1 New slugs are plain keys.
 	 * @param array<int, mixed> $rows Posted grade rows.
 	 * @return array<int, array{label: string, slug: string}>
 	 */
@@ -728,7 +741,7 @@ class Competition_Settings {
 				continue;
 			}
 
-			$base   = sanitize_title( $grade['label'] );
+			$base   = sanitize_key( sanitize_title( $grade['label'] ) );
 			$slug   = $base;
 			$suffix = 1;
 			while ( in_array( $slug, $taken, true ) ) {
@@ -766,6 +779,18 @@ class Competition_Settings {
 	 */
 	public static function is_interclub( object $competition ): bool {
 		return ! empty( self::parse( $competition->settings )['interclub']['enabled'] );
+	}
+
+	/**
+	 * Whether a competition type's entrants are clubs.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $type Type row, from Competition_Types_Repository.
+	 * @return bool
+	 */
+	public static function type_is_interclub( object $type ): bool {
+		return ! empty( self::type_settings( $type )['interclub']['enabled'] );
 	}
 
 	/**
@@ -982,6 +1007,22 @@ class Competition_Settings {
 		}
 
 		return $url;
+	}
+
+	/**
+	 * A competition's results or top three page with its share link, which
+	 * shows its results whoever the club lets see them.
+	 *
+	 * @since 0.5.1
+	 * @param object $competition Competition row.
+	 * @param string $page        'results_page' or 'top3_page'.
+	 * @return string The URL, or '' when the competition has no share hash or there's no page.
+	 */
+	public static function share_url( object $competition, string $page = 'results_page' ): string {
+		$hash = (string) ( $competition->share_hash ?? '' );
+		$url  = '' === $hash ? '' : self::page_url( $page, $competition );
+
+		return '' === $url ? '' : add_query_arg( self::SHARE_PARAM, $hash, $url );
 	}
 
 	/**

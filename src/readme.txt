@@ -47,6 +47,7 @@ Photo Competition Manager provides everything photography clubs need to run prof
 * `[competition_top3]` – Responsive podium display showcasing winners
 * `[competition_my_entries]` – Members ask for a link by email and see every image they've entered, with their positions
 * `[competition_archive]` – Past competitions, each at its own address showing the images entered
+* `[competition_registration]` – Registration for competitions with selected entrants, confirmed by email
 
 Perfect for photography clubs, camera clubs, photo societies, and any organization running regular image competitions.
 
@@ -73,6 +74,7 @@ If you prefer manual control, create pages with these shortcodes:
 * `[competition_top3]` – Podium-style top 3 display
 * `[competition_my_entries]` – A member's own entries, reached by a link they ask for by email
 * `[competition_archive]` – Past competitions; switch it on under **Competitions → Settings**
+* `[competition_registration]` – People or clubs register for competitions that take registrations (set on a competition's Entrants tab)
 
 **Shortcode Attributes**
 
@@ -124,7 +126,7 @@ A competition type holds a kind of competition's categories, default upload, vot
 
 = Can clubs compete against each other? =
 
-Yes. Tick "Entrants are clubs" on a competition type. Each club is added as a member tagged with the type and enters a panel of images in each category, naming the photographer of every image. The type can allow substitutes and limit how many images one photographer has in a panel. On the Submissions screen an admin can disqualify an entry and promote a substitute. The results show each image as "Photographer — Club" and rank the clubs in each grade by each panel's total and overall.
+Yes. Tick "Entrants are clubs" on a new competition type (it locks once a competition has the type). Each club is added as a member tagged with the type and enters a panel of images in each category, naming the photographer of every image. A member has one type, so a club's address can't also enter competitions for individual photographers. The type can allow substitutes and limit how many images one photographer has in a panel. On the Submissions screen an admin can disqualify an entry and promote a substitute. The results show each image as "Photographer — Club" and rank the clubs in each grade by each panel's total and overall.
 
 = How do email notifications work? =
 
@@ -143,6 +145,14 @@ Emails going to many members (upload links, voting links, voting opened, results
 Categories, yes. Set the default categories, quotas, and scoring for each competition type in **Competitions → Competition Types**. A new competition starts with its type's, and can override them on its Settings tab without affecting future competitions.
 
 Grades are set once for the club in **Competitions → Settings**, and every competition uses them. A competition type can give them its own names. Renaming a grade renames it in every competition's results, past ones included.
+
+= What happens to past results when a member moves up a grade? =
+
+Nothing. Each entry's grade is recorded with the results, when they're published or, if they never were, the first time they're needed after the competition closes. Moving a member up later doesn't move them in competitions already recorded.
+
+The grade recorded is the member's grade on that day, not the day they entered. So move members up between competitions: after the last competition's results are published, and before the next one opens. A member moved while a competition is running, or before its results are recorded, is recorded in their new grade there.
+
+If a member ends up in the wrong grade in a closed competition, open it on the **Results** screen and choose the grade they entered in under **Grades in this competition**. Their entries in every category move, and the results are ranked again from the same scores. If its close date is later moved into the future, the results are recorded again with everyone's grade at that time, which undoes the correction.
 
 = What if someone loses their magic link or voting token? =
 

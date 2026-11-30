@@ -21,25 +21,58 @@ use function PhotoCompetitionManager\Support\utc_time;
 class Entrants_Repository extends Abstract_Repository {
 
 	/**
+	 * How an admin added an entrant.
+	 */
+	const SOURCE_ADMIN = 'admin';
+
+	/**
+	 * How a registration added an entrant.
+	 */
+	const SOURCE_REGISTRATION = 'registration';
+
+	/**
 	 * Enter a member in a competition. Entering them twice changes nothing.
 	 *
-	 * @param int $competition_id Competition ID.
-	 * @param int $member_id      Member ID.
+	 * @since 0.6.0 Takes how the entrant was added and whether they've paid.
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param int    $member_id      Member ID.
+	 * @param string $source         SOURCE_ADMIN or SOURCE_REGISTRATION.
+	 * @param bool   $paid           Whether they've paid the entry fee.
 	 * @return void
 	 */
-	public function add( int $competition_id, int $member_id ): void {
+	public function add( int $competition_id, int $member_id, string $source = self::SOURCE_ADMIN, bool $paid = true ): void {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->query(
 			$wpdb->prepare(
-				'INSERT IGNORE INTO %i (competition_id, member_id, created_at) VALUES (%d, %d, %s)',
+				'INSERT IGNORE INTO %i (competition_id, member_id, paid, source, created_at) VALUES (%d, %d, %d, %s, %s)',
 				$this->table(),
 				$competition_id,
 				$member_id,
+				$paid ? 1 : 0,
+				$source,
 				utc_time()
 			)
 		);
+	}
+
+	/**
+	 * The entrants who came from a registration.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return int[] Member IDs, in ID order.
+	 */
+	public function registered_member_ids( int $competition_id ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT member_id FROM %i WHERE competition_id = %d AND source = %s ORDER BY member_id', $this->table(), $competition_id, self::SOURCE_REGISTRATION ) );
+
+		return array_map( 'intval', $ids );
 	}
 
 	/**
@@ -97,6 +130,64 @@ class Entrants_Repository extends Abstract_Repository {
 				$member_id
 			)
 		);
+	}
+
+	/**
+	 * Record whether an entrant has paid the competition's entry fee.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param int  $competition_id Competition ID.
+	 * @param int  $member_id      Member ID.
+	 * @param bool $paid           Whether they've paid.
+	 * @return void
+	 */
+	public function set_paid( int $competition_id, int $member_id, bool $paid ): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->update(
+			$this->table(),
+			array( 'paid' => $paid ? 1 : 0 ),
+			array(
+				'competition_id' => $competition_id,
+				'member_id'      => $member_id,
+			),
+			array( '%d' ),
+			array( '%d', '%d' )
+		);
+	}
+
+	/**
+	 * A competition's entrants marked as not having paid.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return int[] Member IDs, in ID order.
+	 */
+	public function unpaid_member_ids( int $competition_id ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT member_id FROM %i WHERE competition_id = %d AND paid = 0 ORDER BY member_id', $this->table(), $competition_id ) );
+
+		return array_map( 'intval', $ids );
+	}
+
+	/**
+	 * The competitions a member is an entrant in, with whether they've paid.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param int $member_id Member ID.
+	 * @return array<int, object> Rows with competition_id and paid, in competition order.
+	 */
+	public function find_by_member( int $member_id ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT competition_id, paid FROM %i WHERE member_id = %d ORDER BY competition_id', $this->table(), $member_id ) );
 	}
 
 	/**

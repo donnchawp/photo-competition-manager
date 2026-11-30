@@ -18,6 +18,8 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Service\Public_Results;
+use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
@@ -304,7 +306,8 @@ class Voting_Controller {
 	}
 
 	/**
-	 * Make competition results visible to the public.
+	 * Publish a competition's results: to everyone, or to those with its
+	 * share link while the club's results are private.
 	 *
 	 * @param string $focus Focus-panel key to preserve across the redirect.
 	 * @return void
@@ -316,7 +319,9 @@ class Voting_Controller {
 		$this->finish_voting_update(
 			$this->workflow->publish_results( $competition_id ),
 			'results_shown',
-			__( 'Results are now visible to the public.', 'photo-competition-manager' ),
+			Public_Results::enabled()
+				? __( 'Results are now visible to the public.', 'photo-competition-manager' )
+				: __( 'Results are published. Members can see them with the results share link.', 'photo-competition-manager' ),
 			$focus
 		);
 	}
@@ -520,6 +525,17 @@ class Voting_Controller {
 			}
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_template( 'admin/voting/notice-missing-pages.php', array( 'missing' => $missing ) );
+		}
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		echo $this->render_unpaid_notice( $active_competition, $images );
+
+		// The Results and Top 3 buttons carry the share link, so they work
+		// while the club's results are private. It shows results before
+		// they're published too, so the admin can check them first.
+		if ( '' !== (string) ( $active_competition->share_hash ?? '' ) ) {
+			$results_page = Competition_Settings::share_url( $active_competition );
+			$top3_page    = Competition_Settings::share_url( $active_competition, 'top3_page' );
 		}
 
 		// Find the category accepting votes, checking the current competition
@@ -1147,6 +1163,38 @@ class Voting_Controller {
 				'slideshow_replay_duration' => $slideshow_replay_duration,
 				'critique_replay_duration'  => $critique_replay_duration,
 				'show_results_url'          => $show_results_url,
+			)
+		);
+	}
+
+	/**
+	 * The warning that some entrants with entries on the ballot haven't paid
+	 * the entry fee, or '' when they all have or there's no fee.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param array<int, object> $images      The competition's entered images.
+	 * @return string
+	 */
+	private function render_unpaid_notice( object $competition, array $images ): string {
+		$unpaid = array_intersect(
+			( new Competition_Entry( $this->competitions, $this->members ) )->unpaid_member_ids( $competition ),
+			array_map( 'intval', wp_list_pluck( $images, 'member_id' ) )
+		);
+
+		if ( array() === $unpaid ) {
+			return '';
+		}
+
+		$names = wp_list_pluck( $this->members->find_many( $unpaid ), 'name' );
+		natcasesort( $names );
+
+		return $this->render_template(
+			'admin/voting/notice-unpaid-entrants.php',
+			array(
+				'names'        => array_values( $names ),
+				'entrants_url' => add_query_arg( 'tab', 'entrants', $this->edit_url( (int) $competition->id ) ),
 			)
 		);
 	}

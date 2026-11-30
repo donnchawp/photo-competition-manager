@@ -206,7 +206,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		global $wpdb;
 
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', $wpdb->prefix . 'photocomp_competition_types' ) );
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', $wpdb->prefix . 'photocomp_member_types' ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET type_id = NULL', $wpdb->prefix . 'photocomp_members' ) );
 
 		$repo = new Competition_Types_Repository();
 		$ids  = array();
@@ -2221,6 +2221,71 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( array(), ( new Entrants_Repository() )->member_ids( $id ) );
 	}
 
+	public function test_set_the_entry_fee_from_the_entrants_tab(): void {
+		$id = $this->create_entry_competition();
+
+		$this->post_entrants_action(
+			$id,
+			'set_entry_fee',
+			array(
+				'entry_fee'            => '€20',
+				'payment_instructions' => 'Pay by PayPal.',
+			)
+		);
+
+		$competition = $this->competitions->find( $id );
+		$this->assertSame( '€20', $competition->entry_fee );
+		$this->assertSame( 'Pay by PayPal.', $competition->payment_instructions );
+		$this->assertContains( 'entry_fee_updated', $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	public function test_turn_on_registration_with_a_close_day_from_the_entrants_tab(): void {
+		$id = $this->create_entry_competition();
+
+		$this->post_entrants_action(
+			$id,
+			'set_registration',
+			array(
+				'registration_open'   => '1',
+				'registration_closes' => '2030-05-01',
+			)
+		);
+
+		$competition = $this->competitions->find( $id );
+		$this->assertSame( '1', (string) $competition->registration_open );
+		$this->assertSame( '2030-05-01 00:00:00', $competition->registration_closes );
+		$this->assertContains( 'registration_updated', $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	public function test_mark_an_entrant_unpaid_from_the_entrants_tab(): void {
+		$id  = $this->create_entry_competition();
+		$ann = $this->create_member( 'Ann' );
+		( new Entrants_Repository() )->add( $id, $ann );
+		$this->competitions->update( $id, array( 'entry_fee' => '€20' ) );
+
+		$this->post_entrants_action( $id, 'set_entrant_paid', array( 'member_id' => (string) $ann, 'paid' => '0' ) );
+
+		$this->assertSame( array( $ann ), ( new Entrants_Repository() )->unpaid_member_ids( $id ) );
+	}
+
+	public function test_mark_an_entrant_unpaid_bad_nonce_dies(): void {
+		$id  = $this->create_entry_competition();
+		$ann = $this->create_member( 'Ann' );
+		( new Entrants_Repository() )->add( $id, $ann );
+		$this->competitions->update( $id, array( 'entry_fee' => '€20' ) );
+		$this->set_request(
+			array(
+				'photo_competition_action' => 'set_entrant_paid',
+				'competition_id'           => $id,
+				'member_id'                => $ann,
+				'paid'                     => '0',
+			)
+		);
+
+		$this->expectException( \WPDieException::class );
+		$this->controller->handle_actions();
+	}
+
 	public function test_create_member_and_enter_them(): void {
 		$id = $this->create_entry_competition();
 		reset_phpmailer_instance();
@@ -2241,9 +2306,36 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 'Dan Guest', $dan->name );
 		$this->assertSame( array( (int) $dan->id ), ( new Entrants_Repository() )->member_ids( $id ) );
 		// Tagged by the one-type rule.
-		$this->assertSame( array( Type_Fixtures::id() ), $members->type_ids( (int) $dan->id ) );
+		$this->assertSame( Type_Fixtures::id(), (int) $members->find( (int) $dan->id )->type_id );
 		$this->assertSame( 'dan@example.com', tests_retrieve_phpmailer_instance()->mock_sent[0]['to'][0][0] );
 		$this->assertContains( 'entrants_added', $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	/**
+	 * A grade named in a script with no Latin spelling, such as Greek, can
+	 * be given to a new member.
+	 */
+	public function test_create_member_and_enter_them_in_a_grade_named_in_greek(): void {
+		// As the Settings screen saves a grade typed in with no slug.
+		$grades = Competition_Settings::sanitize_grades( array( array( 'label' => 'Αρχάριος' ) ) );
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'grades' => $grades ) ) );
+		$slug = Competition_Settings::club_grades()[0]['slug'];
+		$id   = $this->create_entry_competition();
+
+		$this->post_entrants_action(
+			$id,
+			'add_new_entrant',
+			array(
+				'member_name'  => 'Eleni',
+				'member_email' => 'eleni@example.com',
+				'member_grade' => $slug,
+			)
+		);
+
+		$eleni = ( new Members_Repository() )->find_by_email( 'eleni@example.com' );
+		$this->assertNotNull( $eleni );
+		$this->assertSame( $slug, $eleni->grade );
+		$this->assertSame( array( (int) $eleni->id ), ( new Entrants_Repository() )->member_ids( $id ) );
 	}
 
 	public function test_create_member_and_enter_them_tags_them_with_the_competitions_type_on_a_multi_type_site(): void {
@@ -2264,7 +2356,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$members = new Members_Repository();
 		$dan     = $members->find_by_email( 'dan@example.com' );
 		$this->assertNotNull( $dan );
-		$this->assertSame( array( $type_id ), $members->type_ids( (int) $dan->id ) );
+		$this->assertSame( $type_id, (int) $members->find( (int) $dan->id )->type_id );
 	}
 
 	public function test_create_member_with_an_existing_email_enters_that_member(): void {

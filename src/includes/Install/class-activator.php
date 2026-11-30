@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Frontend\Archive_Shortcode;
 use PhotoCompetitionManager\Frontend\Image_Permalink;
+use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
@@ -19,8 +20,10 @@ use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
+use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
+use PhotoCompetitionManager\Service\Public_Results;
 use PhotoCompetitionManager\Service\Results_Ranking;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use wpdb;
@@ -37,7 +40,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 12;
+	const DB_VERSION = 16;
 
 	/**
 	 * Option holding the installed data version.
@@ -170,6 +173,43 @@ class Activator {
 		// Members choose whether their images show in the past competitions
 		// archive, all of them and one by one. Everything starts shown.
 		if ( $installed < 12 && ! self::add_archive_visibility_schema() ) {
+			return;
+		}
+
+		// Who sees published results is one choice now, and past
+		// competitions are its third option. A club that showed past
+		// competitions keeps them, one with competitions keeps its results
+		// public, and a new install starts private.
+		if ( $installed < 13 ) {
+			if ( Competition_Archive::was_enabled() ) {
+				$visibility = Public_Results::WITH_ARCHIVE;
+			} else {
+				$visibility = self::has_competitions() ? Public_Results::PUBLIC : Public_Results::PRIVATE;
+			}
+			add_option( Public_Results::OPTION, $visibility );
+		}
+
+		// Private results need a share link, and older competitions may not have one.
+		if ( $installed < 13 && ! self::give_competitions_share_hashes() ) {
+			return;
+		}
+
+		// A competition for selected entrants can charge an entry fee, and
+		// each entrant is paid or not. Existing entrants count as paid.
+		if ( $installed < 14 && ! self::add_entry_fee_schema() ) {
+			return;
+		}
+
+		// A competition for selected entrants can take registrations, held
+		// until confirmed by email. Existing entrants were added by an admin.
+		if ( $installed < 15 && ! self::add_registration_schema() ) {
+			return;
+		}
+
+		// A member has one type: it decides which competitions they enter
+		// and whether they're a club or a person. After the types step, which
+		// tags members in the old tag table.
+		if ( $installed < 16 && ! self::move_types_onto_members() ) {
 			return;
 		}
 
@@ -686,6 +726,229 @@ class Activator {
 	}
 
 	/**
+	 * Add the entry fee and payment instructions to competitions, and paid
+	 * status to entrants. Existing entrants take the default: paid.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @return bool False if a column is still missing, so the step runs again.
+	 */
+	private static function add_entry_fee_schema(): bool {
+		global $wpdb;
+
+		$competitions = $wpdb->prefix . 'photocomp_competitions';
+		$entrants     = $wpdb->prefix . 'photocomp_entrants';
+
+		if ( ! self::column_exists( $competitions, 'entry_fee' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN entry_fee VARCHAR(191) NOT NULL DEFAULT ''", $competitions ) );
+		}
+
+		if ( ! self::column_exists( $competitions, 'payment_instructions' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN payment_instructions TEXT NULL', $competitions ) );
+		}
+
+		if ( ! self::column_exists( $entrants, 'paid' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN paid TINYINT(1) NOT NULL DEFAULT 1', $entrants ) );
+		}
+
+		return self::column_exists( $competitions, 'entry_fee' )
+			&& self::column_exists( $competitions, 'payment_instructions' )
+			&& self::column_exists( $entrants, 'paid' );
+	}
+
+	/**
+	 * Add the registration switch and close date to competitions, how each
+	 * entrant was added, and the table of registrations waiting for their
+	 * email address to be confirmed.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @return bool False if the schema is still incomplete, so the step runs again.
+	 */
+	private static function add_registration_schema(): bool {
+		global $wpdb;
+
+		$competitions  = $wpdb->prefix . 'photocomp_competitions';
+		$entrants      = $wpdb->prefix . 'photocomp_entrants';
+		$registrations = $wpdb->prefix . 'photocomp_registrations';
+
+		// Requests run upgrades without activating, so add the table here.
+		// Only when it's missing: DDL ends the running transaction.
+		if ( ! self::table_exists( $registrations ) ) {
+			self::create_tables();
+		}
+
+		if ( ! self::column_exists( $competitions, 'registration_open' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN registration_open TINYINT(1) NOT NULL DEFAULT 0', $competitions ) );
+		}
+
+		if ( ! self::column_exists( $competitions, 'registration_closes' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN registration_closes DATETIME NULL', $competitions ) );
+		}
+
+		if ( ! self::column_exists( $entrants, 'source' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN source VARCHAR(20) NOT NULL DEFAULT 'admin'", $entrants ) );
+		}
+
+		return self::table_exists( $registrations )
+			&& self::column_exists( $competitions, 'registration_open' )
+			&& self::column_exists( $competitions, 'registration_closes' )
+			&& self::column_exists( $entrants, 'source' );
+	}
+
+	/**
+	 * Give each member a type column holding one of their type tags, and log
+	 * any other tag, since a member has one type now.
+	 *
+	 * A member tagged with a type whose entrants are clubs keeps that one,
+	 * since a member tagged with both kinds counted as a club. Otherwise
+	 * they keep their first tag, the lowest ID.
+	 *
+	 * The tag table is left as it was, but nothing reads or writes it after
+	 * this step, so a downgrade gets the tags as they were at the upgrade:
+	 * type changes and members added since are lost.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @return bool False if the column, its key or a member's type is still missing, or the types or tags can't be read, so the step runs again.
+	 */
+	private static function move_types_onto_members(): bool {
+		global $wpdb;
+
+		$members = $wpdb->prefix . 'photocomp_members';
+		$tags    = $wpdb->prefix . 'photocomp_member_types';
+
+		if ( ! self::column_exists( $members, 'type_id' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN type_id BIGINT UNSIGNED NULL AFTER images_public', $members ) );
+		}
+
+		if ( ! self::has_key( $members, 'type_id' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD KEY type_id (type_id)', $members ) );
+		}
+
+		if ( ! self::column_exists( $members, 'type_id' ) || ! self::has_key( $members, 'type_id' ) ) {
+			return false;
+		}
+
+		if ( ! self::table_exists( $tags ) ) {
+			return true;
+		}
+
+		$type_names = array();
+		$club_types = array();
+		foreach ( ( new Competition_Types_Repository() )->all() as $type ) {
+			$type_names[ (int) $type->id ] = $type->name;
+			if ( Competition_Settings::type_is_interclub( $type ) ) {
+				$club_types[ (int) $type->id ] = true;
+			}
+		}
+		// Without the types, a member tagged with both kinds would lose the club one.
+		if ( '' !== $wpdb->last_error ) {
+			return false;
+		}
+
+		// Only members not moved yet, so running again moves and logs nothing twice.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT t.member_id, t.type_id, m.name FROM %i t JOIN %i m ON m.id = t.member_id WHERE m.type_id IS NULL ORDER BY t.member_id, t.type_id',
+				$tags,
+				$members
+			)
+		);
+		if ( '' !== $wpdb->last_error ) {
+			return false;
+		}
+
+		$logs      = new Logs_Repository();
+		$by_member = array();
+		foreach ( $rows as $row ) {
+			$by_member[ (int) $row->member_id ]['name']    = $row->name;
+			$by_member[ (int) $row->member_id ]['types'][] = (int) $row->type_id;
+		}
+
+		foreach ( $by_member as $member_id => $member ) {
+			$clubs = array_values( array_filter( $member['types'], fn( $type_id ) => isset( $club_types[ $type_id ] ) ) );
+			$kept  = $clubs ? $clubs[0] : $member['types'][0];
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			if ( false === $wpdb->update( $members, array( 'type_id' => $kept ), array( 'id' => $member_id ), array( '%d' ), array( '%d' ) ) ) {
+				return false;
+			}
+
+			foreach ( array_diff( $member['types'], array( $kept ) ) as $type_id ) {
+				// The upgrade runs before translations load, so this is in English.
+				$logs->create(
+					array(
+						'event_type'     => 'member_type_removed',
+						'event_category' => 'members',
+						'actor_type'     => 'system',
+						'actor_name'     => 'System',
+						'description'    => sprintf(
+							'Upgrade took the %1$s type away from %2$s, who keeps %3$s, since a member has one type now.',
+							$type_names[ $type_id ] ?? '#' . $type_id,
+							$member['name'],
+							$type_names[ $kept ] ?? '#' . $kept
+						),
+						'metadata'       => array(
+							'member_id' => $member_id,
+							'type_id'   => $type_id,
+						),
+					)
+				);
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Give every competition without a share hash its own, so its results
+	 * can be shared while the club's results are private.
+	 *
+	 * @since 0.5.1
+	 *
+	 * @return bool False if a competition still has none, so the step runs again.
+	 */
+	private static function give_competitions_share_hashes(): bool {
+		global $wpdb;
+
+		$table = ( new Competitions_Repository() )->table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE share_hash = ''", $table ) );
+
+		foreach ( $ids as $id ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->update( $table, array( 'share_hash' => Competition_Settings::generate_share_hash() ), array( 'id' => (int) $id ), array( '%s' ), array( '%d' ) );
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE share_hash = ''", $table ) );
+	}
+
+	/**
+	 * Whether the site has any competitions, archived ones included.
+	 *
+	 * @since 0.5.1
+	 *
+	 * @return bool
+	 */
+	private static function has_competitions(): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return null !== $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i LIMIT 1', ( new Competitions_Repository() )->table() ) );
+	}
+
+	/**
 	 * Create the one type every existing competition and member gets.
 	 *
 	 * Its competition defaults are the club's settings. A site that already
@@ -1064,10 +1327,12 @@ class Activator {
 			active TINYINT(1) NOT NULL DEFAULT 1,
 			committee TINYINT(1) NOT NULL DEFAULT 0,
 			images_public TINYINT(1) NOT NULL DEFAULT 1,
+			type_id BIGINT UNSIGNED NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NULL,
 			PRIMARY KEY  (id),
-			KEY email (email)
+			KEY email (email),
+			KEY type_id (type_id)
 		) {$charset_collate};";
 
 		$competitions = "CREATE TABLE {$wpdb->prefix}photocomp_competitions (
@@ -1084,6 +1349,10 @@ class Activator {
 			deleted_at DATETIME NULL,
 			type_id BIGINT UNSIGNED NULL,
 			entry_mode VARCHAR(20) NOT NULL DEFAULT 'all',
+			entry_fee VARCHAR(191) NOT NULL DEFAULT '',
+			payment_instructions TEXT NULL,
+			registration_open TINYINT(1) NOT NULL DEFAULT 0,
+			registration_closes DATETIME NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY slug (slug),
 			KEY share_hash (share_hash),
@@ -1229,6 +1498,9 @@ class Activator {
 			PRIMARY KEY  (id)
 		) {$charset_collate};";
 
+		// Type tags from before a member had one type. The 0.4.0 upgrade tags
+		// members here and upgrade 16 moves the tags onto the members table, so
+		// even a new site needs it; nothing else reads it.
 		$member_types = "CREATE TABLE {$wpdb->prefix}photocomp_member_types (
 			member_id BIGINT UNSIGNED NOT NULL,
 			type_id BIGINT UNSIGNED NOT NULL,
@@ -1239,9 +1511,29 @@ class Activator {
 		$entrants = "CREATE TABLE {$wpdb->prefix}photocomp_entrants (
 			competition_id BIGINT UNSIGNED NOT NULL,
 			member_id BIGINT UNSIGNED NOT NULL,
+			paid TINYINT(1) NOT NULL DEFAULT 1,
+			source VARCHAR(20) NOT NULL DEFAULT 'admin',
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (competition_id, member_id),
 			KEY member_id (member_id)
+		) {$charset_collate};";
+
+		// A registration waiting for its email address to be confirmed. It holds
+		// what was typed into the form until then, and is deleted when it's
+		// confirmed or expires.
+		$registrations = "CREATE TABLE {$wpdb->prefix}photocomp_registrations (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			competition_id BIGINT UNSIGNED NOT NULL,
+			name VARCHAR(191) NOT NULL,
+			email VARCHAR(191) NOT NULL,
+			grade VARCHAR(100) NOT NULL,
+			token_hash CHAR(64) NOT NULL,
+			expires_at DATETIME NOT NULL,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			UNIQUE KEY token_hash (token_hash),
+			KEY email (email),
+			KEY expires_at (expires_at)
 		) {$charset_collate};";
 
 		return array(
@@ -1258,6 +1550,7 @@ class Activator {
 			$competition_types,
 			$member_types,
 			$entrants,
+			$registrations,
 		);
 	}
 }

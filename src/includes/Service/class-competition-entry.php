@@ -17,13 +17,45 @@ use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use WP_Error;
 
 /**
- * The single answer to "who may enter": everyone tagged with the competition's
+ * The single answer to "who may enter": every member of the competition's
  * type, or only its selected entrants. Also changes the entry setting and the
  * entrants, which stop changing once any category's voting has started.
  *
  * @since 0.4.0
  */
 class Competition_Entry {
+
+	/**
+	 * Why a member can't enter: deactivated.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const INACTIVE = 'inactive_member';
+
+	/**
+	 * Why a member can't enter: they have no type.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const NO_TYPE = 'no_type';
+
+	/**
+	 * Why a member can't enter: their type isn't the competition's.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const NOT_IN_TYPE = 'not_in_type';
+
+	/**
+	 * Why a member can't enter: the competition's type doesn't use their grade.
+	 *
+	 * @since 0.6.0
+	 * @var string
+	 */
+	const GRADE_NOT_USED = 'grade_not_used';
 
 	/**
 	 * Entrants repository.
@@ -101,8 +133,8 @@ class Competition_Entry {
 
 	/**
 	 * Whether a member may enter a competition: they're active, in a grade its
-	 * type uses, and, when it's open to everyone in its type, tagged with that
-	 * type, or, when it's for selected entrants only, one of them.
+	 * type uses, and, when it's open to everyone in its type, of that type,
+	 * or, when it's for selected entrants only, one of them.
 	 *
 	 * @param object $competition Competition row.
 	 * @param object $member      Member row.
@@ -117,22 +149,57 @@ class Competition_Entry {
 			return $this->entrants->has( (int) $competition->id, (int) $member->id );
 		}
 
-		return $this->in_type( $competition, (int) $member->id );
+		return $this->in_type( $competition, $member );
 	}
 
 	/**
-	 * Whether a member is tagged with a competition's type.
+	 * Why a member can't be entered in a competition, or null when they can.
+	 * An admin adding an entrant and someone registering both ask it, and
+	 * each words the answer for its reader. The Entrants picker asks it too,
+	 * though its list already holds only active members of the type, so
+	 * there only the grade can rule someone out.
+	 *
+	 * @since 0.6.0
+	 * @param object $competition Competition row.
+	 * @param object $member      Member row.
+	 * @return string|null One of the INACTIVE, NO_TYPE, NOT_IN_TYPE or GRADE_NOT_USED codes, or null.
+	 */
+	public function entry_refusal( object $competition, object $member ): ?string {
+		if ( empty( $member->active ) ) {
+			return self::INACTIVE;
+		}
+
+		if ( null === $member->type_id ) {
+			return self::NO_TYPE;
+		}
+
+		// A competition's entrants come from its type, which can have its own rules, such as clubs entering.
+		if ( ! $this->in_type( $competition, $member ) ) {
+			return self::NOT_IN_TYPE;
+		}
+
+		if ( ! $this->uses_grade_of( $competition, $member ) ) {
+			return self::GRADE_NOT_USED;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether a member's type is the competition's type.
 	 *
 	 * @param object $competition Competition row.
-	 * @param int    $member_id   Member ID.
+	 * @param object $member      Member row.
 	 * @return bool
 	 */
-	private function in_type( object $competition, int $member_id ): bool {
-		return in_array( (int) $competition->type_id, $this->members->type_ids( $member_id ), true );
+	private function in_type( object $competition, object $member ): bool {
+		$type_id = isset( $member->type_id ) ? (int) $member->type_id : 0;
+
+		return (int) $competition->type_id === $type_id;
 	}
 
 	/**
-	 * The members an admin can add as entrants: active members tagged with the
+	 * The members an admin can add as entrants: active members of the
 	 * competition's type, in a grade it uses, who aren't entrants yet, by name.
 	 *
 	 * @since 0.4.0
@@ -146,7 +213,7 @@ class Competition_Entry {
 			array_filter(
 				$this->members->find_by_type( (int) $competition->type_id ),
 				function ( $member ) use ( $competition, $entrants ) {
-					return ! isset( $entrants[ (int) $member->id ] ) && $this->uses_grade_of( $competition, $member );
+					return ! isset( $entrants[ (int) $member->id ] ) && null === $this->entry_refusal( $competition, $member );
 				}
 			)
 		);
@@ -209,7 +276,7 @@ class Competition_Entry {
 	 *
 	 * @param object $competition Competition row.
 	 * @param int    $member_id   Member ID.
-	 * @return true|WP_Error 'entry_closed', 'not_selected_mode', 'missing_member', 'not_in_type', 'grade_not_used', or
+	 * @return true|WP_Error 'entry_closed', 'not_selected_mode', 'missing_member', a code from entry_refusal(), or
 	 *                       'upload_link_not_sent' when they were entered but the link didn't go.
 	 */
 	public function add_entrant( object $competition, int $member_id ) {
@@ -223,27 +290,23 @@ class Competition_Entry {
 			return new WP_Error( 'missing_member', __( 'Member not found.', 'photo-competition-manager' ) );
 		}
 
-		// A competition's entrants come from its type, which can have its own rules, such as clubs entering.
-		if ( ! $this->in_type( $competition, $member_id ) ) {
-			return new WP_Error(
-				'not_in_type',
-				sprintf(
-					/* translators: %s: Member name */
-					__( '%s isn\'t in this competition\'s type. Add them to the type on the Members screen first.', 'photo-competition-manager' ),
-					$member->name
-				)
+		$refusal = $this->entry_refusal( $competition, $member );
+		if ( null !== $refusal ) {
+			$messages = array(
+				/* translators: %s: Member name */
+				self::INACTIVE       => __( '%s is deactivated. Reactivate them on the Members screen first.', 'photo-competition-manager' ),
+				/* translators: %s: Member name */
+				self::NO_TYPE        => __( '%s has no type. Give them one on the Members screen first.', 'photo-competition-manager' ),
+				/* translators: %s: Member name */
+				self::NOT_IN_TYPE    => __( '%s is a member of another type. Change their type on the Members screen first.', 'photo-competition-manager' ),
+				/* translators: %s: Member name */
+				self::GRADE_NOT_USED => __( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
 			);
-		}
 
-		if ( ! $this->uses_grade_of( $competition, $member ) ) {
-			return new WP_Error(
-				'grade_not_used',
-				sprintf(
-					/* translators: %s: Member name */
-					__( '%s is in a grade this competition\'s type doesn\'t use, so they can\'t enter it.', 'photo-competition-manager' ),
-					$member->name
-				)
-			);
+			/* translators: %s: Member name */
+			$message = $messages[ $refusal ] ?? __( '%s can\'t enter this competition.', 'photo-competition-manager' );
+
+			return new WP_Error( $refusal, sprintf( $message, $member->name ) );
 		}
 
 		$this->entrants->add( (int) $competition->id, $member_id );
@@ -356,6 +419,112 @@ class Competition_Entry {
 		$updated = $this->competitions->update( (int) $competition->id, array( 'entry_mode' => $mode ) );
 
 		return is_wp_error( $updated ) ? $updated : true;
+	}
+
+	/**
+	 * Set a competition's entry fee and payment instructions. A blank fee
+	 * means none. Only a competition for selected entrants takes a fee, and
+	 * it can change at any time, since payment is often checked afterwards.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition  Competition row.
+	 * @param string $fee          Fee, such as "€20", or '' for none.
+	 * @param string $instructions How to pay.
+	 * @return true|WP_Error 'not_selected_mode', or the update's error.
+	 */
+	public function set_fee( object $competition, string $fee, string $instructions ) {
+		if ( ! self::is_selected( $competition ) ) {
+			return new WP_Error( 'not_selected_mode', __( 'Only a competition for selected entrants can have an entry fee.', 'photo-competition-manager' ) );
+		}
+
+		$updated = $this->competitions->update(
+			(int) $competition->id,
+			array(
+				'entry_fee'            => $fee,
+				'payment_instructions' => $instructions,
+			)
+		);
+
+		return is_wp_error( $updated ) ? $updated : true;
+	}
+
+	/**
+	 * Whether the competition charges an entry fee: it's for selected
+	 * entrants and has a fee set.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public static function has_fee( object $competition ): bool {
+		return self::is_selected( $competition ) && '' !== trim( (string) ( $competition->entry_fee ?? '' ) );
+	}
+
+	/**
+	 * The paragraph telling an entrant the fee and how to pay it, for
+	 * emails: '' when the competition has no fee.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string HTML.
+	 */
+	public static function fee_paragraph( object $competition ): string {
+		if ( ! self::has_fee( $competition ) ) {
+			return '';
+		}
+
+		$paragraph = '<p>' . esc_html(
+			sprintf(
+				/* translators: %s: Entry fee, such as "€20" */
+				__( 'The entry fee is %s.', 'photo-competition-manager' ),
+				$competition->entry_fee
+			)
+		) . '</p>';
+
+		$instructions = trim( (string) ( $competition->payment_instructions ?? '' ) );
+
+		return '' === $instructions ? $paragraph : $paragraph . wpautop( wp_kses_post( $instructions ) );
+	}
+
+	/**
+	 * Mark an entrant as having paid the entry fee, or not. It never stops
+	 * them entering; what happens to someone who hasn't paid is up to the
+	 * organiser.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param int    $member_id   Member ID.
+	 * @param bool   $paid        Whether they've paid.
+	 * @return true|WP_Error 'no_entry_fee' or 'not_an_entrant'.
+	 */
+	public function set_paid( object $competition, int $member_id, bool $paid ) {
+		if ( ! self::has_fee( $competition ) ) {
+			return new WP_Error( 'no_entry_fee', __( 'This competition has no entry fee.', 'photo-competition-manager' ) );
+		}
+
+		if ( ! $this->entrants->has( (int) $competition->id, $member_id ) ) {
+			return new WP_Error( 'not_an_entrant', __( 'That member isn\'t an entrant in this competition.', 'photo-competition-manager' ) );
+		}
+
+		$this->entrants->set_paid( (int) $competition->id, $member_id, $paid );
+
+		return true;
+	}
+
+	/**
+	 * The entrants who haven't paid the entry fee: none when there is no fee.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return int[] Member IDs, in ID order.
+	 */
+	public function unpaid_member_ids( object $competition ): array {
+		return self::has_fee( $competition ) ? $this->entrants->unpaid_member_ids( (int) $competition->id ) : array();
 	}
 
 	/**

@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Admin\Traits\Date_Formatting;
 use PhotoCompetitionManager\Admin\Traits\Form_Rendering;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Archive;
+use PhotoCompetitionManager\Service\Public_Results;
 use PhotoCompetitionManager\Service\Log_Retention;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
@@ -102,9 +103,12 @@ class Settings_Controller {
 		// Read as stored, without defaults, so a save keeps every key it doesn't set.
 		$settings           = Competition_Settings::stored_club_settings_array();
 		$settings['grades'] = $sanitized_grades;
+		$organiser_input    = trim( $this->get_post_string( 'email_organiser_email', '' ) );
+		$organiser_email    = sanitize_email( $organiser_input );
 		$settings['email']  = array(
-			'from_name'  => sanitize_text_field( $this->get_post_string( 'email_from_name', '' ) ),
-			'from_email' => sanitize_email( $this->get_post_string( 'email_from_email', '' ) ),
+			'from_name'       => sanitize_text_field( $this->get_post_string( 'email_from_name', '' ) ),
+			'from_email'      => sanitize_email( $this->get_post_string( 'email_from_email', '' ) ),
+			'organiser_email' => $organiser_email,
 		);
 		$settings['urls']   = array(
 			'upload_page'  => sanitize_url( $this->get_post_string( 'upload_page_url', '' ) ),
@@ -123,6 +127,10 @@ class Settings_Controller {
 			$validation = $log_retention_months;
 		}
 
+		if ( true === $validation && '' !== $organiser_input && ! is_email( $organiser_email ) ) {
+			$validation = new \WP_Error( 'invalid_organiser_email', __( 'The organiser email address isn\'t valid. Correct it, or leave it blank to use the From address.', 'photo-competition-manager' ) );
+		}
+
 		if ( true === $validation ) {
 			$validation = $this->check_removed_grades_unheld( Competition_Settings::club_grades(), $sanitized_grades );
 		}
@@ -138,7 +146,11 @@ class Settings_Controller {
 			$this->save_global_settings( $settings );
 			update_option( 'photo_comp_voting_ui_type', $voting_ui_type_input );
 			update_option( Log_Retention::OPTION, $log_retention_months );
-			Competition_Archive::save_settings( '' !== $this->get_post_string( 'archive_enabled' ), '' !== $this->get_post_string( 'archive_show_winners' ) );
+			// A Settings page loaded before the choice existed doesn't post it, and mustn't make results private.
+			if ( isset( $_POST['results_visibility'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked at the top of the handler.
+				Public_Results::save( sanitize_key( $this->get_post_string( 'results_visibility' ) ) );
+			}
+			Competition_Archive::save_settings( '' !== $this->get_post_string( 'archive_show_winners' ) );
 
 			add_settings_error(
 				'photo_competition_settings',
@@ -170,14 +182,15 @@ class Settings_Controller {
 			'upload_page' => '',
 			'voting_page' => '',
 		);
-		$email_config   = $settings['email'] ?? array(
-			'from_name'  => '',
-			'from_email' => '',
+		$email_config   = ( $settings['email'] ?? array() ) + array(
+			'from_name'       => '',
+			'from_email'      => '',
+			'organiser_email' => '',
 		);
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Settings', 'photo-competition-manager' ) . '</h1>';
-		echo '<p class="description">' . esc_html__( 'Grades, the voting form, email, page URLs, past competitions and logs apply to the whole club.', 'photo-competition-manager' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Grades, the voting form, email, page URLs, results, past competitions and logs apply to the whole club.', 'photo-competition-manager' ) . '</p>';
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin.php' ) ) . '" class="card" style="max-width: 720px; padding: 16px; margin-top: 20px;">';
 		wp_nonce_field( 'photo_competition_global_settings', 'photo_competition_nonce' );
@@ -189,7 +202,11 @@ class Settings_Controller {
 		echo $this->render_template( 'admin/settings/voting-ui-section.php', array( 'voting_ui_type' => $voting_ui_type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_email_section( $email_config ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_urls_section( $urls ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_template( 'admin/settings/archive-section.php', Competition_Archive::settings() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		$results = array(
+			'visibility'   => Public_Results::visibility(),
+			'show_winners' => Competition_Archive::settings()['show_winners'],
+		);
+		echo $this->render_template( 'admin/settings/results-section.php', $results ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_template( 'admin/settings/logs-section.php', array( 'months' => Log_Retention::months() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 		submit_button( __( 'Save Settings', 'photo-competition-manager' ) );
@@ -247,8 +264,9 @@ class Settings_Controller {
 		return $this->render_template(
 			'admin/settings/email-section.php',
 			array(
-				'from_name'  => $email_config['from_name'],
-				'from_email' => $email_config['from_email'],
+				'from_name'       => $email_config['from_name'],
+				'from_email'      => $email_config['from_email'],
+				'organiser_email' => $email_config['organiser_email'],
 			)
 		);
 	}

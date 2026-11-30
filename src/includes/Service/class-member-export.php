@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Service;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
@@ -30,7 +31,7 @@ class Member_Export {
 	 * What each page exports, in order: one kind of data for every record
 	 * holding the address, so no page grows with more than one kind.
 	 */
-	const PAGES = array( 'member_items', 'entry_items', 'result_items', 'vote_items', 'log_items' );
+	const PAGES = array( 'member_items', 'entry_items', 'fee_items', 'result_items', 'vote_items', 'log_items' );
 
 	/**
 	 * Email kinds 0.3.0 logged under another name, mapped to the kind they are now.
@@ -144,7 +145,7 @@ class Member_Export {
 		$items = array();
 
 		foreach ( $members as $member ) {
-			$items[] = $this->item(
+			$items[] = self::item(
 				'photo-competition-member',
 				__( 'Competition member', 'photo-competition-manager' ),
 				'photo-competition-member-' . $member->id,
@@ -203,12 +204,48 @@ class Member_Export {
 				$fields[ __( 'Original', 'photo-competition-manager' ) ] = $original;
 			}
 
-			$items[] = $this->item(
+			$items[] = self::item(
 				'photo-competition-entries',
 				__( 'Competition entries', 'photo-competition-manager' ),
 				'photo-competition-entry-' . $entry->id,
 				$fields
 			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Whether the members paid each competition's entry fee, for the
+	 * competitions they entered that charge one.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param array<int, object> $members Member records.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function fee_items( array $members ): array {
+		$entrants = new Entrants_Repository();
+		$items    = array();
+
+		foreach ( $members as $member ) {
+			foreach ( $entrants->find_by_member( (int) $member->id ) as $row ) {
+				$competition = $this->competition( (int) $row->competition_id );
+				if ( ! $competition || ! Competition_Entry::has_fee( $competition ) ) {
+					continue;
+				}
+
+				$items[] = self::item(
+					'photo-competition-entry-fees',
+					__( 'Competition entry fees', 'photo-competition-manager' ),
+					'photo-competition-entry-fee-' . $competition->id . '-' . $member->id,
+					array(
+						__( 'Competition', 'photo-competition-manager' ) => $this->labels->title_for_everyone( $competition ),
+						__( 'Entry fee', 'photo-competition-manager' ) => $competition->entry_fee,
+						__( 'Paid', 'photo-competition-manager' ) => $row->paid ? __( 'Yes', 'photo-competition-manager' ) : __( 'No', 'photo-competition-manager' ),
+					)
+				);
+			}
 		}
 
 		return $items;
@@ -227,7 +264,7 @@ class Member_Export {
 
 		foreach ( $members as $member ) {
 			foreach ( $recorded->find_by_member( (int) $member->id ) as $row ) {
-				$items[] = $this->item(
+				$items[] = self::item(
 					'photo-competition-results',
 					__( 'Competition results', 'photo-competition-manager' ),
 					'photo-competition-result-' . $row->id,
@@ -266,7 +303,7 @@ class Member_Export {
 		$items = array();
 
 		foreach ( $votes as $vote ) {
-			$items[] = $this->item(
+			$items[] = self::item(
 				'photo-competition-votes',
 				__( 'Votes cast', 'photo-competition-manager' ),
 				'photo-competition-vote-' . $vote->id,
@@ -298,7 +335,7 @@ class Member_Export {
 			$type = (string) $row->event_type;
 			$kind = 'email' === $row->event_category ? Email_Kinds::get( self::OLD_EMAIL_KINDS[ $type ] ?? $type ) : null;
 
-			$items[] = $this->item(
+			$items[] = self::item(
 				'photo-competition-emails',
 				__( 'Emails sent', 'photo-competition-manager' ),
 				'photo-competition-log-' . $row->id,
@@ -380,13 +417,15 @@ class Member_Export {
 	/**
 	 * One exported item.
 	 *
+	 * @since 0.6.0 Public, for the registrations exporter.
+	 *
 	 * @param string                $group_id    Group ID.
 	 * @param string                $group_label Group label.
 	 * @param string                $item_id     Item ID, unique in the export.
 	 * @param array<string, string> $fields      Field name => value.
 	 * @return array<string, mixed>
 	 */
-	private function item( string $group_id, string $group_label, string $item_id, array $fields ): array {
+	public static function item( string $group_id, string $group_label, string $item_id, array $fields ): array {
 		$data = array();
 		foreach ( $fields as $name => $value ) {
 			$data[] = array(

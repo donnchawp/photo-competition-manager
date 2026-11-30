@@ -29,6 +29,7 @@ use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Link;
+use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
@@ -332,9 +333,9 @@ class Competitions_Controller {
 					'error'
 				);
 			} else {
-				$results_page_url = Competition_Settings::page_url( 'results_page', $competition );
-				if ( '' !== $results_page_url ) {
-					$share_url = add_query_arg( 'share', $new_hash, $results_page_url );
+				$competition->share_hash = $new_hash;
+				$share_url               = Competition_Settings::share_url( $competition );
+				if ( '' !== $share_url ) {
 					add_settings_error(
 						'photo_competition_manager',
 						'results_link_generated',
@@ -390,10 +391,10 @@ class Competitions_Controller {
 			$nonces         = array(
 				'send_emails'  => 'photo_competition_send_emails_',
 				'email_judges' => 'photo_competition_email_judges_',
-				'archive'     => 'photo_competition_archive_',
-				'restore'     => 'photo_competition_restore_',
-				'delete'      => 'photo_competition_delete_',
-				'reset_votes' => 'photo_competition_reset_votes_',
+				'archive'      => 'photo_competition_archive_',
+				'restore'      => 'photo_competition_restore_',
+				'delete'       => 'photo_competition_delete_',
+				'reset_votes'  => 'photo_competition_reset_votes_',
 			);
 			$nonce_action   = $nonces[ $action ];
 
@@ -566,7 +567,7 @@ class Competitions_Controller {
 			$this->handle_judge_actions( $action );
 		}
 
-		if ( in_array( $action, array( 'set_entry_mode', 'add_entrants', 'add_new_entrant', 'remove_entrant', 'send_entrant_upload_link' ), true ) ) {
+		if ( in_array( $action, array( 'set_entry_mode', 'set_entry_fee', 'set_registration', 'set_entrant_paid', 'add_entrants', 'add_new_entrant', 'remove_entrant', 'send_entrant_upload_link' ), true ) ) {
 			$this->handle_entrant_actions( $action );
 		}
 
@@ -747,6 +748,29 @@ class Competitions_Controller {
 				$this->entrant_notice( $result, 'entry_mode_updated', __( 'Entry setting saved.', 'photo-competition-manager' ) );
 				break;
 
+			case 'set_entry_fee':
+				$result = $this->entry->set_fee(
+					$competition,
+					$this->get_post_string( 'entry_fee' ),
+					$this->get_post_string( 'payment_instructions' )
+				);
+				$this->entrant_notice( $result, 'entry_fee_updated', __( 'Entry fee saved.', 'photo-competition-manager' ) );
+				break;
+
+			case 'set_registration':
+				$result = ( new Registration() )->set_registration(
+					$competition,
+					'1' === $this->get_post_string( 'registration_open' ),
+					$this->parse_date_input( $this->get_post_string( 'registration_closes' ) )
+				);
+				$this->entrant_notice( $result, 'registration_updated', __( 'Registration settings saved.', 'photo-competition-manager' ) );
+				break;
+
+			case 'set_entrant_paid':
+				$result = $this->entry->set_paid( $competition, $member_id, '1' === $this->get_post_string( 'paid' ) );
+				$this->entrant_notice( $result, 'entrant_paid_updated', __( 'Payment status saved.', 'photo-competition-manager' ) );
+				break;
+
 			case 'add_entrants':
 				// Checked once, so a refusal shows one notice rather than one per member.
 				$can_add = $this->entry->can_add_entrants( $competition );
@@ -778,10 +802,10 @@ class Competitions_Controller {
 				}
 				$new_id = $this->members->create(
 					array(
-						'name'     => sanitize_text_field( $this->get_post_string( 'member_name' ) ),
-						'email'    => $email,
-						'grade'    => sanitize_key( $this->get_post_string( 'member_grade' ) ),
-						'type_ids' => array( (int) $competition->type_id ),
+						'name'    => sanitize_text_field( $this->get_post_string( 'member_name' ) ),
+						'email'   => $email,
+						'grade'   => sanitize_key( $this->get_post_string( 'member_grade' ) ),
+						'type_id' => (int) $competition->type_id,
 					)
 				);
 				if ( is_wp_error( $new_id ) ) {
@@ -809,23 +833,13 @@ class Competitions_Controller {
 
 	/**
 	 * Enter a member whose email was typed into "Add a new member", as if they'd
-	 * been picked. An inactive member isn't entered, since they couldn't upload.
+	 * been picked.
 	 *
 	 * @param object $competition Competition row.
 	 * @param object $member      The member holding that email.
 	 * @return void
 	 */
 	private function enter_existing_member( object $competition, object $member ): void {
-		if ( empty( $member->active ) ) {
-			$this->queue_notice(
-				'inactive_member',
-				/* translators: %s: Member name */
-				sprintf( __( '%s is an inactive member. Reactivate them on the Members screen, then add them as an entrant.', 'photo-competition-manager' ), $member->name ),
-				'error'
-			);
-			return;
-		}
-
 		$result = $this->entry->add_entrant( $competition, (int) $member->id );
 		$this->entrant_notice(
 			$result,
@@ -1228,7 +1242,7 @@ class Competitions_Controller {
 				'progress_meter_type' => $progress_meter_type,
 				'urls'                => $urls,
 				'share_hash'          => $competition->share_hash ?? '',
-				'results_page_url'    => Competition_Settings::page_url( 'results_page', $competition ),
+				'share_url'           => Competition_Settings::share_url( $competition ),
 			)
 		);
 	}
@@ -1295,10 +1309,13 @@ class Competitions_Controller {
 
 		$entrants = array();
 		$addable  = array();
+		$has_fee  = Competition_Entry::has_fee( $competition );
 
 		if ( $selected ) {
 			$entrant_ids  = ( new Entrants_Repository() )->member_ids( $competition_id );
 			$with_entries = array_flip( ( new Images_Repository() )->member_ids( $competition_id ) );
+			$unpaid       = array_flip( $this->entry->unpaid_member_ids( $competition ) );
+			$registered   = array_flip( ( new Entrants_Repository() )->registered_member_ids( $competition_id ) );
 
 			foreach ( $this->members->find_many( $entrant_ids ) as $member ) {
 				$entrants[] = (object) array(
@@ -1307,6 +1324,8 @@ class Competitions_Controller {
 					'email'       => $member->email,
 					'active'      => (bool) $member->active,
 					'has_entries' => isset( $with_entries[ (int) $member->id ] ),
+					'paid'        => ! isset( $unpaid[ (int) $member->id ] ),
+					'registered'  => isset( $registered[ (int) $member->id ] ),
 				);
 			}
 			usort(
@@ -1334,6 +1353,15 @@ class Competitions_Controller {
 				'locked_message' => $refusal ? $refusal->get_error_message() : '',
 				'uploads_open'   => $this->workflow->is_accepting_uploads( $competition ),
 				'entrants'       => $entrants,
+				'has_fee'        => $has_fee,
+				'entry_fee'      => (string) ( $competition->entry_fee ?? '' ),
+				'instructions'   => (string) ( $competition->payment_instructions ?? '' ),
+				'registration'   => array(
+					'open'         => ! empty( $competition->registration_open ),
+					'closes'       => $this->format_date_for_input( $competition->registration_closes ?? null ),
+					'label_format' => $this->get_ui_date_label(),
+					'taking'       => ( new Registration() )->is_open( $competition ),
+				),
 				'addable'        => $addable,
 				'interclub'      => $interclub,
 				'type_name'      => $named_type ? $named_type->name : '',
@@ -1539,6 +1567,9 @@ class Competitions_Controller {
 				'photo_competition_delete_' . $comp_id
 			);
 
+			// The results page with the share link shows the results however the club has set who sees them.
+			$results_url = $is_archived ? '' : Competition_Settings::share_url( $competition );
+
 			$last_updated_raw = ! empty( $competition->updated_at ) ? $competition->updated_at : $competition->created_at;
 
 			$rows[] = array(
@@ -1556,6 +1587,7 @@ class Competitions_Controller {
 				'email_judges_url'   => $email_judges_url,
 				'close_url'          => $close_url,
 				'generate_link_url'  => $generate_link_url,
+				'results_url'        => $results_url,
 				'restore_url'        => $restore_url,
 				'archive_url'        => $archive_url,
 				'reset_votes_url'    => $reset_votes_url,

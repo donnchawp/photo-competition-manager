@@ -368,7 +368,8 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		ob_start();
 		$this->controller->render();
 		$off = (string) ob_get_clean();
-		\PhotoCompetitionManager\Service\Competition_Archive::save_settings( true, false );
+		\PhotoCompetitionManager\Service\Public_Results::save( \PhotoCompetitionManager\Service\Public_Results::WITH_ARCHIVE );
+		\PhotoCompetitionManager\Service\Competition_Archive::save_settings( false );
 		ob_start();
 		$this->controller->render();
 		$on = (string) ob_get_clean();
@@ -392,12 +393,12 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_render_list_two_types(): void {
-		// Several types: the type filter, the Types column, the bulk type
-		// actions and the untagged-members notice appear.
+		// Several types: the type filter, the Types column and the bulk type
+		// actions appear.
 		Type_Fixtures::clear();
 		$individual = Type_Fixtures::create( 'Individual' );
 		$team       = Type_Fixtures::create( 'Team' );
-		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'type_ids' => array( $individual ) ) );
+		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'type_id'  => $individual ) );
 		$bob = $this->seed_member( 'Bob Baker', 'bob@example.com' );
 
 		$this->assert_matches_snapshot( 'list-two-types', array(), array( $ada, $bob ), array( $individual, $team ) );
@@ -436,7 +437,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		Type_Fixtures::clear();
 		$individual = Type_Fixtures::create( 'Individual' );
 		$team       = Type_Fixtures::create( 'Team' );
-		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'type_ids' => array( $individual ) ) );
+		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'type_id'  => $individual ) );
 
 		$this->set_request(
 			array(
