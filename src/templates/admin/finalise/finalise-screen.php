@@ -119,6 +119,8 @@ echo '<p class="photo-comp-no-print">' . ( $data['finalised']
 	? esc_html__( 'These positions are final. Print this page to sort the prints; each category starts a new page.', 'photo-competition-manager' )
 	: '<strong>' . esc_html__( 'Not final: positions can change until entries are finalised.', 'photo-competition-manager' ) . '</strong>'
 ) . '</p>';
+echo '<p class="photo-comp-no-print">' . esc_html__( 'Each category\'s entries are shuffled into the same random order that members see on the ballot and the slideshow shows. Finalising saves each entry\'s position in that order.', 'photo-competition-manager' ) . '</p>';
+echo '<p class="photo-comp-no-print">' . esc_html__( 'If an entry is disqualified or removed after finalising, its number is left as a gap and nothing is renumbered, so the numbers already written on prints stay right. A substitute brought in after finalising goes at the end.', 'photo-competition-manager' ) . '</p>';
 
 echo '<form method="get" class="photo-comp-no-print">';
 echo '<input type="hidden" name="page" value="' . esc_attr( $data['page'] ) . '" />';
