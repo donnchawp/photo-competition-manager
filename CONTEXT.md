@@ -76,6 +76,10 @@ Whether an entry competes. An entered entry is voted on, judged and ranked. A su
 **Original**:
 The full-size file a member uploaded for an entry, kept in the media library for export until an admin discards it. Discarding originals leaves the entries in place. WordPress also keeps a 2560px `-scaled` copy of a larger original as its attached file; that copy isn't the original, and export uses the full-size file.
 
+**Finalised entries**:
+A competition whose entries an admin has fixed after uploads closed and before any voting, on its Finalise entries page. Finalising saves each category's run: which entries are judged, and the position each one is shown at. That's the order of the ballot, the slideshow and the printed run order, so prints can be sorted and numbered to match. Once finalised, no entry can be added or moved between categories, and uploads can't reopen. An entry disqualified or removed afterwards leaves a gap, so the other positions stay as printed; a substitute promoted afterwards goes last, and an entry brought back keeps its old position. Finalising is optional, and an admin can undo it until any voting starts. Resetting doesn't undo it.
+_Avoid_: Run order (that's the list finalising saves), locking
+
 **Competition phase**:
 Where a competition is in its life: Scheduled, Accepting uploads, Uploads closed, Results published, Closed or Archived. It's Closed from its close date. The edit form has only the day, so setting an open competition's close date to today or earlier closes it when the form is saved, and saving the form with the day unchanged keeps the time it closed.
 _Avoid_: Status, state
@@ -83,7 +87,7 @@ _Avoid_: Status, state
 ### Voting
 
 **Voting stage**:
-How far one category has got on competition night: Not started, Previewed, Voting, Slideshow shown, Critique or Done. A competition has one voting stage per category. Votes are accepted at Voting and Slideshow shown, and only one category in the club can accept votes at a time. Once a category's voting has started (any stage past Previewed), its entries are fixed: none can be added, moved in or out, or removed, and uploads can't reopen, until the category is reset.
+How far one category has got on competition night: Not started, Previewed, Voting, Slideshow shown, Critique or Done. A competition has one voting stage per category. Votes are accepted at Voting and Slideshow shown, and only one category in the club can accept votes at a time. Once a category's voting has started (any stage past Previewed), its entries are fixed: none can be added, moved in or out, or removed, and uploads can't reopen, until the category is reset. Before voting starts, entries can be fixed earlier by finalising them (see **Finalised entries**).
 _Avoid_: Step
 
 **Ballot**:
@@ -114,7 +118,7 @@ _Avoid_: Adjudicator, voter (for a judge)
 A competition whose "Who scores" setting is Judges rather than the voting password or members' voting links. Only its judges score it: members get no voting links, the password doesn't work, they aren't sent "voting opened", and upload emails don't mention voting. Total score is the sum of the judges' scores. Public results pages and the results email show only the total and position; admins can still see individual scores.
 
 **Reset**:
-Returning a category's voting stage to Not started, optionally clearing its votes. It lifts the rule that fixes a started category's entries (see **Voting stage**). Votes it keeps still stop entries being added to the category or moved in or out.
+Returning a category's voting stage to Not started, optionally clearing its votes. It lifts the rule that fixes a started category's entries (see **Voting stage**). Votes it keeps still stop entries being added to the category or moved in or out. It keeps finalised entries finalised, along with their run positions.
 
 **Self-vote**:
 A member's vote on their own entry. Members vote on their own entries like any others, and are expected to give them the top score. It doesn't apply to judges, who aren't members and have no entries.

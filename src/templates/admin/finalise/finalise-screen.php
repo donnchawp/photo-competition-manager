@@ -1,0 +1,166 @@
+<?php
+/**
+ * Finalise entries screen partial: the entrants, the Finalise or Undo
+ * button, and the run order, one category to a printed page.
+ *
+ * Reads $data['competition'] (row, or null when not found), and with one:
+ * $data['title'], $data['uploads_closed'], $data['finalised'],
+ * $data['can_finalise'] (true or WP_Error), $data['can_undo'] (bool),
+ * $data['has_fee'], $data['entrants'] (arrays with member_id, name, grade,
+ * counts by category slug, can_toggle, paid), $data['entry_count'],
+ * $data['categories'], $data['filter'], $data['run'] (sections with label
+ * and rows of position, thumb, by, gap), $data['page'],
+ * $data['nonce_action'] and $data['action_url'].
+ *
+ * Pure function of $data — reaches into no controller/trait state.
+ *
+ * @package PhotoCompetitionManager
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included inside a method, so these are its locals.
+
+echo '<div class="wrap photo-comp-finalise">';
+
+if ( ! $data['competition'] ) {
+	echo '<h1>' . esc_html__( 'Finalise entries', 'photo-competition-manager' ) . '</h1>';
+	echo '<p>' . esc_html__( 'Competition not found.', 'photo-competition-manager' ) . '</p>';
+	echo '</div>';
+	return;
+}
+
+$competition_id = (int) $data['competition']->id;
+
+/* translators: %s: competition title */
+echo '<h1>' . esc_html( sprintf( __( 'Finalise entries: %s', 'photo-competition-manager' ), $data['title'] ) ) . '</h1>';
+
+if ( ! $data['uploads_closed'] ) {
+	echo '<p class="photo-comp-no-print">' . esc_html__( 'Entries can be finalised once uploads close. Finalising fixes which entries are judged and the order they\'re shown in, so prints can be sorted and numbered to match.', 'photo-competition-manager' ) . '</p>';
+	echo '</div>';
+	return;
+}
+
+if ( $data['entrants'] ) {
+	echo '<h2 class="photo-comp-no-print">' . esc_html__( 'Entrants', 'photo-competition-manager' ) . '</h2>';
+	echo '<table class="widefat striped photo-comp-no-print"><thead><tr>';
+	echo '<th>' . esc_html__( 'Entrant', 'photo-competition-manager' ) . '</th>';
+	echo '<th>' . esc_html__( 'Grade', 'photo-competition-manager' ) . '</th>';
+	foreach ( $data['categories'] as $category ) {
+		echo '<th>' . esc_html( $category['label'] ) . '</th>';
+	}
+	if ( $data['has_fee'] ) {
+		echo '<th>' . esc_html__( 'Entry fee', 'photo-competition-manager' ) . '</th>';
+	}
+	echo '</tr></thead><tbody>';
+
+	foreach ( $data['entrants'] as $entrant ) {
+		echo '<tr><td>' . esc_html( $entrant['name'] ) . '</td><td>' . esc_html( $entrant['grade'] ) . '</td>';
+		foreach ( $data['categories'] as $category ) {
+			echo '<td>' . esc_html( (string) ( $entrant['counts'][ $category['slug'] ] ?? 0 ) ) . '</td>';
+		}
+
+		if ( $data['has_fee'] ) {
+			echo '<td>';
+			if ( $entrant['can_toggle'] ) {
+				echo '<form method="post" action="' . esc_url( $data['action_url'] ) . '">';
+				wp_nonce_field( $data['nonce_action'], 'photo_comp_finalise_nonce' );
+				echo '<input type="hidden" name="photo_competition_action" value="finalise_set_paid" />';
+				echo '<input type="hidden" name="competition_id" value="' . esc_attr( (string) $competition_id ) . '" />';
+				echo '<input type="hidden" name="member_id" value="' . esc_attr( (string) $entrant['member_id'] ) . '" />';
+				echo '<input type="hidden" name="paid" value="' . ( $entrant['paid'] ? '0' : '1' ) . '" />';
+				echo $entrant['paid'] ? esc_html__( 'Paid', 'photo-competition-manager' ) : '<strong>' . esc_html__( 'Unpaid', 'photo-competition-manager' ) . '</strong>';
+				echo ' <button type="submit" class="button-link">' . ( $entrant['paid'] ? esc_html__( 'Mark unpaid', 'photo-competition-manager' ) : esc_html__( 'Mark paid', 'photo-competition-manager' ) ) . '</button>';
+				echo '</form>';
+			} else {
+				echo '&mdash;';
+			}
+			echo '</td>';
+		}
+		echo '</tr>';
+	}
+	echo '</tbody></table>';
+}
+
+if ( ! $data['finalised'] ) {
+	echo '<p class="photo-comp-no-print">' . esc_html(
+		sprintf(
+			/* translators: 1: number of entries, such as "3 entries", 2: number of entrants, such as "2 entrants" */
+			__( '%1$s from %2$s will be finalised.', 'photo-competition-manager' ),
+			/* translators: %d: number of entries */
+			sprintf( _n( '%d entry', '%d entries', $data['entry_count'], 'photo-competition-manager' ), $data['entry_count'] ),
+			/* translators: %d: number of entrants */
+			sprintf( _n( '%d entrant', '%d entrants', count( $data['entrants'] ), 'photo-competition-manager' ), count( $data['entrants'] ) )
+		)
+	) . '</p>';
+
+	if ( true === $data['can_finalise'] ) {
+		echo '<form method="post" action="' . esc_url( $data['action_url'] ) . '" class="photo-comp-no-print">';
+		wp_nonce_field( $data['nonce_action'], 'photo_comp_finalise_nonce' );
+		echo '<input type="hidden" name="photo_competition_action" value="finalise_entries" />';
+		echo '<input type="hidden" name="competition_id" value="' . esc_attr( (string) $competition_id ) . '" />';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Finalise entries', 'photo-competition-manager' ) . '</button></p>';
+		echo '</form>';
+	} else {
+		echo '<p class="photo-comp-no-print">' . esc_html( $data['can_finalise']->get_error_message() ) . '</p>';
+	}
+} elseif ( $data['can_undo'] ) {
+	echo '<form method="post" action="' . esc_url( $data['action_url'] ) . '" class="photo-comp-no-print">';
+	wp_nonce_field( $data['nonce_action'], 'photo_comp_finalise_nonce' );
+	echo '<input type="hidden" name="photo_competition_action" value="undo_finalise" />';
+	echo '<input type="hidden" name="competition_id" value="' . esc_attr( (string) $competition_id ) . '" />';
+	echo '<p>' . esc_html__( 'Undoing finalising lets entries change again, and run positions are worked out afresh, so numbers already written on prints may then be wrong.', 'photo-competition-manager' ) . '</p>';
+	echo '<p><button type="submit" class="button">' . esc_html__( 'Undo finalising', 'photo-competition-manager' ) . '</button></p>';
+	echo '</form>';
+}
+
+echo '<h2 class="photo-comp-no-print">' . esc_html__( 'Run order', 'photo-competition-manager' ) . '</h2>';
+echo '<p class="photo-comp-no-print">' . ( $data['finalised']
+	? esc_html__( 'These positions are final. Print this page to sort the prints; each category starts a new page.', 'photo-competition-manager' )
+	: '<strong>' . esc_html__( 'Not final: positions can change until entries are finalised.', 'photo-competition-manager' ) . '</strong>'
+) . '</p>';
+
+echo '<form method="get" class="photo-comp-no-print">';
+echo '<input type="hidden" name="page" value="' . esc_attr( $data['page'] ) . '" />';
+echo '<input type="hidden" name="competition" value="' . esc_attr( (string) $competition_id ) . '" />';
+echo '<label>' . esc_html__( 'Category', 'photo-competition-manager' ) . ' <select name="category">';
+echo '<option value="">' . esc_html__( 'All categories', 'photo-competition-manager' ) . '</option>';
+foreach ( $data['categories'] as $category ) {
+	echo '<option value="' . esc_attr( $category['slug'] ) . '"' . selected( $data['filter'], $category['slug'], false ) . '>' . esc_html( $category['label'] ) . '</option>';
+}
+echo '</select></label> <button type="submit" class="button">' . esc_html__( 'Show', 'photo-competition-manager' ) . '</button>';
+echo '</form>';
+
+foreach ( $data['run'] as $section ) {
+	echo '<div class="photo-comp-run-category">';
+	echo '<h3>' . esc_html( $data['title'] . ' — ' . $section['label'] ) . '</h3>';
+
+	if ( ! $section['rows'] ) {
+		echo '<p>' . esc_html__( 'No entries in this category.', 'photo-competition-manager' ) . '</p>';
+		echo '</div>';
+		continue;
+	}
+
+	echo '<table class="widefat striped photo-comp-run"><thead><tr>';
+	echo '<th>' . esc_html__( 'Position', 'photo-competition-manager' ) . '</th>';
+	echo '<th>' . esc_html__( 'Image', 'photo-competition-manager' ) . '</th>';
+	echo '<th>' . esc_html__( 'By', 'photo-competition-manager' ) . '</th>';
+	echo '</tr></thead><tbody>';
+
+	foreach ( $section['rows'] as $row ) {
+		if ( '' !== $row['gap'] ) {
+			echo '<tr class="photo-comp-run-gap"><td><s>' . esc_html( (string) $row['position'] ) . '</s></td><td colspan="2"><s>' . esc_html( $row['gap'] ) . '</s></td></tr>';
+			continue;
+		}
+
+		echo '<tr><td><strong>' . esc_html( (string) $row['position'] ) . '</strong></td><td>';
+		if ( '' !== $row['thumb'] ) {
+			echo '<img src="' . esc_url( $row['thumb'] ) . '" alt="" width="80" />';
+		}
+		echo '</td><td>' . esc_html( $row['by'] ) . '</td></tr>';
+	}
+
+	echo '</tbody></table></div>';
+}
+
+echo '</div>';

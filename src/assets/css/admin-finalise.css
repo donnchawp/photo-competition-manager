@@ -1,0 +1,53 @@
+/* Finalise entries page: the run order prints one category to a page, without the admin around it. */
+
+.photo-comp-run td {
+	vertical-align: middle;
+}
+
+.photo-comp-run img {
+	display: block;
+	max-width: 80px;
+	height: auto;
+}
+
+.photo-comp-run-gap td {
+	color: #787c82;
+}
+
+@media print {
+	#adminmenumain,
+	#wpadminbar,
+	#wpfooter,
+	#screen-meta-links,
+	.notice,
+	.update-nag,
+	.photo-comp-no-print {
+		display: none !important;
+	}
+
+	#wpcontent,
+	#wpbody-content {
+		margin: 0 !important;
+		padding: 0 !important;
+	}
+
+	.photo-comp-finalise > h1 {
+		display: none;
+	}
+
+	.photo-comp-run-category {
+		break-before: page;
+	}
+
+	.photo-comp-run-category:first-of-type {
+		break-before: auto;
+	}
+
+	.photo-comp-run tr {
+		break-inside: avoid;
+	}
+
+	.photo-comp-run img {
+		max-width: 60px;
+	}
+}

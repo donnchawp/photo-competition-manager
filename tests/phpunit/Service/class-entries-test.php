@@ -1767,6 +1767,52 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'no_substitutes', $result->get_error_code() );
 	}
 
+	public function test_a_substitute_promoted_after_entries_are_finalised_goes_last_in_the_run(): void {
+		$competition_id = $this->create_interclub_competition( 'promote-finalised-comp', 2, 1 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$entered        = $this->seed_entry( $competition_id, $club_id );
+		$this->seed_entry( $competition_id, $club_id, 'entered', 'Cat' );
+		$substitute = $this->seed_entry( $competition_id, $club_id, 'substitute', 'Bob' );
+		$workflow   = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->entries->set_entry_status( Actor::admin(), $competition_id, $entered, 'disqualified' );
+		$this->assertTrue( $this->entries->set_entry_status( Actor::admin(), $competition_id, $substitute, 'entered' ) );
+
+		$run = $workflow->in_run( $this->competitions_repo->find( $competition_id ), 'colour' );
+		$this->assertSame( $substitute, (int) end( $run )->id );
+		$this->assertSame( 3, end( $run )->run_position );
+	}
+
+	public function test_an_admin_cant_add_an_entry_once_entries_are_finalised(): void {
+		$competition_id = $this->create_competition( 'add-finalised-comp', 2 );
+		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 10, 20, 30 ) ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+	}
+
+	public function test_an_admin_cant_move_an_entry_once_entries_are_finalised(): void {
+		$competition_id = $this->create_competition( 'move-finalised-comp', 2 );
+		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$entry_id       = $this->seed_entry( $competition_id, $member_id );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertSame( 'colour', $this->images_repo->find( $entry_id )->category );
+	}
+
 	public function test_only_an_admin_changes_an_entrys_status(): void {
 		$competition_id = $this->create_competition( 'member-dq-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );

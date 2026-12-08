@@ -51,6 +51,13 @@ class Results_Analytics {
 	private $votes;
 
 	/**
+	 * Competition workflow, which says which entries are judged.
+	 *
+	 * @var Competition_Workflow
+	 */
+	private $workflow;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Competitions_Repository $competitions Competitions repository.
@@ -68,6 +75,7 @@ class Results_Analytics {
 		$this->images       = $images;
 		$this->members      = $members;
 		$this->votes        = $votes;
+		$this->workflow     = new Competition_Workflow( $competitions, $images );
 	}
 
 	/**
@@ -109,7 +117,7 @@ class Results_Analytics {
 				continue;
 			}
 
-			$images = $this->images->find_entered( $competition_id, $category_slug );
+			$images = $this->workflow->judged_entries( $competition, $category_slug );
 			$votes  = $this->entered_votes( $images, $this->votes->find_by_competition( $competition_id, $category_slug ) );
 
 			$category_images = count( $images );
@@ -181,8 +189,9 @@ class Results_Analytics {
 	 * }
 	 */
 	public function get_category_breakdown( int $competition_id, string $category ): array {
-		$images = $this->images->find_entered( $competition_id, $category );
-		$votes  = $this->entered_votes( $images, $this->votes->find_by_competition( $competition_id, $category ) );
+		$competition = $this->competitions->find( $competition_id );
+		$images      = $competition ? $this->workflow->judged_entries( $competition, $category ) : array();
+		$votes       = $this->entered_votes( $images, $this->votes->find_by_competition( $competition_id, $category ) );
 
 		$image_count = count( $images );
 		$vote_count  = count( $votes );

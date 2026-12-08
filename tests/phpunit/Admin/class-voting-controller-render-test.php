@@ -129,7 +129,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_render_no_images(): void {
-		$this->seed_competition(
+		$comp_id = $this->seed_competition(
 			array(
 				array(
 					'slug'  => 'colour',
@@ -137,7 +137,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 				),
 			)
 		);
-		$this->assert_matches_snapshot( 'no-images' );
+		$this->assert_matches_snapshot( 'no-images', array( $comp_id ) );
 	}
 
 	public function test_render_happy_path(): void {

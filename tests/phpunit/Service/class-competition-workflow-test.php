@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
@@ -467,7 +468,14 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	}
 
 	public function test_a_competition_not_yet_open_is_scheduled(): void {
-		$competition = $this->row( $this->create_competition( array( 'open_date' => utc_time( DAY_IN_SECONDS ), 'close_date' => utc_time( 2 * DAY_IN_SECONDS ) ) ) );
+		$competition = $this->row(
+			$this->create_competition(
+				array(
+					'open_date'  => utc_time( DAY_IN_SECONDS ),
+					'close_date' => utc_time( 2 * DAY_IN_SECONDS ),
+				)
+			)
+		);
 
 		$this->assertSame( Competition_Workflow::PHASE_SCHEDULED, $this->workflow->phase( $competition ) );
 		$this->assertFalse( $this->workflow->is_open( $competition ) );
@@ -539,7 +547,14 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	}
 
 	public function test_a_competition_without_dates_is_open(): void {
-		$competition = $this->row( $this->create_competition( array( 'open_date' => null, 'close_date' => null ) ) );
+		$competition = $this->row(
+			$this->create_competition(
+				array(
+					'open_date'  => null,
+					'close_date' => null,
+				)
+			)
+		);
 
 		$this->assertTrue( $this->workflow->is_open( $competition ) );
 	}
@@ -558,7 +573,12 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		);
 
 		foreach ( $cases as $name => $dates ) {
-			$id = $this->create_competition( array( 'open_date' => utc_time( 100 * DAY_IN_SECONDS ), 'close_date' => utc_time( 101 * DAY_IN_SECONDS ) ) );
+			$id = $this->create_competition(
+				array(
+					'open_date'  => utc_time( 100 * DAY_IN_SECONDS ),
+					'close_date' => utc_time( 101 * DAY_IN_SECONDS ),
+				)
+			);
 			$this->set_dates( $id, $dates[0], $dates[1] );
 
 			if ( 'archived' === $name ) {
@@ -582,16 +602,36 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	 * results pages keep showing the competition whose results are out.
 	 */
 	public function test_results_pages_show_the_latest_competition_with_results_published(): void {
-		$published = $this->create_competition( array( 'open_date' => utc_time( -30 * DAY_IN_SECONDS ), 'close_date' => utc_time( DAY_IN_SECONDS ) ) );
+		$published = $this->create_competition(
+			array(
+				'open_date'  => utc_time( -30 * DAY_IN_SECONDS ),
+				'close_date' => utc_time( DAY_IN_SECONDS ),
+			)
+		);
 		Workflow_Fixtures::publish_results( $published );
-		$this->create_competition( array( 'open_date' => utc_time( DAY_IN_SECONDS ), 'close_date' => utc_time( 31 * DAY_IN_SECONDS ) ) );
+		$this->create_competition(
+			array(
+				'open_date'  => utc_time( DAY_IN_SECONDS ),
+				'close_date' => utc_time( 31 * DAY_IN_SECONDS ),
+			)
+		);
 
 		$this->assertSame( $published, (int) $this->workflow->find_for_results()->id );
 	}
 
 	public function test_results_pages_pick_the_latest_opened_of_several_published(): void {
-		$august = $this->create_competition( array( 'open_date' => '2020-08-01 00:00:00', 'close_date' => '2020-09-01 00:00:00' ) );
-		$july   = $this->create_competition( array( 'open_date' => '2020-07-01 00:00:00', 'close_date' => '2020-08-01 00:00:00' ) );
+		$august = $this->create_competition(
+			array(
+				'open_date'  => '2020-08-01 00:00:00',
+				'close_date' => '2020-09-01 00:00:00',
+			)
+		);
+		$july   = $this->create_competition(
+			array(
+				'open_date'  => '2020-07-01 00:00:00',
+				'close_date' => '2020-08-01 00:00:00',
+			)
+		);
 		Workflow_Fixtures::publish_results( $august );
 		Workflow_Fixtures::publish_results( $july );
 
@@ -599,16 +639,41 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	}
 
 	public function test_results_pages_fall_back_to_the_current_competition(): void {
-		$this->create_competition( array( 'open_date' => utc_time( 10 * DAY_IN_SECONDS ), 'close_date' => utc_time( 40 * DAY_IN_SECONDS ) ) );
-		$current = $this->create_competition( array( 'open_date' => utc_time( -5 * DAY_IN_SECONDS ), 'close_date' => utc_time( 5 * DAY_IN_SECONDS ) ) );
+		$this->create_competition(
+			array(
+				'open_date'  => utc_time( 10 * DAY_IN_SECONDS ),
+				'close_date' => utc_time( 40 * DAY_IN_SECONDS ),
+			)
+		);
+		$current = $this->create_competition(
+			array(
+				'open_date'  => utc_time( -5 * DAY_IN_SECONDS ),
+				'close_date' => utc_time( 5 * DAY_IN_SECONDS ),
+			)
+		);
 
 		$this->assertSame( $current, (int) $this->workflow->find_for_results()->id );
 	}
 
 	public function test_results_pages_fall_back_to_the_latest_opened_ignoring_archived(): void {
-		$august = $this->create_competition( array( 'open_date' => '2020-08-01 00:00:00', 'close_date' => '2020-09-01 00:00:00' ) );
-		$this->create_competition( array( 'open_date' => '2020-07-01 00:00:00', 'close_date' => '2020-08-01 00:00:00' ) );
-		$archived = $this->create_competition( array( 'open_date' => '2020-10-01 00:00:00', 'close_date' => '2020-11-01 00:00:00' ) );
+		$august = $this->create_competition(
+			array(
+				'open_date'  => '2020-08-01 00:00:00',
+				'close_date' => '2020-09-01 00:00:00',
+			)
+		);
+		$this->create_competition(
+			array(
+				'open_date'  => '2020-07-01 00:00:00',
+				'close_date' => '2020-08-01 00:00:00',
+			)
+		);
+		$archived = $this->create_competition(
+			array(
+				'open_date'  => '2020-10-01 00:00:00',
+				'close_date' => '2020-11-01 00:00:00',
+			)
+		);
 		Workflow_Fixtures::publish_results( $archived );
 		$this->competitions->archive( $archived );
 
@@ -620,9 +685,19 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	 * so it ranks by its creation time rather than below every dated one.
 	 */
 	public function test_results_pages_rank_a_missing_open_date_by_creation(): void {
-		$august = $this->create_competition( array( 'open_date' => '2020-08-01 00:00:00', 'close_date' => '2020-09-01 00:00:00' ) );
+		$august = $this->create_competition(
+			array(
+				'open_date'  => '2020-08-01 00:00:00',
+				'close_date' => '2020-09-01 00:00:00',
+			)
+		);
 		Workflow_Fixtures::publish_results( $august );
-		$undated = $this->create_competition( array( 'open_date' => null, 'close_date' => utc_time( DAY_IN_SECONDS ) ) );
+		$undated = $this->create_competition(
+			array(
+				'open_date'  => null,
+				'close_date' => utc_time( DAY_IN_SECONDS ),
+			)
+		);
 		Workflow_Fixtures::publish_results( $undated );
 
 		$this->assertSame( $undated, (int) $this->workflow->find_for_results()->id );
@@ -724,5 +799,130 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$id = $this->create_competition();
 
 		$this->assertWPError( $this->workflow->record_voting_links_sent( $id, 'colour' ) );
+	}
+
+	public function test_finalising_entries_keeps_the_order_the_ballot_showed(): void {
+		$id     = $this->with_entries( 'colour', 5 );
+		$images = new Images_Repository();
+		$ballot = array_map( 'intval', array_column( $images->shuffle_deterministic( $images->find_entered( $id, 'colour' ), $id, 'colour' ), 'id' ) );
+
+		$this->assertTrue( $this->workflow->finalise_entries( $id ) );
+
+		$run = $this->workflow->in_run( $this->row( $id ), 'colour' );
+		$this->assertTrue( $this->workflow->is_finalised( $this->row( $id ) ) );
+		$this->assertSame( $ballot, array_map( 'intval', array_column( $run, 'id' ) ) );
+		$this->assertSame( array( 1, 2, 3, 4, 5 ), array_column( $run, 'run_position' ) );
+	}
+
+	public function test_an_entry_disqualified_after_finalising_leaves_a_gap(): void {
+		$id = $this->with_entries( 'colour', 4 );
+		$this->workflow->finalise_entries( $id );
+		$third = $this->workflow->in_run( $this->row( $id ), 'colour' )[2];
+
+		( new Images_Repository() )->update_entry_status( (int) $third->id, 'disqualified' );
+
+		$run = $this->workflow->in_run( $this->row( $id ), 'colour' );
+		$this->assertSame( array( 1, 2, 4 ), array_column( $run, 'run_position' ) );
+		$this->assertSame( 4, $this->workflow->run_length( $this->row( $id ), 'colour' ) );
+	}
+
+	public function test_finalising_entries_while_uploads_are_open_is_refused(): void {
+		$id = $this->create_competition();
+
+		$result = $this->workflow->finalise_entries( $id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'uploads_open', $result->get_error_code() );
+		$this->assertFalse( $this->workflow->is_finalised( $this->row( $id ) ) );
+	}
+
+	public function test_finalising_entries_once_voting_has_started_is_refused(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$result = $this->workflow->finalise_entries( $id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'voting_started', $result->get_error_code() );
+	}
+
+	public function test_undoing_finalising_brings_back_the_live_run(): void {
+		$id = $this->with_entries( 'colour', 2 );
+		$this->workflow->finalise_entries( $id );
+		$late = Entry_Fixtures::insert_entry( $id, 'colour', 9, array() );
+
+		$this->assertTrue( $this->workflow->undo_finalise( $id ) );
+
+		$this->assertFalse( $this->workflow->is_finalised( $this->row( $id ) ) );
+		$this->assertContains( $late, array_map( 'intval', array_column( $this->workflow->in_run( $this->row( $id ), 'colour' ), 'id' ) ) );
+	}
+
+	public function test_undoing_finalising_once_voting_has_started_is_refused(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->finalise_entries( $id );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$result = $this->workflow->undo_finalise( $id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'voting_started', $result->get_error_code() );
+		$this->assertTrue( $this->workflow->is_finalised( $this->row( $id ) ) );
+	}
+
+	public function test_reopening_uploads_while_entries_are_finalised_is_refused(): void {
+		$id = $this->with_entries( 'colour', 1 );
+		$this->workflow->finalise_entries( $id );
+
+		$result = $this->workflow->reopen_uploads( $id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+	}
+
+	public function test_resetting_the_competition_keeps_its_finalised_run(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->finalise_entries( $id );
+		$before = $this->workflow->in_run( $this->row( $id ), 'colour' );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->workflow->reset_competition( $id );
+
+		$this->assertTrue( $this->workflow->is_finalised( $this->row( $id ) ) );
+		$this->assertEquals( $before, $this->workflow->in_run( $this->row( $id ), 'colour' ) );
+	}
+
+	public function test_an_entry_added_to_a_finalised_run_goes_last(): void {
+		$id     = $this->with_entries( 'colour', 3 );
+		$images = new Images_Repository();
+		$this->workflow->finalise_entries( $id );
+		$first = (int) $this->workflow->in_run( $this->row( $id ), 'colour' )[0]->id;
+		$last  = (int) $this->workflow->in_run( $this->row( $id ), 'colour' )[2]->id;
+		$images->update_entry_status( $last, 'disqualified' );
+		$sub = Entry_Fixtures::insert_entry( $id, 'colour', 8, array() );
+
+		$this->assertTrue( $this->workflow->add_to_run( $id, 'colour', $sub ) );
+		$this->assertTrue( $this->workflow->add_to_run( $id, 'colour', $first ) );
+
+		$run = $this->workflow->in_run( $this->row( $id ), 'colour' );
+		$this->assertSame( array( 1, 2, 4 ), array_column( $run, 'run_position' ) );
+		$this->assertSame( $sub, (int) end( $run )->id );
+	}
+
+	/**
+	 * A competition with uploads closed and the given number of entries in one category.
+	 *
+	 * @param string $category_slug Category slug.
+	 * @param int    $count         How many entries.
+	 * @return int Competition ID.
+	 */
+	private function with_entries( string $category_slug, int $count ): int {
+		$id = $this->create_competition();
+
+		for ( $member_id = 1; $member_id <= $count; $member_id++ ) {
+			Entry_Fixtures::insert_entry( $id, $category_slug, $member_id, array() );
+		}
+		$this->workflow->close_uploads( $id );
+
+		return $id;
 	}
 }

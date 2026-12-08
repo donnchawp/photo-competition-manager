@@ -12,6 +12,7 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Service\Competition_Labels;
+use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
@@ -47,6 +48,13 @@ class Slideshow_Shortcode {
 	private $entries;
 
 	/**
+	 * Competition workflow, which gives each category's entries in run order.
+	 *
+	 * @var Competition_Workflow
+	 */
+	private $workflow;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Competitions_Repository|null $competitions_repo Competitions repository.
@@ -61,6 +69,7 @@ class Slideshow_Shortcode {
 		$this->competitions_repo = $competitions_repo ? $competitions_repo : new Competitions_Repository();
 		$this->images_repo       = $images_repo ? $images_repo : new Images_Repository();
 		$this->entries           = $entries ? $entries : new Entries( $this->competitions_repo, $this->images_repo );
+		$this->workflow          = new Competition_Workflow( $this->competitions_repo, $this->images_repo );
 	}
 
 	/**
@@ -114,9 +123,7 @@ class Slideshow_Shortcode {
 			return '<p class="error">' . esc_html__( 'Invalid category specified.', 'photo-competition-manager' ) . '</p>';
 		}
 
-		// Get images for this category in randomized order to prevent identification across categories.
-		$images = $this->images_repo->find_entered( (int) $competition->id, $category );
-		$images = $this->images_repo->shuffle_deterministic( $images, (int) $competition->id, $category );
+		$images = $this->workflow->in_run( $competition, $category );
 
 		$image_data = $this->slides( $competition, $images );
 		if ( empty( $image_data ) ) {
@@ -128,7 +135,7 @@ class Slideshow_Shortcode {
 
 		// Output slideshow interface.
 		ob_start();
-		$this->render_slideshow_interface( $competition, $category, $category_config['label'], $image_data, $settings );
+		$this->render_slideshow_interface( $competition, $category, $category_config['label'], $image_data, $settings, $this->workflow->run_length( $competition, $category ) );
 		$output = ob_get_clean();
 
 		return $output ? $output : '';
@@ -142,9 +149,10 @@ class Slideshow_Shortcode {
 	 * @param string               $category_label Category label.
 	 * @param array<int, array>    $image_data     Image data for JavaScript.
 	 * @param array<string, mixed> $settings       Competition settings.
+	 * @param int                  $total          Run positions in the category, gaps included.
 	 * @return void
 	 */
-	private function render_slideshow_interface( object $competition, string $category, string $category_label, array $image_data, array $settings ): void {
+	private function render_slideshow_interface( object $competition, string $category, string $category_label, array $image_data, array $settings, int $total ): void {
 		$nonce = wp_create_nonce( 'photo_comp_slideshow' );
 		?>
 		<div class="photo-comp-slideshow-container"
@@ -187,7 +195,7 @@ class Slideshow_Shortcode {
 				<div class="slideshow-status">
 					<p class="status-message"><?php esc_html_e( 'Ready to start', 'photo-competition-manager' ); ?></p>
 					<p class="image-counter">
-						<span class="current-image">0</span> / <span class="total-images"><?php echo esc_html( count( $image_data ) ); ?></span>
+						<span class="current-image">0</span> / <span class="total-images"><?php echo esc_html( (string) $total ); ?></span>
 					</p>
 				</div>
 			</div>
@@ -235,9 +243,7 @@ class Slideshow_Shortcode {
 			wp_send_json_error( array( 'message' => __( 'Competition not found.', 'photo-competition-manager' ) ) );
 		}
 
-		// Get images for this category in randomized order to prevent identification across categories.
-		$images = $this->images_repo->find_entered( $competition_id, $category );
-		$images = $this->images_repo->shuffle_deterministic( $images, $competition_id, $category );
+		$images = $this->workflow->in_run( $competition, $category );
 
 		$image_data = $this->slides( $competition, $images );
 		if ( empty( $image_data ) ) {
@@ -251,8 +257,8 @@ class Slideshow_Shortcode {
 	 * The slides for a category's entries, leaving out any whose image is missing.
 	 *
 	 * @param object        $competition Competition record.
-	 * @param array<object> $images      Entry records, in slideshow order.
-	 * @return array<int, array{id: int, url: string, random_number: int}>
+	 * @param array<object> $images      Entry records, in run order.
+	 * @return array<int, array{id: int, url: string, random_number: int, position: int}>
 	 */
 	private function slides( object $competition, array $images ): array {
 		$slides = array();
@@ -263,6 +269,7 @@ class Slideshow_Shortcode {
 					'id'            => $image->id,
 					'url'           => $url,
 					'random_number' => $image->random_number,
+					'position'      => (int) $image->run_position,
 				);
 			}
 		}

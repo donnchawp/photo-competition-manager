@@ -168,6 +168,10 @@ class Entries {
 			return new WP_Error( 'voting_started', __( 'Voting has started in this category, so it can\'t take new entries. Reset the category first.', 'photo-competition-manager' ) );
 		}
 
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return self::finalised_error();
+		}
+
 		// Members can't get here in practice: uploads can't reopen once there are votes. The rule
 		// doesn't rely on that.
 		$voted = $this->voted_category_error( $competition_id, $category );
@@ -395,6 +399,14 @@ class Entries {
 			return $updated;
 		}
 
+		// An entry that joins a finalised run goes at its end; one already in it keeps its place.
+		if ( 'entered' === $entry_status ) {
+			$added = $this->workflow->add_to_run( $competition_id, (string) $entry->category, $entry_id );
+			if ( is_wp_error( $added ) ) {
+				return $added;
+			}
+		}
+
 		( new Event_Logger() )->log(
 			$competition_id,
 			'entry_status_changed',
@@ -414,6 +426,17 @@ class Entries {
 		);
 
 		return true;
+	}
+
+	/**
+	 * The refusal for adding or moving an entry once the competition's entries are finalised.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return WP_Error
+	 */
+	private static function finalised_error(): WP_Error {
+		return new WP_Error( 'finalised', __( 'This competition\'s entries are finalised, so none can be added or moved. Undo finalising first.', 'photo-competition-manager' ) );
 	}
 
 	/**
@@ -888,6 +911,10 @@ class Entries {
 			if ( ! $this->workflow->is_accepting_uploads( $competition ) ) {
 				return new WP_Error( 'competition_closed', __( 'Entries can only change category while the competition is accepting uploads.', 'photo-competition-manager' ) );
 			}
+		}
+
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return self::finalised_error();
 		}
 
 		$settings = Competition_Settings::parse( $competition->settings );
