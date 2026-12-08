@@ -7,6 +7,7 @@
 
 namespace PhotoCompetitionManager\Tests\Frontend;
 
+use PhotoCompetitionManager\Tests\Html;
 use PhotoCompetitionManager\Frontend\Upload_Shortcode;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
@@ -468,7 +469,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->follow( $this->post_upload( $token, UPLOAD_ERR_OK ) );
 
-		$this->assertStringContainsString( 'That photographer already has as many images in this panel as they&#039;re allowed.', $output );
+		$this->assertStringContainsString( 'That photographer already has as many images in this panel as they&#039;re allowed.', Html::canonical( $output ) );
 	}
 
 	public function test_an_entry_refused_by_a_full_panel_points_to_the_substitute_box(): void {
@@ -488,7 +489,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->follow( $this->post_upload( $token, UPLOAD_ERR_OK ) );
 
-		$this->assertStringContainsString( 'You&#039;ve already uploaded the maximum number of images for this category.', $output );
+		$this->assertStringContainsString( 'You&#039;ve already uploaded the maximum number of images for this category.', Html::canonical( $output ) );
 	}
 
 	public function test_a_file_over_the_servers_upload_limit_says_it_is_too_big(): void {
@@ -535,7 +536,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		);
 		wp_delete_file( $text_file );
 
-		$this->assertStringContainsString( 'That file type isn&#039;t allowed. Check the formats listed under the upload form.', $this->follow( $location ) );
+		$this->assertStringContainsString( 'That file type isn&#039;t allowed. Check the formats listed under the upload form.', Html::canonical( $this->follow( $location ) ) );
 	}
 
 	public function test_an_upload_error_with_no_message_of_its_own_still_says_upload_failed(): void {
@@ -551,7 +552,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->follow( $this->post_delete( $token, $entry ) );
 
-		$this->assertStringContainsString( 'Images can&#039;t be deleted now that uploads have closed.', $output );
+		$this->assertStringContainsString( 'Images can&#039;t be deleted now that uploads have closed.', Html::canonical( $output ) );
 	}
 
 	public function test_an_upload_once_uploads_close_says_uploads_are_not_open(): void {
@@ -560,7 +561,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->follow( $this->post_upload( $token, UPLOAD_ERR_OK ) );
 
-		$this->assertStringContainsString( 'This competition isn&#039;t accepting uploads right now.', $output );
+		$this->assertStringContainsString( 'This competition isn&#039;t accepting uploads right now.', Html::canonical( $output ) );
 	}
 
 	/**
@@ -573,13 +574,13 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->follow( $this->post_upload( $token, UPLOAD_ERR_OK ) );
 
-		$this->assertStringContainsString( 'Voting has started in this category, so it can&#039;t take new entries.', $output );
+		$this->assertStringContainsString( 'Voting has started in this category, so it can&#039;t take new entries.', Html::canonical( $output ) );
 	}
 
 	public function test_deleting_an_entry_thats_already_gone_says_so(): void {
 		$output = $this->follow( $this->post_delete( $this->issue_token( true ), 999999 ) );
 
-		$this->assertStringContainsString( 'That image wasn&#039;t found. It may already have been deleted.', $output );
+		$this->assertStringContainsString( 'That image wasn&#039;t found. It may already have been deleted.', Html::canonical( $output ) );
 	}
 
 	public function test_a_delete_error_with_no_message_of_its_own_still_says_failed_to_delete(): void {
@@ -616,7 +617,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 			'msg_time' => time(),
 		);
 
-		$this->assertStringContainsString( '<p class="success">' . $escaped_text . '</p>', $this->shortcode->render( array() ) );
+		$this->assertStringContainsString( '<p class="success">' . $escaped_text . '</p>', Html::canonical( $this->shortcode->render( array() ) ) );
 	}
 
 	/**
@@ -861,7 +862,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->shortcode->render( array() );
 
-		$this->assertStringContainsString( esc_html( 'Your grade isn\'t part of this competition, so you can\'t enter it.' ), $output );
+		$this->assertStringContainsString( esc_html( 'Your grade isn\'t part of this competition, so you can\'t enter it.' ), Html::canonical( $output ) );
 		$this->assertStringNotContainsString( 'Authenticated as', $output );
 	}
 
