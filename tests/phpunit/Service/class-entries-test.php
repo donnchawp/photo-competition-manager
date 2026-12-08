@@ -1801,6 +1801,23 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'entered', $this->images_repo->find( $entered )->entry_status );
 	}
 
+	public function test_numbers_cant_be_regenerated_once_entries_are_finalised(): void {
+		$competition_id = $this->create_interclub_competition( 'renumber-finalised-comp', 2 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$first          = $this->seed_entry( $competition_id, $club_id );
+		$second         = $this->seed_entry( $competition_id, $club_id, 'entered', 'Cat' );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+		$before = array( (int) $this->images_repo->find( $first )->random_number, (int) $this->images_repo->find( $second )->random_number );
+
+		$result = $this->entries->regenerate_numbers( Actor::admin(), $competition_id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertSame( $before, array( (int) $this->images_repo->find( $first )->random_number, (int) $this->images_repo->find( $second )->random_number ) );
+	}
+
 	public function test_an_admin_cant_add_an_entry_once_entries_are_finalised(): void {
 		$competition_id = $this->create_competition( 'add-finalised-comp', 2 );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );

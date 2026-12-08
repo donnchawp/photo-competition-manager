@@ -477,6 +477,11 @@ class Entries {
 			return new WP_Error( 'category_has_votes', __( 'This competition has votes, so the numbers can\'t change. Reset its categories and clear their votes first.', 'photo-competition-manager' ) );
 		}
 
+		// Prints may already be labelled with the numbers the run order shows.
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'This competition\'s entries are finalised, so the numbers can\'t change. Undo finalising first.', 'photo-competition-manager' ) );
+		}
+
 		if ( self::numbers_each_image( $competition ) ) {
 			return $this->images_repo->regenerate_image_numbers( $competition_id );
 		}
