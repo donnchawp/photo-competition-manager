@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Votes_Repository;
@@ -906,6 +907,86 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$run = $this->workflow->in_run( $this->row( $id ), 'colour' );
 		$this->assertSame( array( 1, 2, 4 ), array_column( $run, 'run_position' ) );
 		$this->assertSame( $sub, (int) end( $run )->id );
+	}
+
+	public function test_unpaid_entrants_are_left_out_of_the_run_when_the_competition_says_so(): void {
+		$id = $this->with_unpaid_entrant( true );
+
+		$run = $this->workflow->in_run( $this->row( $id ), 'colour' );
+
+		$this->assertEqualsCanonicalizing( array( 1, 2 ), array_map( 'intval', array_column( $run, 'member_id' ) ) );
+		$this->assertSame( array( 1, 2 ), array_column( $run, 'run_position' ) );
+	}
+
+	public function test_an_unpaid_entrant_left_out_at_finalising_stays_out_after_paying_until_finalising_is_undone(): void {
+		$id = $this->with_unpaid_entrant( true );
+		$this->workflow->finalise_entries( $id );
+
+		( new Entrants_Repository() )->set_paid( $id, 3, true );
+
+		$this->assertSame( array( 1, 2 ), array_map( 'intval', array_column( $this->workflow->judged_entries( $this->row( $id ), 'colour' ), 'member_id' ) ) );
+
+		$this->workflow->undo_finalise( $id );
+
+		$this->assertSame( array( 1, 2, 3 ), array_map( 'intval', array_column( $this->workflow->judged_entries( $this->row( $id ), 'colour' ), 'member_id' ) ) );
+	}
+
+	public function test_a_competition_with_no_leave_out_setting_stored_keeps_unpaid_entrants_in(): void {
+		$id = $this->with_unpaid_entrant( null );
+
+		$this->assertCount( 3, $this->workflow->judged_entries( $this->row( $id ), 'colour' ) );
+	}
+
+	public function test_voting_cant_start_until_entries_are_finalised_when_unpaid_entrants_are_left_out(): void {
+		$id = $this->with_unpaid_entrant( true );
+
+		$result = $this->workflow->can_start_voting( $this->row( $id ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'not_finalised', $result->get_error_code() );
+
+		$this->workflow->finalise_entries( $id );
+
+		$this->assertTrue( $this->workflow->can_start_voting( $this->row( $id ) ) );
+	}
+
+	/**
+	 * A competition with uploads closed, an entry fee, and three entrants
+	 * with a Colour entry each, the third unpaid.
+	 *
+	 * @param bool|null $leave_out Its leave-out-unpaid setting, or null to store none.
+	 * @return int Competition ID.
+	 */
+	private function with_unpaid_entrant( ?bool $leave_out ): int {
+		$settings = array(
+			'categories' => array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+					'quota' => 1,
+				),
+			),
+		);
+		if ( null !== $leave_out ) {
+			$settings['leave_out_unpaid'] = $leave_out;
+		}
+
+		$id = $this->create_competition(
+			array(
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+				'settings'   => $settings,
+			)
+		);
+
+		$entrants = new Entrants_Repository();
+		foreach ( array( 1, 2, 3 ) as $member_id ) {
+			$entrants->add( $id, $member_id, Entrants_Repository::SOURCE_ADMIN, 3 !== $member_id );
+			Entry_Fixtures::insert_entry( $id, 'colour', $member_id, array() );
+		}
+		$this->workflow->close_uploads( $id );
+
+		return $id;
 	}
 
 	/**

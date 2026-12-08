@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
+use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_Error;
 
 /**
@@ -460,6 +461,47 @@ class Competition_Entry {
 	 */
 	public static function has_fee( object $competition ): bool {
 		return self::is_selected( $competition ) && '' !== trim( (string) ( $competition->entry_fee ?? '' ) );
+	}
+
+	/**
+	 * Whether the competition leaves unpaid entrants' entries out of
+	 * judging: it charges an entry fee and its setting says so. A competition
+	 * with no setting stored, such as one from before the setting existed,
+	 * doesn't.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public static function leaves_out_unpaid( object $competition ): bool {
+		return self::has_fee( $competition )
+			&& true === ( Competition_Settings::decode( $competition->settings ?? '' )['leave_out_unpaid'] ?? false );
+	}
+
+	/**
+	 * Set whether the competition leaves unpaid entrants' entries out of
+	 * judging. Not while its entries are finalised: turning it off wouldn't
+	 * bring back the entrants finalising left out, and turning it on
+	 * wouldn't leave anyone out.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param bool   $leave_out   Whether to leave them out.
+	 * @return true|WP_Error 'finalised', or the update's error.
+	 */
+	public function set_leave_out_unpaid( object $competition, bool $leave_out ) {
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before changing whether unpaid entrants are left out.', 'photo-competition-manager' ) );
+		}
+
+		$settings                     = Competition_Settings::decode( $competition->settings ?? '' );
+		$settings['leave_out_unpaid'] = $leave_out;
+
+		$updated = $this->competitions->update( (int) $competition->id, array( 'settings' => $settings ) );
+
+		return is_wp_error( $updated ) ? $updated : true;
 	}
 
 	/**

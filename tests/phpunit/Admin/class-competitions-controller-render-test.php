@@ -963,6 +963,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'Pay by PayPal.</textarea>', $html );
 		$this->assertMatchesRegularExpression( '#<td>Ann</td>.*?Unpaid.*?Mark paid#s', $html );
 		$this->assertMatchesRegularExpression( '#<td>Bob</td>.*?Paid.*?Mark unpaid#s', $html );
+		$this->assertMatchesRegularExpression( '#value="set_leave_out_unpaid".*?<input type="checkbox" name="leave_out_unpaid" value="1" />#s', $html );
 	}
 
 	public function test_render_entrants_tab_says_which_entrants_registered_themselves(): void {

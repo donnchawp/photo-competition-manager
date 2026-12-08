@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Support;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_UnitTestCase;
@@ -953,9 +954,24 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.com/upload/', $settings['urls']['upload_page'] );
 		$this->assertArrayNotHasKey( 'grades', $settings );
 		$this->assertEqualsCanonicalizing(
-			array_merge( Competition_Settings::TYPE_KEYS, array( 'urls' ) ),
+			array_merge( Competition_Settings::TYPE_KEYS, array( 'urls', 'leave_out_unpaid' ) ),
 			array_keys( $settings )
 		);
+	}
+
+	/**
+	 * Competitions from before the setting existed have none stored and
+	 * keep unpaid entrants in; only new ones leave them out by default.
+	 */
+	public function test_a_new_competition_with_a_fee_leaves_unpaid_entrants_out(): void {
+		$settings    = Competition_Settings::settings_for_new_competition( (object) array( 'settings' => array() ) );
+		$competition = (object) array(
+			'entry_mode' => 'selected',
+			'entry_fee'  => '€10',
+			'settings'   => Competition_Settings::encode( $settings ),
+		);
+
+		$this->assertTrue( Competition_Entry::leaves_out_unpaid( $competition ) );
 	}
 
 	public function test_validate_type_settings_rejects_empty_score_matrix(): void {

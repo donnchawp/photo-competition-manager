@@ -559,15 +559,20 @@ class Competition_Settings {
 	/**
 	 * The settings a new competition of a type starts with.
 	 *
-	 * Competitions keep their own copy of the club's page links.
+	 * Competitions keep their own copy of the club's page links. A new
+	 * competition leaves unpaid entrants out of judging; it's written here,
+	 * not a default, so a competition from before the setting existed, with
+	 * none stored, keeps them in.
 	 *
 	 * @since 0.4.0
+	 * @since 0.7.0 Leaves unpaid entrants out.
 	 * @param object $type Type row.
 	 * @return array<string, mixed>
 	 */
 	public static function settings_for_new_competition( object $type ): array {
-		$settings         = self::type_settings( $type );
-		$settings['urls'] = self::global_settings()['urls'] ?? array();
+		$settings                     = self::type_settings( $type );
+		$settings['urls']             = self::global_settings()['urls'] ?? array();
+		$settings['leave_out_unpaid'] = true;
 
 		return $settings;
 	}

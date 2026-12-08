@@ -567,7 +567,7 @@ class Competitions_Controller {
 			$this->handle_judge_actions( $action );
 		}
 
-		if ( in_array( $action, array( 'set_entry_mode', 'set_entry_fee', 'set_registration', 'set_entrant_paid', 'add_entrants', 'add_new_entrant', 'remove_entrant', 'send_entrant_upload_link' ), true ) ) {
+		if ( in_array( $action, array( 'set_entry_mode', 'set_entry_fee', 'set_leave_out_unpaid', 'set_registration', 'set_entrant_paid', 'add_entrants', 'add_new_entrant', 'remove_entrant', 'send_entrant_upload_link' ), true ) ) {
 			$this->handle_entrant_actions( $action );
 		}
 
@@ -637,6 +637,12 @@ class Competitions_Controller {
 				'upload_page' => sanitize_url( $this->get_post_string( 'upload_page_url', '' ) ),
 				'voting_page' => sanitize_url( $this->get_post_string( 'voting_page_url', '' ) ),
 			);
+
+			// Set on the Entrants tab; a competition with none stored must keep none.
+			$stored = $existing_competition ? Competition_Settings::decode( $existing_competition->settings ) : array();
+			if ( isset( $stored['leave_out_unpaid'] ) ) {
+				$settings['leave_out_unpaid'] = $stored['leave_out_unpaid'];
+			}
 
 			$result = $this->competitions->update(
 				$competition_id,
@@ -755,6 +761,11 @@ class Competitions_Controller {
 					$this->get_post_string( 'payment_instructions' )
 				);
 				$this->entrant_notice( $result, 'entry_fee_updated', __( 'Entry fee saved.', 'photo-competition-manager' ) );
+				break;
+
+			case 'set_leave_out_unpaid':
+				$result = $this->entry->set_leave_out_unpaid( $competition, '1' === $this->get_post_string( 'leave_out_unpaid' ) );
+				$this->entrant_notice( $result, 'leave_out_unpaid_updated', __( 'Saved whether unpaid entrants are left out.', 'photo-competition-manager' ) );
 				break;
 
 			case 'set_registration':
@@ -1343,29 +1354,30 @@ class Competitions_Controller {
 		return $this->render_template(
 			'admin/competitions/entrants-panel.php',
 			array(
-				'competition_id' => $competition_id,
-				'entry_mode'     => $selected ? 'selected' : 'all',
-				'open_label'     => $named_type
+				'competition_id'   => $competition_id,
+				'entry_mode'       => $selected ? 'selected' : 'all',
+				'open_label'       => $named_type
 					/* translators: %s: Competition type name */
 					? sprintf( __( 'Open to everyone in %s', 'photo-competition-manager' ), $named_type->name )
 					: __( 'Open to all members', 'photo-competition-manager' ),
-				'can_change'     => null === $refusal,
-				'locked_message' => $refusal ? $refusal->get_error_message() : '',
-				'uploads_open'   => $this->workflow->is_accepting_uploads( $competition ),
-				'entrants'       => $entrants,
-				'has_fee'        => $has_fee,
-				'entry_fee'      => (string) ( $competition->entry_fee ?? '' ),
-				'instructions'   => (string) ( $competition->payment_instructions ?? '' ),
-				'registration'   => array(
+				'can_change'       => null === $refusal,
+				'locked_message'   => $refusal ? $refusal->get_error_message() : '',
+				'uploads_open'     => $this->workflow->is_accepting_uploads( $competition ),
+				'entrants'         => $entrants,
+				'has_fee'          => $has_fee,
+				'entry_fee'        => (string) ( $competition->entry_fee ?? '' ),
+				'instructions'     => (string) ( $competition->payment_instructions ?? '' ),
+				'leave_out_unpaid' => Competition_Entry::leaves_out_unpaid( $competition ),
+				'registration'     => array(
 					'open'         => ! empty( $competition->registration_open ),
 					'closes'       => $this->format_date_for_input( $competition->registration_closes ?? null ),
 					'label_format' => $this->get_ui_date_label(),
 					'taking'       => ( new Registration() )->is_open( $competition ),
 				),
-				'addable'        => $addable,
-				'interclub'      => $interclub,
-				'type_name'      => $named_type ? $named_type->name : '',
-				'grade_options'  => $this->admin_grade_options( $competition ),
+				'addable'          => $addable,
+				'interclub'        => $interclub,
+				'type_name'        => $named_type ? $named_type->name : '',
+				'grade_options'    => $this->admin_grade_options( $competition ),
 			)
 		);
 	}

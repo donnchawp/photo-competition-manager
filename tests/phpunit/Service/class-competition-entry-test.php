@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -516,6 +517,34 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->entry->set_paid( $this->reload( $competition ), $ann, false ) );
 		$this->assertSame( array( $ann ), $this->entry->unpaid_member_ids( $competition ) );
+	}
+
+	public function test_leaving_unpaid_entrants_out_can_be_turned_on_and_off_and_keeps_other_settings(): void {
+		$competition = $this->with_fee( $this->competition( 'Individual', 'selected' ) );
+
+		$this->assertTrue( $this->entry->set_leave_out_unpaid( $competition, true ) );
+		$this->assertTrue( Competition_Entry::leaves_out_unpaid( $this->reload( $competition ) ) );
+
+		$this->assertTrue( $this->entry->set_leave_out_unpaid( $this->reload( $competition ), false ) );
+		$this->assertFalse( Competition_Entry::leaves_out_unpaid( $this->reload( $competition ) ) );
+		$this->assertSame( 'https://example.com/upload/', Competition_Settings::parse( $this->reload( $competition )->settings )['urls']['upload_page'] );
+	}
+
+	/**
+	 * Turning it off wouldn't bring back the entrants finalising left out,
+	 * and turning it on wouldn't leave anyone out.
+	 */
+	public function test_leaving_unpaid_entrants_out_cant_change_once_entries_are_finalised(): void {
+		$competition = $this->with_fee( $this->competition( 'Individual', 'selected' ) );
+		$workflow    = new Competition_Workflow( $this->competitions );
+		$workflow->close_uploads( (int) $competition->id );
+		$workflow->finalise_entries( (int) $competition->id );
+
+		$result = $this->entry->set_leave_out_unpaid( $this->reload( $competition ), true );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertFalse( Competition_Entry::leaves_out_unpaid( $this->reload( $competition ) ) );
 	}
 
 	public function test_paid_status_is_refused_without_a_fee(): void {

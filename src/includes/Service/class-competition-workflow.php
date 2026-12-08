@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Service;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
@@ -427,8 +428,10 @@ class Competition_Workflow {
 	 * results, where tied entries come in number order.
 	 *
 	 * Until the competition's entries are finalised, that's its entered
-	 * entries. Once finalised, it's the entered entries given a run
-	 * position, each carrying its `run_position`.
+	 * entries, less those of entrants still unpaid when the competition
+	 * leaves them out. Once finalised, it's the entered entries given a run
+	 * position, each carrying its `run_position`: paying later doesn't add
+	 * an entry left out.
 	 *
 	 * @since 0.7.0
 	 *
@@ -441,7 +444,13 @@ class Competition_Workflow {
 		$entered = $this->images->find_entered( (int) $competition->id, $category );
 
 		if ( ! $state['finalised'] ) {
-			return $entered;
+			if ( ! Competition_Entry::leaves_out_unpaid( $competition ) ) {
+				return $entered;
+			}
+
+			$unpaid = array_flip( ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) );
+
+			return array_values( array_filter( $entered, fn( $entry ) => ! isset( $unpaid[ (int) $entry->member_id ] ) ) );
 		}
 
 		$entries = array();
@@ -751,11 +760,14 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Whether the voting workflow can start at all: uploads are closed and
-	 * results are hidden.
+	 * Whether the voting workflow can start at all: uploads are closed,
+	 * results are hidden, and, when the competition leaves unpaid entrants
+	 * out, entries are finalised, since that's when they're left out.
+	 *
+	 * @since 0.7.0 Requires finalising when unpaid entrants are left out.
 	 *
 	 * @param object $competition Competition row.
-	 * @return true|WP_Error 'uploads_open' or 'results_published'.
+	 * @return true|WP_Error 'uploads_open', 'results_published' or 'not_finalised'.
 	 */
 	public function can_start_voting( object $competition ) {
 		$state = $this->state( $competition );
@@ -766,6 +778,10 @@ class Competition_Workflow {
 
 		if ( $state['results_published'] ) {
 			return new WP_Error( 'results_published', __( 'Hide results before starting the voting workflow.', 'photo-competition-manager' ) );
+		}
+
+		if ( ! $state['finalised'] && Competition_Entry::leaves_out_unpaid( $competition ) ) {
+			return new WP_Error( 'not_finalised', __( 'This competition leaves unpaid entrants out of judging, so finalise its entries before starting the voting workflow.', 'photo-competition-manager' ) );
 		}
 
 		return true;
