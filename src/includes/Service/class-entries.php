@@ -405,7 +405,7 @@ class Entries {
 		}
 
 		// An entry that joins a finalised run goes at its end; one already in it keeps its place.
-		if ( 'entered' === $entry_status ) {
+		if ( 'entered' === $entry_status && $this->workflow->is_finalised( $competition ) ) {
 			$added = $this->workflow->add_to_run( $competition_id, (string) $entry->category, $entry_id );
 			if ( is_wp_error( $added ) ) {
 				return $added;

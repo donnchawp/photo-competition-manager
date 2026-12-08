@@ -823,7 +823,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 
 		$run = $this->workflow->in_run( $this->row( $id ), 'colour' );
 		$this->assertSame( array( 1, 2, 4 ), array_column( $run, 'run_position' ) );
-		$this->assertSame( 4, $this->workflow->run_length( $this->row( $id ), 'colour' ) );
+		$this->assertSame( 4, $this->workflow->run_length( $this->row( $id ), 'colour', $run ) );
 	}
 
 	public function test_finalising_entries_while_uploads_are_open_is_refused(): void {

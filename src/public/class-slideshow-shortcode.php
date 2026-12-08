@@ -135,7 +135,7 @@ class Slideshow_Shortcode {
 
 		// Output slideshow interface.
 		ob_start();
-		$this->render_slideshow_interface( $competition, $category, $category_config['label'], $image_data, $settings, $this->workflow->run_length( $competition, $category ) );
+		$this->render_slideshow_interface( $competition, $category, $category_config['label'], $image_data, $settings, $this->workflow->run_length( $competition, $category, $images ) );
 		$output = ob_get_clean();
 
 		return $output ? $output : '';

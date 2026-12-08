@@ -211,11 +211,11 @@ class Finalise_Entries_Controller {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function entrant_rows( object $competition, array $entered, array $members, array $categories ): array {
-		$has_fee  = Competition_Entry::has_fee( $competition );
-		$entrants = new Entrants_Repository();
-		$unpaid   = $has_fee ? array_flip( $entrants->unpaid_member_ids( (int) $competition->id ) ) : array();
-		$labels   = new Competition_Labels();
-		$rows     = array();
+		$unpaid = array_flip( ( new Competition_Entry( $this->competitions, $this->members ) )->unpaid_member_ids( $competition ) );
+		// Only a listed entrant has a payment to switch.
+		$listed = Competition_Entry::has_fee( $competition ) ? array_flip( ( new Entrants_Repository() )->member_ids( (int) $competition->id ) ) : array();
+		$labels = new Competition_Labels();
+		$rows   = array();
 
 		foreach ( $entered as $entry ) {
 			$member_id = (int) $entry->member_id;
@@ -226,7 +226,7 @@ class Finalise_Entries_Controller {
 					'name'       => $member ? (string) $member->name : __( 'Former member', 'photo-competition-manager' ),
 					'grade'      => $member ? $labels->admin_grade_label( $competition, (string) $member->grade ) : '',
 					'counts'     => array_fill_keys( wp_list_pluck( $categories, 'slug' ), 0 ),
-					'can_toggle' => $has_fee && $entrants->has( (int) $competition->id, $member_id ),
+					'can_toggle' => isset( $listed[ $member_id ] ),
 					'paid'       => ! isset( $unpaid[ $member_id ] ),
 				);
 			}
@@ -259,14 +259,11 @@ class Finalise_Entries_Controller {
 				continue;
 			}
 
-			$in_run = array();
-			foreach ( $this->workflow->in_run( $competition, $slug ) as $entry ) {
-				$in_run[ (int) $entry->run_position ] = $entry;
-			}
-
+			$run    = $this->workflow->in_run( $competition, $slug );
+			$in_run = array_column( $run, null, 'run_position' );
 			$saved  = array_flip( $this->workflow->run_positions( $competition, $slug ) );
 			$rows   = array();
-			$length = $this->workflow->run_length( $competition, $slug );
+			$length = $this->workflow->run_length( $competition, $slug, $run );
 			for ( $position = 1; $position <= $length; $position++ ) {
 				$entry = $in_run[ $position ] ?? null;
 				if ( $entry ) {

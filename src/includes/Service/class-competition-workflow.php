@@ -400,20 +400,11 @@ class Competition_Workflow {
 	 *
 	 * @since 0.7.0
 	 *
-	 * @param object      $competition Competition row.
-	 * @param string|null $category    Category slug, or null for every category in the competition's order.
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
 	 * @return array<int, object>
 	 */
-	public function in_run( object $competition, ?string $category = null ): array {
-		if ( null === $category ) {
-			$entries = array();
-			foreach ( $this->category_slugs( $competition ) as $category_slug ) {
-				$entries = array_merge( $entries, $this->in_run( $competition, $category_slug ) );
-			}
-
-			return $entries;
-		}
-
+	public function in_run( object $competition, string $category ): array {
 		$entries = $this->judged_entries( $competition, $category );
 
 		if ( ! $this->is_finalised( $competition ) ) {
@@ -486,20 +477,14 @@ class Competition_Workflow {
 	 *
 	 * @since 0.7.0
 	 *
-	 * @param object $competition Competition row.
-	 * @param string $category    Category slug.
+	 * @param object             $competition Competition row.
+	 * @param string             $category    Category slug.
+	 * @param array<int, object> $in_run      The category's in_run() entries, which the caller already has.
 	 * @return int
 	 */
-	public function run_length( object $competition, string $category ): int {
-		$state = $this->state( $competition );
-
-		if ( ! $state['finalised'] ) {
-			return count( $this->images->find_entered( (int) $competition->id, $category ) );
-		}
-
-		$positions = $state['run'][ $category ] ?? array();
-
-		return $positions ? max( $positions ) : 0;
+	public function run_length( object $competition, string $category, array $in_run ): int {
+		// A saved position past the last judged entry is a trailing gap.
+		return max( array( count( $in_run ), ...array_values( $this->run_positions( $competition, $category ) ) ) );
 	}
 
 	/**
@@ -550,10 +535,7 @@ class Competition_Workflow {
 			function ( array $state, object $competition ) {
 				$run = array();
 				foreach ( $this->category_slugs( $competition ) as $category_slug ) {
-					$run[ $category_slug ] = array();
-					foreach ( $this->in_run( $competition, $category_slug ) as $entry ) {
-						$run[ $category_slug ][ (int) $entry->id ] = $entry->run_position;
-					}
+					$run[ $category_slug ] = array_map( 'intval', wp_list_pluck( $this->in_run( $competition, $category_slug ), 'run_position', 'id' ) );
 				}
 
 				$state['finalised'] = true;

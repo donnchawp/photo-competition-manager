@@ -177,8 +177,10 @@ class Results_Analytics {
 	/**
 	 * Get detailed category breakdown.
 	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
+	 * @since 0.7.0 Takes the competition row.
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
 	 * @return array{
 	 *     images: int,
 	 *     votes: int,
@@ -188,10 +190,9 @@ class Results_Analytics {
 	 *     participation_rate: float
 	 * }
 	 */
-	public function get_category_breakdown( int $competition_id, string $category ): array {
-		$competition = $this->competitions->find( $competition_id );
-		$images      = $competition ? $this->workflow->judged_entries( $competition, $category ) : array();
-		$votes       = $this->entered_votes( $images, $this->votes->find_by_competition( $competition_id, $category ) );
+	public function get_category_breakdown( object $competition, string $category ): array {
+		$images = $this->workflow->judged_entries( $competition, $category );
+		$votes  = $this->entered_votes( $images, $this->votes->find_by_competition( (int) $competition->id, $category ) );
 
 		$image_count = count( $images );
 		$vote_count  = count( $votes );

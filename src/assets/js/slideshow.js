@@ -298,7 +298,7 @@
 			this.$imageInfo.find('.image-number').text('#' + image.random_number);
 
 			// Update counter: the run position, which can skip a gap left by a disqualified entry.
-			this.$currentCounter.text(image.position || index + 1);
+			this.$currentCounter.text(image.position);
 
 			// Reset progress bar
 			if (this.meterRenderer) this.meterRenderer.reset();
