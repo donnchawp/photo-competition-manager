@@ -1785,6 +1785,22 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 3, end( $run )->run_position );
 	}
 
+	public function test_an_entry_cant_become_a_substitute_once_entries_are_finalised(): void {
+		$competition_id = $this->create_interclub_competition( 'demote-finalised-comp', 2, 1 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$entered        = $this->seed_entry( $competition_id, $club_id );
+		$this->seed_entry( $competition_id, $club_id, 'entered', 'Cat' );
+		$workflow = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$result = $this->entries->set_entry_status( Actor::admin(), $competition_id, $entered, 'substitute' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertSame( 'entered', $this->images_repo->find( $entered )->entry_status );
+	}
+
 	public function test_an_admin_cant_add_an_entry_once_entries_are_finalised(): void {
 		$competition_id = $this->create_competition( 'add-finalised-comp', 2 );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );

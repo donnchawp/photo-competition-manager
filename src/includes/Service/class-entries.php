@@ -389,6 +389,11 @@ class Entries {
 			return new WP_Error( 'invalid_entry_status', __( 'An image must be entered, a substitute or disqualified.', 'photo-competition-manager' ) );
 		}
 
+		// A finalised run has no place for substitutes; undoing finalising frees the entries again.
+		if ( 'substitute' === $entry_status && $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'This competition\'s entries are finalised, so none can be made a substitute. Undo finalising first.', 'photo-competition-manager' ) );
+		}
+
 		$refused = $this->status_phase_error( $competition, $entry, $entry_status ) ?? $this->status_panel_error( $competition, $entry, $entry_status );
 		if ( $refused ) {
 			return $refused;

@@ -280,14 +280,14 @@ class Finalise_Entries_Controller {
 					continue;
 				}
 
-				// A removed entry just leaves its number out; one still on file says why it's out.
+				// A removed entry just leaves its number out; one still on file was disqualified.
 				$left_out = isset( $saved[ $position ] ) ? $this->images->find( $saved[ $position ] ) : null;
 				if ( $left_out ) {
 					$rows[] = array(
 						'position' => $position,
 						'thumb'    => '',
 						'by'       => '',
-						'gap'      => 'disqualified' === $left_out->entry_status ? __( 'disqualified', 'photo-competition-manager' ) : __( 'not judged', 'photo-competition-manager' ),
+						'gap'      => __( 'disqualified', 'photo-competition-manager' ),
 					);
 				}
 			}
