@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
@@ -1919,6 +1920,41 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Anne Murphy', $this->images_repo->find( $entry_id )->photographer );
 	}
 
+	public function test_an_entry_of_an_entrant_left_out_as_unpaid_cant_be_reinstated_even_after_paying(): void {
+		$competition_id = $this->create_leave_out_unpaid_competition( 'left-out-reinstate-comp' );
+		$member_id      = $this->create_member( 'Ann Printer', 'ann@example.com' );
+		( new Entrants_Repository() )->add( $competition_id, $member_id, Entrants_Repository::SOURCE_ADMIN, false );
+		$entry_id = $this->seed_entry( $competition_id, $member_id, 'disqualified' );
+		$workflow = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+		( new Entrants_Repository() )->set_paid( $competition_id, $member_id, true );
+
+		$result = $this->entries->set_entry_status( Actor::admin(), $competition_id, $entry_id, 'entered' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'left_out', $result->get_error_code() );
+		$this->assertSame( array(), $workflow->in_run( $this->competitions_repo->find( $competition_id ), 'colour' ) );
+	}
+
+	public function test_only_an_entrant_not_left_out_as_unpaid_is_offered_reinstating_an_entry(): void {
+		$competition_id = $this->create_leave_out_unpaid_competition( 'left-out-options-comp' );
+		$entrants       = new Entrants_Repository();
+		$paid           = $this->create_member( 'Bob Paid', 'bob@example.com' );
+		$unpaid         = $this->create_member( 'Ann Printer', 'ann@example.com' );
+		$entrants->add( $competition_id, $paid, Entrants_Repository::SOURCE_ADMIN, true );
+		$entrants->add( $competition_id, $unpaid, Entrants_Repository::SOURCE_ADMIN, false );
+		$paid_entry   = $this->seed_entry( $competition_id, $paid, 'disqualified' );
+		$unpaid_entry = $this->seed_entry( $competition_id, $unpaid, 'disqualified' );
+		$workflow     = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+		$competition = $this->competitions_repo->find( $competition_id );
+
+		$this->assertSame( array( 'entered' ), $this->entries->entry_status_options( $competition, $this->images_repo->find( $paid_entry ) ) );
+		$this->assertSame( array(), $this->entries->entry_status_options( $competition, $this->images_repo->find( $unpaid_entry ) ) );
+	}
+
 	public function test_an_entrys_status_options_follow_its_competitions_phase(): void {
 		$competition_id = $this->create_interclub_competition( 'options-comp', 2, 1 );
 		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
@@ -1952,6 +1988,37 @@ class Entries_Test extends WP_UnitTestCase {
 	 */
 	public function keep_entry_images( string $file ): string {
 		return false !== strpos( $file, '/competitions/' ) && false === strpos( $file, '-thumb.' ) ? '' : $file;
+	}
+
+	/**
+	 * Create a competition that charges an entry fee and leaves unpaid entrants out of judging.
+	 *
+	 * @param string $slug Competition slug.
+	 * @return int Competition ID.
+	 */
+	private function create_leave_out_unpaid_competition( string $slug ): int {
+		$this->slugs[] = $slug;
+
+		return (int) $this->competitions_repo->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => $slug,
+				'slug'       => $slug,
+				'open_date'  => '2020-01-01 00:00:00',
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+				'settings'   => array(
+					'leave_out_unpaid' => true,
+					'categories'       => array(
+						array(
+							'slug'  => 'colour',
+							'label' => 'Colour',
+							'quota' => 1,
+						),
+					),
+				),
+			)
+		);
 	}
 
 	/**

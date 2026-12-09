@@ -53,7 +53,7 @@ How someone makes themselves an entrant in a selected-entrants competition, with
 _Avoid_: Sign-up, enrolment
 
 **Entry fee**:
-An optional amount a competition charges each entrant once, whether a person or a club, with instructions on how to pay. The plugin doesn't take the payment. Each entrant in a competition with a fee is Paid or Unpaid, and an admin marks them paid after checking. An unpaid entrant can still upload. A competition can leave unpaid entrants out of judging (on by default for competitions created from 0.7.0, off for older ones): entrants still Unpaid when its entries are finalised get no run position, so they aren't on the ballot, in the slideshow or in the results, and voting can't start until entries are finalised. Paying afterwards doesn't bring them back; undoing finalising does. Otherwise what happens to non-payers is the organiser's decision.
+An optional amount a competition charges each entrant once, whether a person or a club, with instructions on how to pay. The plugin doesn't take the payment. Each entrant in a competition with a fee is Paid or Unpaid, and an admin marks them paid after checking. An unpaid entrant can still upload. A competition can leave unpaid entrants out of judging (on by default for competitions created from 0.7.0, off for older ones): entrants still Unpaid when its entries are finalised get no run position, so they aren't on the ballot, in the slideshow or in the results, and voting can't start until entries are finalised. Paying afterwards doesn't bring them back, nor does reinstating or promoting one of their entries; undoing finalising does. Otherwise what happens to non-payers is the organiser's decision.
 _Avoid_: Subscription, membership fee
 
 **Interclub competition**:

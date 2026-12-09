@@ -677,6 +677,58 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( array( 'entered', 'disqualified' ), $offered[1] );
 	}
 
+	public function test_only_the_entrant_left_out_as_unpaid_loses_the_reinstate_button(): void {
+		$comp_id = $this->competitions->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'Fee Show',
+				'slug'       => 'fee-show',
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+				'settings'   => array(
+					'leave_out_unpaid' => true,
+					'categories'       => array(
+						array(
+							'slug'  => 'colour',
+							'label' => 'Colour',
+							'quota' => 1,
+						),
+					),
+				),
+			)
+		);
+		$entrants = new \PhotoCompetitionManager\Repository\Entrants_Repository();
+		$entries  = array();
+		foreach ( array( 'Ada Paid' => true, 'Bob Unpaid' => false ) as $name => $paid ) {
+			$member_id = $this->seed_member( $name, strtolower( strtok( $name, ' ' ) ) . '@example.com' );
+			$entrants->add( $comp_id, $member_id, \PhotoCompetitionManager\Repository\Entrants_Repository::SOURCE_ADMIN, $paid );
+			$entries[ $name ] = $this->seed_image(
+				$comp_id,
+				array(
+					'member_id'    => $member_id,
+					'filename'     => $name . '.jpg',
+					'entry_status' => 'disqualified',
+				)
+			);
+		}
+		$workflow = new \PhotoCompetitionManager\Service\Competition_Workflow( $this->competitions );
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+		$this->set_request(
+			array(
+				'page'           => 'photo-competition-manager-submissions',
+				'competition_id' => (string) $comp_id,
+			)
+		);
+
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'name="entry_status[' . $entries['Ada Paid'] . ']" value="entered"', $html );
+		$this->assertStringNotContainsString( 'name="entry_status[' . $entries['Bob Unpaid'] . ']"', $html );
+	}
+
 	public function test_the_summary_lists_the_members_who_may_enter_and_any_others_with_entries(): void {
 		$comp_id = $this->seed_competition( 'Selected Show', 'selected-show' );
 		$this->competitions->update( $comp_id, array( 'entry_mode' => 'selected' ) );

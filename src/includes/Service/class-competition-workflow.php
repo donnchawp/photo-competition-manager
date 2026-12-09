@@ -389,6 +389,21 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether finalising left the entrant out as unpaid. They stay out until
+	 * finalising is undone, even once they've paid, so none of their entries
+	 * may join the run.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param int    $member_id   The entrant's member ID.
+	 * @return bool
+	 */
+	public function was_left_out( object $competition, int $member_id ): bool {
+		return in_array( $member_id, $this->state( $competition )['left_out'], true );
+	}
+
+	/**
 	 * A category's entries in run order: the entries voted on, in the order
 	 * the ballot and slideshow show them. judged_entries() gives the same
 	 * entries in image-number order.
@@ -530,7 +545,8 @@ class Competition_Workflow {
 
 	/**
 	 * Finalise the competition's entries: save each entered entry's run
-	 * position, in the order the ballot shows them now.
+	 * position, in the order the ballot shows them now, and which entrants
+	 * were left out as unpaid.
 	 *
 	 * @since 0.7.0
 	 *
@@ -549,6 +565,9 @@ class Competition_Workflow {
 
 				$state['finalised'] = true;
 				$state['run']       = $run;
+				$state['left_out']  = Competition_Entry::leaves_out_unpaid( $competition )
+					? array_map( 'intval', ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) )
+					: array();
 				return $state;
 			}
 		);
@@ -620,6 +639,7 @@ class Competition_Workflow {
 			function ( array $state ) {
 				$state['finalised'] = false;
 				$state['run']       = array();
+				$state['left_out']  = array();
 				return $state;
 			}
 		);
@@ -1230,7 +1250,7 @@ class Competition_Workflow {
 	 * Read the stored workflow, filling in a new competition's empty state.
 	 *
 	 * @param object $competition Competition row.
-	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, finalised: bool, run: array<string, array<int, int>>}
+	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, finalised: bool, run: array<string, array<int, int>>, left_out: int[]}
 	 */
 	private function state( object $competition ): array {
 		$stored = json_decode( (string) ( $competition->workflow ?? '' ), true );
@@ -1257,6 +1277,9 @@ class Competition_Workflow {
 				: array();
 		}
 
+		// Only a finalised competition left anyone out.
+		$left_out = $finalised && is_array( $stored['left_out'] ?? null ) ? array_values( array_filter( $stored['left_out'], 'is_int' ) ) : array();
+
 		return array(
 			'uploads_closed'    => ! empty( $stored['uploads_closed'] ),
 			'results_published' => ! empty( $stored['results_published'] ),
@@ -1264,6 +1287,7 @@ class Competition_Workflow {
 			'links_sent'        => $links_sent,
 			'finalised'         => $finalised,
 			'run'               => $run,
+			'left_out'          => $left_out,
 		);
 	}
 }

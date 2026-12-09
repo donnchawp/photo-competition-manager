@@ -608,6 +608,11 @@ class Entries {
 			return null;
 		}
 
+		// Reinstating or promoting would put an entry of an entrant finalising left out into the run.
+		if ( $this->workflow->was_left_out( $competition, (int) $entry->member_id ) ) {
+			return new WP_Error( 'left_out', __( 'This entrant was left out as unpaid when the entries were finalised. Undo finalising to include them.', 'photo-competition-manager' ) );
+		}
+
 		if ( 'substitute' === $entry_status && Competition_Settings::substitutes( Competition_Settings::parse( $competition->settings ) ) < 1 ) {
 			return new WP_Error( 'no_substitutes', __( 'This competition doesn\'t take substitutes.', 'photo-competition-manager' ) );
 		}
