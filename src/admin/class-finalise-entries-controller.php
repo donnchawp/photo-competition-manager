@@ -283,6 +283,7 @@ class Finalise_Entries_Controller {
 					$urls   = $entries->urls( $competition, $entry );
 					$rows[] = array(
 						'position' => $position,
+						'number'   => (int) $entry->random_number,
 						'thumb'    => '' !== $urls['thumb'] ? $urls['thumb'] : $urls['full'],
 						'by'       => $labels->entry_by( $competition, $entry, $members[ (int) $entry->member_id ] ?? null ),
 						'gap'      => '',
@@ -295,6 +296,7 @@ class Finalise_Entries_Controller {
 				if ( $left_out ) {
 					$rows[] = array(
 						'position' => $position,
+						'number'   => 0,
 						'thumb'    => '',
 						'by'       => '',
 						'gap'      => __( 'disqualified', 'photo-competition-manager' ),
