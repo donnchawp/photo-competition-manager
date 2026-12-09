@@ -12,6 +12,7 @@ use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use WP_UnitTestCase;
 use WPDieException;
@@ -154,16 +155,45 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'photocomp-image', $html );
 	}
 
+	public function test_a_finalised_slideshow_counts_by_run_position_gaps_included(): void {
+		$images = new Images_Repository();
+		$folder = wp_upload_dir()['basedir'] . '/competitions/slideshow-comp/colour';
+		wp_mkdir_p( $folder );
+		foreach ( array( 1, 2 ) as $n ) {
+			$this->add_entry( $n );
+			$this->written_files[] = $folder . '/entry-' . $this->member_id . '.jpg';
+			file_put_contents( end( $this->written_files ), 'full' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $this->competition_id );
+		$workflow->finalise_entries( $this->competition_id );
+		$competition = ( new Competitions_Repository() )->find( $this->competition_id );
+		$images->update_entry_status( (int) $workflow->in_run( $competition, 'colour' )[0]->id, 'disqualified' );
+
+		$html = $this->shortcode->render(
+			array(
+				'competition' => 'slideshow-comp',
+				'category'    => 'colour',
+			)
+		);
+
+		preg_match( '/data-images="([^"]*)"/', $html, $match );
+		$slides = json_decode( html_entity_decode( $match[1] ), true );
+		$this->assertSame( array( 2 ), array_column( $slides, 'position' ) );
+		$this->assertStringContainsString( '<span class="total-images">2</span>', $html );
+	}
+
 	/**
 	 * Add a colour entry with no files.
 	 *
+	 * @param int $n Which entrant, for a test with several.
 	 * @return int Entry ID.
 	 */
-	private function add_entry(): int {
+	private function add_entry( int $n = 1 ): int {
 		$this->member_id = (int) ( new Members_Repository() )->create(
 			array(
-				'name'   => 'Slide Entrant',
-				'email'  => 'slide@example.com',
+				'name'   => 'Slide Entrant ' . $n,
+				'email'  => 'slide' . $n . '@example.com',
 				'grade'  => 'beginner',
 				'active' => 1,
 			)

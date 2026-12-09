@@ -440,6 +440,22 @@ class Ballots_Test extends WP_UnitTestCase {
 		$this->assertSame( 'empty_ballot', $result->get_error_code() );
 	}
 
+	public function test_once_entries_are_finalised_a_ballot_scores_only_the_run(): void {
+		$id       = (int) $this->competition->id;
+		$workflow = new Competition_Workflow();
+		$workflow->reset_competition( $id );
+		$workflow->close_uploads( $id );
+		$workflow->finalise_entries( $id );
+		// An entered entry that isn't in the run, as one left out when entries were finalised.
+		Entry_Fixtures::insert_entry( $id, 'colour', Member_Fixtures::insert_with_grade( 'Late Entrant', 'late@example.com', 'beginner' ), array() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
+		$competition = ( new Competitions_Repository() )->find( $id );
+
+		$result = $this->ballots->cast( $competition, 'colour', $this->ballots->named_voter( $competition, 'Ann Voter', self::PASSWORD ), $this->full_ballot() );
+
+		$this->assertTrue( $result );
+	}
+
 	/**
 	 * @dataProvider voters
 	 *

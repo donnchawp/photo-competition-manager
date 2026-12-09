@@ -123,9 +123,9 @@ class Results_Ranking {
 		$competition = $this->competitions->find( $competition_id, true );
 
 		if ( $competition && $this->workflow->reads_recorded_results( $competition ) && true === $this->record_if_missing( $competition ) ) {
-			$groups = $this->rank_recorded( $competition_id, $category );
+			$groups = $this->rank_recorded( $competition, $category );
 		} else {
-			$groups = $this->rank_live( $competition_id, $category );
+			$groups = $competition ? $this->rank_live( $competition, $category ) : array();
 		}
 
 		// Labelled here, not in empty_groups(): the upgrade records results
@@ -541,7 +541,7 @@ class Results_Ranking {
 		foreach ( $categories as $category ) {
 			$slug = (string) ( $category['slug'] ?? '' );
 
-			foreach ( $this->rank_live( (int) $competition->id, $slug ) as $group ) {
+			foreach ( $this->rank_live( $competition, $slug ) as $group ) {
 				foreach ( $group['entries'] as $entry ) {
 					$rows[] = array(
 						'competition_id' => (int) $competition->id,
@@ -563,18 +563,18 @@ class Results_Ranking {
 	/**
 	 * Group a category's recorded rows by the grade each entry was entered in.
 	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
 	 * @return array<int, array{slug: string, label: string, ungraded: bool, entries: array<int, array{position: int, image: object|null, member: object|null, total_score: int, vote_count: int, recorded: bool}>}>
 	 */
-	private function rank_recorded( int $competition_id, string $category ): array {
-		$rows = $this->record->find_by_category( $competition_id, $category );
+	private function rank_recorded( object $competition, string $category ): array {
+		$rows = $this->record->find_by_category( (int) $competition->id, $category );
 		if ( empty( $rows ) ) {
 			return array();
 		}
 
 		$images = array();
-		foreach ( $this->images->find_entered( $competition_id, $category ) as $image ) {
+		foreach ( $this->workflow->judged_entries( $competition, $category ) as $image ) {
 			$images[ (int) $image->id ] = $image;
 		}
 
@@ -655,17 +655,17 @@ class Results_Ranking {
 	 * Ungraded entries, whose member is missing or holds no club grade, are
 	 * ranked in a trailing group marked `ungraded`. Empty groups are left out.
 	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
 	 * @return array<int, array{slug: string, label: string, ungraded: bool, entries: array<int, array{position: int, image: object, member: object|null, total_score: int, vote_count: int, recorded: bool}>}>
 	 */
-	private function rank_live( int $competition_id, string $category ): array {
-		$images = $this->images->find_entered( $competition_id, $category );
+	private function rank_live( object $competition, string $category ): array {
+		$images = $this->workflow->judged_entries( $competition, $category );
 		if ( empty( $images ) ) {
 			return array();
 		}
 
-		$votes   = $this->votes->calculate_averages( $competition_id, $category );
+		$votes   = $this->votes->calculate_averages( (int) $competition->id, $category );
 		$members = $this->members->find_many( array_column( $images, 'member_id' ) );
 
 		$groups = $this->empty_groups();

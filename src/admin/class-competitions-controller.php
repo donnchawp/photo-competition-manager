@@ -1582,6 +1582,8 @@ class Competitions_Controller {
 				'toggle_uploads_url' => $toggle_uploads_url,
 				'uploads_closed'     => $uploads_closed,
 				'reopen_refusal'     => $reopen_refusal,
+				'finalise_url'       => $is_archived ? '' : Finalise_Entries_Controller::url( (int) $competition->id ),
+				'finalised'          => ! $is_archived && $this->workflow->is_finalised( $competition ),
 				'is_open'            => $is_open,
 				'send_email_url'     => $send_email_url,
 				'email_judges_url'   => $email_judges_url,

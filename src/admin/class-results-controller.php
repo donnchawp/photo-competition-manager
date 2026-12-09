@@ -508,7 +508,7 @@ class Results_Controller {
 		$breakdown          = array();
 		$results_table_html = '';
 		if ( ! empty( $selected_category ) ) {
-			$breakdown = $this->analytics->get_category_breakdown( (int) $competition->id, $selected_category );
+			$breakdown = $this->analytics->get_category_breakdown( $competition, $selected_category );
 
 			$groups             = $rankings[ $selected_category ] ?? $this->ranking->rank_category( (int) $competition->id, $selected_category );
 			$results_table_html = $this->render_results_table( $competition, $selected_category, $groups, (bool) $settings['interclub']['enabled'] );

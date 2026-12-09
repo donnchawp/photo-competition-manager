@@ -319,11 +319,15 @@ class Competition_Workflow {
 	 * cast incomplete.
 	 *
 	 * @param object $competition Competition row.
-	 * @return true|WP_Error 'results_published', 'voting_open', 'voting_started' or 'votes_exist'.
+	 * @return true|WP_Error 'results_published', 'finalised', 'voting_open', 'voting_started' or 'votes_exist'.
 	 */
 	public function can_reopen_uploads( object $competition ) {
 		if ( $this->results_published( $competition ) ) {
 			return new WP_Error( 'results_published', __( 'Hide results before reopening uploads.', 'photo-competition-manager' ) );
+		}
+
+		if ( $this->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before reopening uploads.', 'photo-competition-manager' ) );
 		}
 
 		if ( ! empty( $this->categories_accepting_votes( $competition ) ) ) {
@@ -368,6 +372,248 @@ class Competition_Workflow {
 	 */
 	public function reopen_uploads( int $competition_id ) {
 		return $this->set_flag( $competition_id, 'uploads_closed', false, array( $this, 'can_reopen_uploads' ) );
+	}
+
+	/**
+	 * Whether the competition's entries are finalised: which entries are
+	 * judged, and their run positions, are fixed.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public function is_finalised( object $competition ): bool {
+		return $this->state( $competition )['finalised'];
+	}
+
+	/**
+	 * A category's entries in run order: the entries voted on, in the order
+	 * the ballot and slideshow show them. judged_entries() gives the same
+	 * entries in image-number order.
+	 *
+	 * Until the competition's entries are finalised, that's its entered
+	 * entries in their shuffled order. Once finalised, it's the entered
+	 * entries given a run position, in position order; a position whose entry
+	 * has since been disqualified or removed is a gap. Each entry carries its
+	 * `run_position`.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
+	 * @return array<int, object>
+	 */
+	public function in_run( object $competition, string $category ): array {
+		$entries = $this->judged_entries( $competition, $category );
+
+		if ( ! $this->is_finalised( $competition ) ) {
+			$entries = $this->images->shuffle_deterministic( $entries, (int) $competition->id, $category );
+			foreach ( $entries as $index => $entry ) {
+				$entry->run_position = $index + 1;
+			}
+
+			return $entries;
+		}
+
+		usort( $entries, fn( $a, $b ) => $a->run_position <=> $b->run_position );
+
+		return $entries;
+	}
+
+	/**
+	 * The entries a competition judges, in image-number order: the same
+	 * entries as in_run(), for lists that don't follow the run, such as
+	 * results, where tied entries come in number order.
+	 *
+	 * Until the competition's entries are finalised, that's its entered
+	 * entries. Once finalised, it's the entered entries given a run
+	 * position, each carrying its `run_position`.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object      $competition Competition row.
+	 * @param string|null $category    Category slug, or null for every category.
+	 * @return array<int, object>
+	 */
+	public function judged_entries( object $competition, ?string $category = null ): array {
+		$state   = $this->state( $competition );
+		$entered = $this->images->find_entered( (int) $competition->id, $category );
+
+		if ( ! $state['finalised'] ) {
+			return $entered;
+		}
+
+		$entries = array();
+		foreach ( $entered as $entry ) {
+			$position = $state['run'][ (string) $entry->category ][ (int) $entry->id ] ?? null;
+			if ( null !== $position ) {
+				$entry->run_position = $position;
+				$entries[]           = $entry;
+			}
+		}
+
+		return $entries;
+	}
+
+	/**
+	 * A finalised category's saved run positions, whether or not each entry
+	 * is still judged: what says which entry a gap belonged to.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
+	 * @return array<int, int> Image ID => run position; empty until finalised.
+	 */
+	public function run_positions( object $competition, string $category ): array {
+		return $this->state( $competition )['run'][ $category ] ?? array();
+	}
+
+	/**
+	 * How many run positions a category has, gaps included: the highest
+	 * position once finalised, else the number of entries voted on. It's
+	 * the N in a slideshow's "n of N".
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param string             $category    Category slug.
+	 * @param array<int, object> $in_run      The category's in_run() entries, which the caller already has.
+	 * @return int
+	 */
+	public function run_length( object $competition, string $category, array $in_run ): int {
+		// A saved position past the last judged entry is a trailing gap.
+		return max( array( count( $in_run ), ...array_values( $this->run_positions( $competition, $category ) ) ) );
+	}
+
+	/**
+	 * Whether the competition's entries may be finalised: uploads are closed,
+	 * results are hidden, no category's voting has started, and they aren't
+	 * finalised already.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'already_finalised', 'uploads_open', 'results_published' or 'voting_started'.
+	 */
+	public function can_finalise_entries( object $competition ) {
+		$state = $this->state( $competition );
+
+		if ( $state['finalised'] ) {
+			return new WP_Error( 'already_finalised', __( 'This competition\'s entries are already finalised.', 'photo-competition-manager' ) );
+		}
+
+		if ( ! $state['uploads_closed'] ) {
+			return new WP_Error( 'uploads_open', __( 'Close uploads before finalising entries.', 'photo-competition-manager' ) );
+		}
+
+		if ( $state['results_published'] ) {
+			return new WP_Error( 'results_published', __( 'Hide results before finalising entries.', 'photo-competition-manager' ) );
+		}
+
+		if ( $this->has_any_voting_started( $competition ) ) {
+			return new WP_Error( 'voting_started', __( 'Voting has started, so entries can\'t be finalised now.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Finalise the competition's entries: save each entered entry's run
+	 * position, in the order the ballot shows them now.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return true|WP_Error
+	 */
+	public function finalise_entries( int $competition_id ) {
+		return $this->transition(
+			$competition_id,
+			array( $this, 'can_finalise_entries' ),
+			function ( array $state, object $competition ) {
+				$run = array();
+				foreach ( $this->category_slugs( $competition ) as $category_slug ) {
+					$run[ $category_slug ] = array_map( 'intval', wp_list_pluck( $this->in_run( $competition, $category_slug ), 'run_position', 'id' ) );
+				}
+
+				$state['finalised'] = true;
+				$state['run']       = $run;
+				return $state;
+			}
+		);
+	}
+
+	/**
+	 * Give an entry a place at the end of a finalised category's run, after
+	 * every position it has, gaps included. An entry already in the run keeps
+	 * its place, and a competition that isn't finalised is left alone: its
+	 * run follows its entered entries anyway.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param string $category       Category slug.
+	 * @param int    $image_id       Image ID.
+	 * @return true|WP_Error
+	 */
+	public function add_to_run( int $competition_id, string $category, int $image_id ) {
+		return $this->transition(
+			$competition_id,
+			fn( $competition ) => $this->check_category( $competition, $category ),
+			function ( array $state ) use ( $category, $image_id ) {
+				$positions = $state['run'][ $category ] ?? array();
+
+				if ( $state['finalised'] && ! isset( $positions[ $image_id ] ) ) {
+					$state['run'][ $category ][ $image_id ] = ( $positions ? max( $positions ) : 0 ) + 1;
+				}
+
+				return $state;
+			}
+		);
+	}
+
+	/**
+	 * Whether finalising may be undone: the entries are finalised and no
+	 * category's voting has started, since its ballots were cast on the run.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'not_finalised' or 'voting_started'.
+	 */
+	public function can_undo_finalise( object $competition ) {
+		if ( ! $this->is_finalised( $competition ) ) {
+			return new WP_Error( 'not_finalised', __( 'This competition\'s entries aren\'t finalised.', 'photo-competition-manager' ) );
+		}
+
+		if ( $this->has_any_voting_started( $competition ) ) {
+			return new WP_Error( 'voting_started', __( 'Voting has started, so finalising can\'t be undone.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Undo finalising: forget the run positions, so the entries are worked
+	 * out from the entered entries again.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return true|WP_Error
+	 */
+	public function undo_finalise( int $competition_id ) {
+		return $this->transition(
+			$competition_id,
+			array( $this, 'can_undo_finalise' ),
+			function ( array $state ) {
+				$state['finalised'] = false;
+				$state['run']       = array();
+				return $state;
+			}
+		);
 	}
 
 	/**
@@ -549,7 +795,7 @@ class Competition_Workflow {
 			return $at_stage;
 		}
 
-		if ( ! $this->images->has_images( (int) $competition->id, $category_slug ) ) {
+		if ( ! $this->judged_entries( $competition, $category_slug ) ) {
 			return new WP_Error( 'no_images', __( 'That category has no images to vote on.', 'photo-competition-manager' ) );
 		}
 
@@ -968,7 +1214,7 @@ class Competition_Workflow {
 	 * Read the stored workflow, filling in a new competition's empty state.
 	 *
 	 * @param object $competition Competition row.
-	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>}
+	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, finalised: bool, run: array<string, array<int, int>>}
 	 */
 	private function state( object $competition ): array {
 		$stored = json_decode( (string) ( $competition->workflow ?? '' ), true );
@@ -984,11 +1230,24 @@ class Competition_Workflow {
 		$links_sent = is_array( $stored['links_sent'] ?? null ) ? $stored['links_sent'] : array();
 		$links_sent = array_filter( array_intersect_key( $links_sent, $stages ), 'is_string' );
 
+		// Only a finalised competition has a run. A category it no longer has
+		// keeps none, and anything but a positive position is dropped.
+		$finalised = ! empty( $stored['finalised'] );
+		$run       = $finalised && is_array( $stored['run'] ?? null ) ? $stored['run'] : array();
+		$run       = array_intersect_key( $run, array_flip( $this->category_slugs( $competition ) ) );
+		foreach ( $run as $category_slug => $positions ) {
+			$run[ $category_slug ] = is_array( $positions )
+				? array_filter( $positions, fn( $position, $image_id ) => is_int( $position ) && $position > 0 && is_int( $image_id ), ARRAY_FILTER_USE_BOTH )
+				: array();
+		}
+
 		return array(
 			'uploads_closed'    => ! empty( $stored['uploads_closed'] ),
 			'results_published' => ! empty( $stored['results_published'] ),
 			'stages'            => $stages,
 			'links_sent'        => $links_sent,
+			'finalised'         => $finalised,
+			'run'               => $run,
 		);
 	}
 }

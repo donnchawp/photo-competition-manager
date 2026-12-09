@@ -96,7 +96,7 @@ To provide photography clubs with an easy-to-use system for running periodic pho
 - The upload forms ask for the photographer and, when the type takes substitutes, whether the image is one. A panel holds at most the category's quota of entered images and the type's number of substitutes, and no photographer may have more entered images in it than the limit; substitutes don't count, and names match ignoring case and surrounding spaces. A disqualified entry takes no place.
 - On the Submissions screen an admin changes an entry's status. Disqualifying is allowed until the results are recorded, even after the category has votes: the entry's votes stay but no longer count, in results or analytics. Promoting a substitute, reinstating a disqualified entry or making an entry a substitute follows the rules for adding one: only before the category's voting starts and while it has no votes, and only within the panel's rules. Every change is logged. Disqualifying a whole club is left to the organiser.
 - Results show each entry's score with its photographer and club: as "Photographer — Club" on the results page and the top three, and in separate Photographer and Club columns on the Results screen. Club standings rank each grade's clubs by panel total and by overall total, with dense places (1, 1, 2). A club that skipped a panel that another club in its grade entered is listed without an overall place. The results page and the Results screen show the standings, and each club's results email shows its own panels and place. `hide_names` leaves out photographers, clubs and the standings.
-- Image numbers: every image in an interclub competition has its own number within its category, 1 to n, not one per club, so voters can't tell which images come from the same club. Each new image takes a random place among the numbers, so they don't follow the upload order. Moves and removals before voting close the gaps. Regenerate Random Numbers shuffles each category, and is refused once voting has started.
+- Image numbers: every image in an interclub competition has its own number within its category, 1 to n, not one per club, so voters can't tell which images come from the same club. Each new image takes a random place among the numbers, so they don't follow the upload order. Moves and removals before finalising or voting close the gaps. Regenerate Random Numbers shuffles each category, and is refused once voting has started.
 - The Submissions screen's summary lists the members who may enter the competition, plus anyone else who has entries in it.
 - Privacy: an admin can correct or clear a photographer's name at any time. A club's data export lists its entries' photographers and statuses, and the suggested privacy policy explains how photographers' names are held.
 
@@ -118,6 +118,7 @@ To provide photography clubs with an easy-to-use system for running periodic pho
   - Members can move their entries between categories on the upload page while uploads are open. All the changes are saved together: quota is checked against where the entries end up, so two entries can swap categories, and if any move fails none of them happen.
   - An admin who opens a member's upload link from the Submissions screen can add, remove and move that member's entries after uploads close. Moves stop once either category's voting has started, or once the entry has votes, because votes are stored against the category; reset the category and clear its votes first.
   - A category that already has votes takes no new entries, whether added or moved in, because a new entry was on none of its ballots and the results would compare it with nothing. Resetting a category can keep its votes, so this holds even after a reset; reset it and clear its votes first.
+  - Once uploads close, and before any voting, an admin can **finalise the entries** on the competition's Finalise entries page (in the Competitions menu, where it opens on the current or latest-opened competition, and linked from its row on the Competitions screen and from Voting Controls). The page lists the entrants with their entries per category and, when there's a fee, a Paid/Unpaid switch, then previews the run order marked "Not final". Finalising saves each category's run (which entries are judged and the position each is shown at) in the competition's workflow; the ballot, slideshow and archive show entries in that order. After that no entry can be added, moved between categories or made a substitute, entry numbers can't be regenerated, and uploads can't reopen. Disqualifying or removing an entry is still allowed and leaves a gap in the positions; a substitute promoted afterwards goes last, and an entry brought back keeps its position. Reset keeps the run. Undo is allowed until any voting starts. The page prints the run order one category to a page, with no admin chrome, so prints can be sorted and numbered to match; each row shows the position and the image number voters see on the ballot and slideshow. Finalising is optional; a competition that isn't finalised works as before.
   - Images stored in Media Library, tagged with:
     - Competition tag (e.g. `2024-10`)
     - Category tag (e.g. `colour`)
@@ -164,7 +165,8 @@ Admins can upload or replace images for any member directly from the dashboard.
 ### 4.5 Slideshow Display
 - Separate shortcode (e.g. `[competition_slideshow]`) for admin use.
 - Displays images full screen with:
-  - Image number overlay.
+  - Image number overlay: the image number, the same one the ballot and results show.
+  - Counter ("3 / 12"): the run position. Once entries are finalised it's the saved position, so a gap left by a disqualified or removed entry shows as a skipped number.
   - Auto-advance timer (default 10 seconds; configurable).
   - Manual controls: pause, next, previous, repeat.
 - Designed for projection during in-person meetings.
@@ -230,7 +232,7 @@ Admins can upload or replace images for any member directly from the dashboard.
   - `registration_open` and `registration_closes` (null for none): whether a `selected` competition takes registrations, and until when
   - Date normalization for open_date, close_date
   - `settings`: the competition's configuration (categories, upload limits, voting options)
-  - `workflow`: uploads closed, results published, and each category's voting stage. Only `Competition_Workflow` reads or writes it, so saving settings can't change it.
+  - `workflow`: uploads closed, results published, each category's voting stage, and once entries are finalised, each category's run (entry ID → run position). Only `Competition_Workflow` reads or writes it, so saving settings can't change it.
 - `wp_photocomp_images`
   - id, member_id, competition_id, category, filename, random_number, created_at
 - `wp_photocomp_votes`

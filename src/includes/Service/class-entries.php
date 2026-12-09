@@ -168,6 +168,10 @@ class Entries {
 			return new WP_Error( 'voting_started', __( 'Voting has started in this category, so it can\'t take new entries. Reset the category first.', 'photo-competition-manager' ) );
 		}
 
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return self::finalised_error();
+		}
+
 		// Members can't get here in practice: uploads can't reopen once there are votes. The rule
 		// doesn't rely on that.
 		$voted = $this->voted_category_error( $competition_id, $category );
@@ -385,6 +389,11 @@ class Entries {
 			return new WP_Error( 'invalid_entry_status', __( 'An image must be entered, a substitute or disqualified.', 'photo-competition-manager' ) );
 		}
 
+		// A finalised run has no place for substitutes; undoing finalising frees the entries again.
+		if ( 'substitute' === $entry_status && $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'This competition\'s entries are finalised, so none can be made a substitute. Undo finalising first.', 'photo-competition-manager' ) );
+		}
+
 		$refused = $this->status_phase_error( $competition, $entry, $entry_status ) ?? $this->status_panel_error( $competition, $entry, $entry_status );
 		if ( $refused ) {
 			return $refused;
@@ -393,6 +402,14 @@ class Entries {
 		$updated = $this->images_repo->update_entry_status( $entry_id, $entry_status );
 		if ( is_wp_error( $updated ) ) {
 			return $updated;
+		}
+
+		// An entry that joins a finalised run goes at its end; one already in it keeps its place.
+		if ( 'entered' === $entry_status && $this->workflow->is_finalised( $competition ) ) {
+			$added = $this->workflow->add_to_run( $competition_id, (string) $entry->category, $entry_id );
+			if ( is_wp_error( $added ) ) {
+				return $added;
+			}
 		}
 
 		( new Event_Logger() )->log(
@@ -414,6 +431,17 @@ class Entries {
 		);
 
 		return true;
+	}
+
+	/**
+	 * The refusal for adding or moving an entry once the competition's entries are finalised.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return WP_Error
+	 */
+	private static function finalised_error(): WP_Error {
+		return new WP_Error( 'finalised', __( 'This competition\'s entries are finalised, so none can be added or moved. Undo finalising first.', 'photo-competition-manager' ) );
 	}
 
 	/**
@@ -447,6 +475,11 @@ class Entries {
 		// A category reset can keep its votes, and they were cast for the numbers as they are.
 		if ( $this->votes_repo->has_votes( $competition_id ) ) {
 			return new WP_Error( 'category_has_votes', __( 'This competition has votes, so the numbers can\'t change. Reset its categories and clear their votes first.', 'photo-competition-manager' ) );
+		}
+
+		// Prints may already be labelled with the numbers the run order shows.
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'This competition\'s entries are finalised, so the numbers can\'t change. Undo finalising first.', 'photo-competition-manager' ) );
 		}
 
 		if ( self::numbers_each_image( $competition ) ) {
@@ -740,8 +773,8 @@ class Entries {
 		if ( $competition ) {
 			$this->delete_files( $competition, $entry->category, $entry->filename, (int) $entry->original_attachment_id );
 
-			// Close the gap, unless the category has been voted on: then its numbers are known.
-			if ( self::numbers_each_image( $competition ) && ! $this->workflow->has_voting_started( $competition, (string) $entry->category ) && ! $this->votes_repo->has_votes_in_category( (int) $competition->id, (string) $entry->category ) ) {
+			// Close the gap, unless the numbers are known: printed once finalised, or seen once voted on.
+			if ( self::numbers_each_image( $competition ) && ! $this->workflow->is_finalised( $competition ) && ! $this->workflow->has_voting_started( $competition, (string) $entry->category ) && ! $this->votes_repo->has_votes_in_category( (int) $competition->id, (string) $entry->category ) ) {
 				$this->images_repo->close_number_slot( (int) $competition->id, (string) $entry->category, $number );
 			}
 		} else {
@@ -888,6 +921,10 @@ class Entries {
 			if ( ! $this->workflow->is_accepting_uploads( $competition ) ) {
 				return new WP_Error( 'competition_closed', __( 'Entries can only change category while the competition is accepting uploads.', 'photo-competition-manager' ) );
 			}
+		}
+
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return self::finalised_error();
 		}
 
 		$settings = Competition_Settings::parse( $competition->settings );

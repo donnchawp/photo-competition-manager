@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Labels;
+use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Entries;
 use WP_Error;
@@ -253,10 +254,10 @@ class Export_Screen {
 			return;
 		}
 
-		// Votes on a disqualified entry don't count, and a substitute has none.
-		$rows = $this->votes_csv_rows( $votes, $this->images_repository->find_entered( $competition_id ) );
-
+		// Votes on a disqualified entry don't count, and a substitute or an entry left out of the run has none.
 		$competition = $this->competitions_repository->find( $competition_id );
+		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
+		$rows        = $this->votes_csv_rows( $votes, $judged );
 		$filename    = 'votes-' . ( $competition ? $competition->slug : $competition_id ) . '.csv';
 
 		header( 'Content-Type: text/csv' );

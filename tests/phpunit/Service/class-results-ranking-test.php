@@ -144,6 +144,20 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 		return $summary;
 	}
 
+	public function test_once_entries_are_finalised_only_the_run_is_ranked(): void {
+		$this->seed_entry( 'Ann', 'advanced', array( 9 ) );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $this->competition_id );
+		$workflow->finalise_entries( $this->competition_id );
+		// An entered entry that isn't in the run, as one left out when entries were finalised.
+		$this->seed_entry( 'Bob', 'advanced', array( 9 ) );
+
+		$this->assertSame(
+			array( 'advanced' => array( 'Ann:1:9' ) ),
+			$this->summarize( $this->ranking->rank_category( $this->competition_id, 'colour' ) )
+		);
+	}
+
 	public function test_a_clubs_panel_adds_up_its_images_and_its_total_adds_up_its_panels(): void {
 		$this->seed_club(
 			'Lee',
@@ -174,7 +188,11 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 	}
 
 	public function test_tied_clubs_share_a_place_and_the_next_total_takes_the_next(): void {
-		foreach ( array( 'Ann' => 10, 'Bob' => 10, 'Cat' => 4 ) as $name => $score ) {
+		foreach ( array(
+			'Ann' => 10,
+			'Bob' => 10,
+			'Cat' => 4,
+		) as $name => $score ) {
 			$this->seed_club(
 				$name,
 				'beginner',
@@ -283,12 +301,24 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 		$this->seed_entry( 'Adv', 'advanced', array( 9 ) );
 		$types = new Competition_Types_Repository();
 		$type  = $types->find( Type_Fixtures::id() );
-		$colour = array( array( 'label' => 'Colour', 'slug' => 'colour', 'quota' => 2 ) );
+		$colour = array(
+			array(
+				'label' => 'Colour',
+				'slug'  => 'colour',
+				'quota' => 2,
+			),
+		);
 		$this->assertTrue( $types->update( (int) $type->id, $type->name, array( 'categories' => $colour ), $type->grade_names, array( 'beginner' ) ) );
 
 		$groups = $this->ranking->rank_category( $this->competition_id, 'colour' );
 
-		$this->assertSame( array( 'beginner' => array( 'Beg:1:5' ), 'advanced' => array( 'Adv:1:9' ) ), $this->summarize( $groups ) );
+		$this->assertSame(
+			array(
+				'beginner' => array( 'Beg:1:5' ),
+				'advanced' => array( 'Adv:1:9' ),
+			),
+			$this->summarize( $groups )
+		);
 		$this->assertSame( 'Beginner', $groups[0]['label'] );
 	}
 
