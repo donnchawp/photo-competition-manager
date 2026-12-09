@@ -226,7 +226,7 @@ class Finalise_Entries_Controller {
 		$labels   = new Competition_Labels();
 		$left_out = $this->workflow->is_finalised( $competition )
 			? array_flip( $this->workflow->left_out_at_finalising( $competition ) )
-			: ( Competition_Entry::leaves_out_unpaid( $competition ) ? $unpaid : array() );
+			: ( $this->workflow->leaves_out_unpaid( $competition ) ? $unpaid : array() );
 		$rows     = array();
 
 		foreach ( $entered as $entry ) {

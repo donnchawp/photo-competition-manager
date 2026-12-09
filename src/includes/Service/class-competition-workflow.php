@@ -793,7 +793,7 @@ class Competition_Workflow {
 			return new WP_Error( 'results_published', __( 'Hide results before starting the voting workflow.', 'photo-competition-manager' ) );
 		}
 
-		if ( ! $state['finalised'] && Competition_Entry::leaves_out_unpaid( $competition ) ) {
+		if ( ! $state['finalised'] && $this->leaves_out_unpaid( $competition ) ) {
 			return new WP_Error( 'not_finalised', __( 'This competition leaves unpaid entrants out of judging, so finalise its entries before starting the voting workflow.', 'photo-competition-manager' ) );
 		}
 
@@ -1240,6 +1240,22 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether the competition leaves unpaid entrants out of judging as it
+	 * stands. A competition that started voting without finalising finishes
+	 * without the rule, even if it's turned on or a fee is added mid-vote:
+	 * it can't be finalised now, so its ballot mustn't change under it.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public function leaves_out_unpaid( object $competition ): bool {
+		return Competition_Entry::leaves_out_unpaid( $competition )
+			&& ( $this->is_finalised( $competition ) || ! $this->has_any_voting_started( $competition ) );
+	}
+
+	/**
 	 * The member IDs of the entrants whose entries the competition leaves out
 	 * as it stands: the unpaid ones, when it leaves them out.
 	 *
@@ -1247,7 +1263,7 @@ class Competition_Workflow {
 	 * @return int[]
 	 */
 	private function members_to_leave_out( object $competition ): array {
-		return Competition_Entry::leaves_out_unpaid( $competition )
+		return $this->leaves_out_unpaid( $competition )
 			? array_map( 'intval', ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) )
 			: array();
 	}

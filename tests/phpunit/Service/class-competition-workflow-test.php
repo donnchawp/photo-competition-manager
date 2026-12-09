@@ -950,6 +950,19 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertTrue( $this->workflow->can_start_voting( $this->row( $id ) ) );
 	}
 
+	public function test_a_competition_that_started_voting_without_leaving_unpaid_entrants_out_finishes_without_it(): void {
+		$id = $this->with_unpaid_entrant( false );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
+
+		// Ticking the setting, or adding a fee to a competition that has it, mid-vote.
+		$settings                     = json_decode( $this->row( $id )->settings, true );
+		$settings['leave_out_unpaid'] = true;
+		$this->competitions->update( $id, array( 'settings' => $settings ) );
+
+		$this->assertCount( 3, $this->workflow->judged_entries( $this->row( $id ), 'colour' ) );
+		$this->assertTrue( $this->workflow->can_start_voting( $this->row( $id ) ) );
+	}
+
 	/**
 	 * A competition with uploads closed, an entry fee, and three entrants
 	 * with a Colour entry each, the third unpaid.

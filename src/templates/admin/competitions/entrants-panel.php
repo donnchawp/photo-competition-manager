@@ -12,7 +12,8 @@
  * competition charges an entry fee, $data['entry_fee'] (string) and
  * $data['instructions'] (string): the fee and payment instructions as saved,
  * $data['leave_out_unpaid'] (bool): whether unpaid entrants are left out of
- * judging, shown only with a fee,
+ * judging, shown only with a fee, $data['leave_out_locked'] (string): why
+ * that can't change now, or '' while it can,
  * $data['registration'] (array with open (bool), closes (Y-m-d or ''),
  * label_format (string) and taking (bool): whether registration is open now),
  * each entrant's registered (bool): whether they registered themselves,
@@ -83,15 +84,22 @@ submit_button( __( 'Save Entry Fee', 'photo-competition-manager' ), 'secondary',
 echo '</form>';
 
 if ( $data['has_fee'] ) {
-	echo $form_start; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built with esc_attr() above.
-	echo '<input type="hidden" name="photo_competition_action" value="set_leave_out_unpaid" />';
-	echo '<p><label><input type="checkbox" name="leave_out_unpaid" value="1"' . checked( $data['leave_out_unpaid'], true, false ) . ' /> ' . esc_html__( 'Leave unpaid entrants\' images out of judging', 'photo-competition-manager' ) . '</label></p>';
+	$locked = '' !== $data['leave_out_locked'];
+	if ( ! $locked ) {
+		echo $form_start; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built with esc_attr() above.
+		echo '<input type="hidden" name="photo_competition_action" value="set_leave_out_unpaid" />';
+	}
+	echo '<p><label><input type="checkbox" name="leave_out_unpaid" value="1"' . checked( $data['leave_out_unpaid'], true, false ) . disabled( $locked, true, false ) . ' /> ' . esc_html__( 'Leave unpaid entrants\' images out of judging', 'photo-competition-manager' ) . '</label></p>';
 	echo '<p class="description">' . esc_html__( 'Entrants still marked Unpaid when you finalise entries are left off the ballot, the slideshow and the results. Voting can\'t start until entries are finalised. Marking someone paid after that doesn\'t bring their images back; undo finalising to include them.', 'photo-competition-manager' ) . '</p>';
 	if ( $data['interclub'] ) {
 		echo '<p class="description">' . esc_html__( 'A club that hasn\'t paid loses its whole panel and drops out of the club standings.', 'photo-competition-manager' ) . '</p>';
 	}
-	submit_button( __( 'Save', 'photo-competition-manager' ), 'secondary', 'save_leave_out_unpaid' );
-	echo '</form>';
+	if ( $locked ) {
+		echo '<p class="description"><strong>' . esc_html( $data['leave_out_locked'] ) . '</strong></p>';
+	} else {
+		submit_button( __( 'Save', 'photo-competition-manager' ), 'secondary', 'save_leave_out_unpaid' );
+		echo '</form>';
+	}
 }
 echo '</div>';
 

@@ -967,6 +967,32 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '#value="set_leave_out_unpaid".*?<input type="checkbox" name="leave_out_unpaid" value="1" />#s', $html );
 	}
 
+	public function test_render_entrants_tab_doesnt_offer_changing_whether_unpaid_entrants_are_left_out_once_finalised(): void {
+		$comp_id = $this->seed_competition(
+			'Spring Show',
+			'spring-show',
+			array(
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€20',
+			)
+		);
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+		$this->set_request(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $comp_id,
+				'tab'         => 'entrants',
+			)
+		);
+
+		$html = $this->render_normalized( array( $comp_id ) );
+
+		$this->assertStringNotContainsString( 'value="set_leave_out_unpaid"', $html );
+		$this->assertMatchesRegularExpression( '#<input type="checkbox" name="leave_out_unpaid" value="1"[^>]* disabled#', $html );
+	}
+
 	public function test_render_entrants_tab_says_which_entrants_registered_themselves(): void {
 		$comp_id  = $this->seed_competition( 'Spring Show', 'spring-show', array( 'entry_mode' => 'selected' ) );
 		$members  = new Members_Repository();

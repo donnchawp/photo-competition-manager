@@ -480,6 +480,21 @@ class Competition_Entry {
 	}
 
 	/**
+	 * Why whether unpaid entrants are left out can't change now, or null
+	 * while it can: not while the competition's entries are finalised.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return WP_Error|null 'finalised', or null.
+	 */
+	public function leave_out_refusal( object $competition ): ?WP_Error {
+		return $this->workflow->is_finalised( $competition )
+			? new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before changing whether unpaid entrants are left out.', 'photo-competition-manager' ) )
+			: null;
+	}
+
+	/**
 	 * Set whether the competition leaves unpaid entrants' entries out of
 	 * judging. Not while its entries are finalised: turning it off wouldn't
 	 * bring back the entrants finalising left out, and turning it on
@@ -492,8 +507,9 @@ class Competition_Entry {
 	 * @return true|WP_Error 'finalised', or the update's error.
 	 */
 	public function set_leave_out_unpaid( object $competition, bool $leave_out ) {
-		if ( $this->workflow->is_finalised( $competition ) ) {
-			return new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before changing whether unpaid entrants are left out.', 'photo-competition-manager' ) );
+		$refusal = $this->leave_out_refusal( $competition );
+		if ( $refusal ) {
+			return $refusal;
 		}
 
 		$settings                     = Competition_Settings::decode( $competition->settings ?? '' );
