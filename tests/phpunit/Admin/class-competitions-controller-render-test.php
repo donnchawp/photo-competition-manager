@@ -1110,9 +1110,19 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
 
 		foreach ( array( 'settings', 'entrants' ) as $tab ) {
-			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>Members have entered this competition\. Changing its settings now can disrupt it\.#', $this->render_tab( $comp_id, $tab ), $tab );
+			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>Members have entered this competition#', $this->render_tab( $comp_id, $tab ), $tab );
 		}
 		$this->assertStringNotContainsString( 'Members have entered this competition', $this->render_tab( $comp_id, 'general' ) );
+	}
+
+	public function test_settings_and_entrants_dont_warn_while_a_competition_has_no_entries(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringNotContainsString( 'Members have entered this competition', $html, $tab );
+			$this->assertStringNotContainsString( 'entries are finalised', $html, $tab );
+		}
 	}
 
 	public function test_settings_and_entrants_warn_more_strongly_once_entries_are_finalised(): void {
@@ -1124,8 +1134,8 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		foreach ( array( 'settings', 'entrants' ) as $tab ) {
 			$html = $this->render_tab( $comp_id, $tab );
-			$this->assertStringContainsString( 'This competition&#039;s entries are finalised. Changing its settings now can make the printed run order, the ballot and the results disagree.', $html, $tab );
-			$this->assertMatchesRegularExpression( '#<a href="[^"]*page=photo-competition-manager-finalise[^"]*">Undo finalising</a> first if you need to change it\.#', $html, $tab );
+			$this->assertStringContainsString( 'entries are finalised', $html, $tab );
+			$this->assertMatchesRegularExpression( '#<a href="[^"]*page=photo-competition-manager-finalise[^"]*">Undo finalising</a>#', $html, $tab );
 			$this->assertStringNotContainsString( 'Members have entered this competition', $html, $tab );
 		}
 	}

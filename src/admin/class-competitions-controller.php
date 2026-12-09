@@ -1164,16 +1164,12 @@ class Competitions_Controller {
 			return '';
 		}
 
-		$message = $this->workflow->is_finalised( $competition )
-			? sprintf(
-				/* translators: 1: opening link tag to the Finalise entries page, 2: closing link tag */
-				esc_html__( 'This competition\'s entries are finalised. Changing its settings now can make the printed run order, the ballot and the results disagree. %1$sUndo finalising%2$s first if you need to change it.', 'photo-competition-manager' ),
-				'<a href="' . esc_url( Finalise_Entries_Controller::url( (int) $competition->id ) ) . '">',
-				'</a>'
+		return $this->render_template(
+			'admin/competitions/settings-warning.php',
+			array(
+				'finalise_url' => $this->workflow->is_finalised( $competition ) ? Finalise_Entries_Controller::url( (int) $competition->id ) : '',
 			)
-			: esc_html__( 'Members have entered this competition. Changing its settings now can disrupt it.', 'photo-competition-manager' );
-
-		return '<div class="notice notice-warning inline"><p><strong>' . $message . '</strong></p></div>';
+		);
 	}
 
 	/**
