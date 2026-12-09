@@ -93,6 +93,15 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		$this->assert_matches_snapshot( 'finalised-with-gap' );
 	}
 
+	public function test_opened_from_the_menu_it_shows_the_latest_opened_competition(): void {
+		unset( $_GET['competition'] );
+
+		$html = $this->render_page();
+
+		$this->assertStringContainsString( 'Print Night', $html );
+		$this->assertStringNotContainsString( 'Competition not found.', $html );
+	}
+
 	public function test_render_says_which_unpaid_entrants_are_left_out_before_finalising(): void {
 		$this->leave_out_unpaid_with_a_paid_entrant();
 		$this->workflow->close_uploads( $this->competition_id );

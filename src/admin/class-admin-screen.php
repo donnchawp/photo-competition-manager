@@ -226,11 +226,10 @@ class Admin_Screen {
 			array( $this->submissions_controller, 'render' )
 		);
 
-		// Reached from a competition's row and Voting Controls, so it has no menu item of its own.
 		add_submenu_page(
-			'',
+			'photo-competition-manager',
 			__( 'Finalise entries', 'photo-competition-manager' ),
-			__( 'Finalise entries', 'photo-competition-manager' ),
+			__( 'Finalise Entries', 'photo-competition-manager' ),
 			'manage_photo_competitions',
 			Finalise_Entries_Controller::PAGE,
 			array( $this->finalise_entries_controller, 'render' )

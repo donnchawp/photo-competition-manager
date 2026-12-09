@@ -154,8 +154,9 @@ class Finalise_Entries_Controller {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars to render the page.
 		$competition_id = isset( $_GET['competition'] ) ? absint( wp_unslash( $_GET['competition'] ) ) : 0;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars to render the page.
-		$filter      = isset( $_GET['category'] ) ? sanitize_key( wp_unslash( $_GET['category'] ) ) : '';
-		$competition = $competition_id ? $this->competitions->find( $competition_id, true ) : null;
+		$filter = isset( $_GET['category'] ) ? sanitize_key( wp_unslash( $_GET['category'] ) ) : '';
+		// Opened from the menu, it shows the competition the other screens open on.
+		$competition = $competition_id ? $this->competitions->find( $competition_id, true ) : $this->competitions->find_current_or_latest_opened();
 
 		wp_enqueue_style( 'photo-competition-manager-admin-finalise', PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-finalise.css', array(), PHOTO_COMPETITION_MANAGER_VERSION );
 
