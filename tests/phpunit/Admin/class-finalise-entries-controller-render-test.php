@@ -92,6 +92,17 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		$this->assert_matches_snapshot( 'finalised-with-gap' );
 	}
 
+	public function test_opened_from_the_menu_it_shows_the_latest_opened_competition(): void {
+		unset( $_GET['competition'] );
+
+		ob_start();
+		( new Finalise_Entries_Controller( $this->competitions ) )->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'Print Night', $html );
+		$this->assertStringNotContainsString( 'Competition not found.', $html );
+	}
+
 	/**
 	 * Assert the rendered page, with per-run values normalised, equals its golden file.
 	 *
