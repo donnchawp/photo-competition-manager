@@ -158,7 +158,7 @@ class Members_Controller {
 			$action = sanitize_key( wp_unslash( $_GET['action'] ) );
 		}
 
-		// Per-member "Send Voting Link", for a member whose link didn't arrive.
+		// Per-member "Send Voting Links", for a member whose link didn't arrive.
 		if ( 'send_member_voting_link' === $action ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below.
 			$member_id = isset( $_GET['member'] ) ? absint( wp_unslash( $_GET['member'] ) ) : 0;
