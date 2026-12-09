@@ -20,6 +20,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
+use PhotoCompetitionManager\Tests\Html;
 use PhotoCompetitionManager\Admin\Competitions_Controller;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
@@ -216,8 +217,8 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = (string) ob_get_clean();
 
 		$this->assertSame( 1, substr_count( $html, 'Email Judges' ) );
-		$this->assertMatchesRegularExpression( '/action=email_judges&(#038;|amp;)?competition=' . $judged . '&/', $html );
-		$this->assertDoesNotMatchRegularExpression( '/action=email_judges&(#038;|amp;)?competition=(' . $unjudged . '|' . $members . ')&/', $html );
+		$this->assertMatchesRegularExpression( '/action=email_judges&(#0*38;|amp;)?competition=' . $judged . '&/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/action=email_judges&(#0*38;|amp;)?competition=(' . $unjudged . '|' . $members . ')&/', $html );
 	}
 
 	public function test_render_list_links_each_competitions_results_page_with_its_share_link(): void {
@@ -309,7 +310,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<span title="Hide results before reopening uploads." style="color: #888">Open Uploads</span>', $html );
+		$this->assertStringContainsString( Html::canonical( '<span title="Hide results before reopening uploads." style="color: #888">Open Uploads</span>' ), Html::canonical( $html ) );
 		$this->assertStringNotContainsString( 'action=toggle_uploads', $html );
 	}
 
@@ -340,7 +341,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<span title="Voting has started in Colour. Reset that category before reopening uploads." style="color: #888">Open Uploads</span>', $html );
+		$this->assertStringContainsString( Html::canonical( '<span title="Voting has started in Colour. Reset that category before reopening uploads." style="color: #888">Open Uploads</span>' ), Html::canonical( $html ) );
 		$this->assertStringNotContainsString( 'action=toggle_uploads', $html );
 	}
 
