@@ -1537,6 +1537,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 					'categories'      => array( array( 'label' => 'Colour', 'slug' => 'colour', 'quota' => 1 ) ),
 					'slideshow'       => array( 'preview_duration' => 42 ),
 					'email_reminders' => array( 'enabled' => false ),
+					'leave_out_unpaid' => true,
 				),
 			)
 		);
@@ -1561,6 +1562,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 2, $settings['categories'][0]['quota'] );
 		$this->assertSame( 42, $settings['slideshow']['preview_duration'] );
 		$this->assertFalse( $settings['email_reminders']['enabled'] );
+		$this->assertTrue( $settings['leave_out_unpaid'] );
 		$this->assertArrayNotHasKey( 'grades', $settings );
 	}
 

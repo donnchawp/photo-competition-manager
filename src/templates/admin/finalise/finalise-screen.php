@@ -7,7 +7,11 @@
  * $data['title'], $data['uploads_closed'], $data['finalised'],
  * $data['can_finalise'] (true or WP_Error), $data['can_undo'] (bool),
  * $data['has_fee'], $data['entrants'] (arrays with member_id, name, grade,
- * counts by category slug, can_toggle, paid), $data['entry_count'],
+ * counts by category slug, can_toggle, paid and left_out: whether their
+ * entries aren't judged), $data['judged_entries'] and
+ * $data['judged_entrants']: how many entries and entrants are judged,
+ * $data['left_out'] (the entrant rows with entries left out),
+ * $data['left_out_entries'] (how many entries those rows leave out),
  * $data['categories'], $data['filter'], $data['run'] (sections with label
  * and rows of position, number: the image number voters see, thumb, by, gap), $data['page'],
  * $data['nonce_action'] and $data['action_url'].
@@ -75,6 +79,11 @@ if ( $data['entrants'] ) {
 			} else {
 				echo '&mdash;';
 			}
+			if ( $entrant['left_out'] ) {
+				echo '<br /><strong>' . ( $data['finalised'] && $entrant['paid']
+					? esc_html__( 'Paid after finalising, so left out. Undo finalising to include them.', 'photo-competition-manager' )
+					: esc_html__( 'Left out: unpaid', 'photo-competition-manager' ) ) . '</strong>';
+			}
 			echo '</td>';
 		}
 		echo '</tr>';
@@ -88,11 +97,25 @@ if ( ! $data['finalised'] ) {
 			/* translators: 1: number of entries, such as "3 entries", 2: number of entrants, such as "2 entrants" */
 			__( '%1$s from %2$s will be finalised.', 'photo-competition-manager' ),
 			/* translators: %d: number of entries */
-			sprintf( _n( '%d entry', '%d entries', $data['entry_count'], 'photo-competition-manager' ), $data['entry_count'] ),
+			sprintf( _n( '%d entry', '%d entries', $data['judged_entries'], 'photo-competition-manager' ), $data['judged_entries'] ),
 			/* translators: %d: number of entrants */
-			sprintf( _n( '%d entrant', '%d entrants', count( $data['entrants'] ), 'photo-competition-manager' ), count( $data['entrants'] ) )
+			sprintf( _n( '%d entrant', '%d entrants', $data['judged_entrants'], 'photo-competition-manager' ), $data['judged_entrants'] )
 		)
 	) . '</p>';
+
+	if ( $data['left_out'] ) {
+		echo '<p class="photo-comp-no-print"><strong>' . esc_html(
+			sprintf(
+				/* translators: 1: number of entrants, such as "2 entrants", 2: number of entries, such as "3 entries", 3: their names */
+				__( '%1$s (%2$s) left out as unpaid: %3$s.', 'photo-competition-manager' ),
+				/* translators: %d: number of entrants */
+				sprintf( _n( '%d entrant', '%d entrants', count( $data['left_out'] ), 'photo-competition-manager' ), count( $data['left_out'] ) ),
+				/* translators: %d: number of entries */
+				sprintf( _n( '%d entry', '%d entries', $data['left_out_entries'], 'photo-competition-manager' ), $data['left_out_entries'] ),
+				wp_sprintf( '%l', array_column( $data['left_out'], 'name' ) )
+			)
+		) . '</strong></p>';
+	}
 
 	if ( true === $data['can_finalise'] ) {
 		echo '<form method="post" action="' . esc_url( $data['action_url'] ) . '" class="photo-comp-no-print">';

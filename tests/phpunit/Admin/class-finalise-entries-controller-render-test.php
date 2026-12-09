@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Admin\Finalise_Entries_Controller;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
@@ -107,12 +108,55 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 	public function test_opened_from_the_menu_it_shows_the_latest_opened_competition(): void {
 		unset( $_GET['competition'] );
 
-		ob_start();
-		( new Finalise_Entries_Controller( $this->competitions ) )->render();
-		$html = (string) ob_get_clean();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'Print Night', $html );
 		$this->assertStringNotContainsString( 'Competition not found.', $html );
+	}
+
+	public function test_render_says_which_unpaid_entrants_are_left_out_before_finalising(): void {
+		$this->leave_out_unpaid_with_a_paid_entrant();
+		$this->workflow->close_uploads( $this->competition_id );
+
+		$html = $this->render_page();
+
+		$this->assertMatchesRegularExpression( '#<td>Ann Printer</td>.*?Left out: unpaid.*?</tr>#s', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<td>Bob Paid</td>(?:(?!</tr>).)*Left out#s', $html );
+		$this->assertStringContainsString( '1 entrant (2 entries) left out as unpaid: Ann Printer.', $html );
+		$this->assertStringContainsString( '1 entry from 1 entrant will be finalised.', $html );
+	}
+
+	public function test_render_says_to_undo_finalising_to_include_an_entrant_who_paid_after(): void {
+		$this->leave_out_unpaid_with_a_paid_entrant();
+		$this->workflow->close_uploads( $this->competition_id );
+		$this->workflow->finalise_entries( $this->competition_id );
+		( new Entrants_Repository() )->set_paid( $this->competition_id, $this->member_id, true );
+
+		$html = $this->render_page();
+
+		$this->assertMatchesRegularExpression( '#<td>Ann Printer</td>.*?Paid after finalising, so left out. Undo finalising to include them.*?</tr>#s', $html );
+	}
+
+	/**
+	 * Turn on leaving unpaid entrants out, and add Bob, who has paid, with a Mono entry.
+	 */
+	private function leave_out_unpaid_with_a_paid_entrant(): void {
+		$this->assertTrue( ( new Competition_Entry() )->set_leave_out_unpaid( $this->competitions->find( $this->competition_id ), true ) );
+		$bob = Member_Fixtures::insert_with_grade( 'Bob Paid', 'bob@example.com', 'beginner' );
+		( new Entrants_Repository() )->add( $this->competition_id, $bob );
+		Entry_Fixtures::insert_entry( $this->competition_id, 'mono', $bob, array() );
+	}
+
+	/**
+	 * The rendered page.
+	 *
+	 * @return string
+	 */
+	private function render_page(): string {
+		ob_start();
+		( new Finalise_Entries_Controller( $this->competitions ) )->render();
+
+		return (string) ob_get_clean();
 	}
 
 	/**
@@ -121,15 +165,13 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 	 * @param string $scenario Snapshot scenario name.
 	 */
 	private function assert_matches_snapshot( string $scenario ): void {
-		ob_start();
-		( new Finalise_Entries_Controller( $this->competitions ) )->render();
-		$html = (string) ob_get_clean();
+		$html = $this->render_page();
 
 		$html = preg_replace( '/(name="photo_comp_finalise_nonce" value=")[a-f0-9]{10}(")/', '$1NONCE$2', $html );
 		$html = preg_replace( '/(name="_wp_http_referer" value=")[^"]*(")/', '$1REFERER$2', $html );
 		$html = preg_replace( '/competition(=|_id" value=")' . $this->competition_id . '(?!\d)/', 'competition$1ID', $html );
 		$html = preg_replace( '/(name="competition" value=")' . $this->competition_id . '(")/', '$1ID$2', $html );
-		$html = preg_replace( '/(name="member_id" value=")' . $this->member_id . '(")/', '$1MEMBER$2', $html );
+		$html = preg_replace( '/(name="member_id" value=")\d+(")/', '$1MEMBER$2', $html );
 		$html = (string) preg_replace( '/&#0*38;/', '&amp;', $html );
 
 		$this->assert_snapshot( __DIR__ . '/../fixtures/finalise-render', $scenario, $html );

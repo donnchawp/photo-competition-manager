@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Service;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
@@ -388,6 +389,20 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * The member IDs of the entrants finalising left out as unpaid. They stay
+	 * out until finalising is undone, even once they've paid, so none of
+	 * their entries may join the run. None until the entries are finalised.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return int[]
+	 */
+	public function left_out_at_finalising( object $competition ): array {
+		return $this->state( $competition )['left_out'];
+	}
+
+	/**
 	 * A category's entries in run order: the entries voted on, in the order
 	 * the ballot and slideshow show them. judged_entries() gives the same
 	 * entries in image-number order.
@@ -427,8 +442,10 @@ class Competition_Workflow {
 	 * results, where tied entries come in number order.
 	 *
 	 * Until the competition's entries are finalised, that's its entered
-	 * entries. Once finalised, it's the entered entries given a run
-	 * position, each carrying its `run_position`.
+	 * entries, less those of entrants still unpaid when the competition
+	 * leaves them out. Once finalised, it's the entered entries given a run
+	 * position, each carrying its `run_position`: paying later doesn't add
+	 * an entry left out.
 	 *
 	 * @since 0.7.0
 	 *
@@ -441,7 +458,9 @@ class Competition_Workflow {
 		$entered = $this->images->find_entered( (int) $competition->id, $category );
 
 		if ( ! $state['finalised'] ) {
-			return $entered;
+			$left_out = array_flip( $this->members_to_leave_out( $competition ) );
+
+			return $left_out ? array_values( array_filter( $entered, fn( $entry ) => ! isset( $left_out[ (int) $entry->member_id ] ) ) ) : $entered;
 		}
 
 		$entries = array();
@@ -521,7 +540,8 @@ class Competition_Workflow {
 
 	/**
 	 * Finalise the competition's entries: save each entered entry's run
-	 * position, in the order the ballot shows them now.
+	 * position, in the order the ballot shows them now, and which entrants
+	 * were left out as unpaid.
 	 *
 	 * @since 0.7.0
 	 *
@@ -540,6 +560,7 @@ class Competition_Workflow {
 
 				$state['finalised'] = true;
 				$state['run']       = $run;
+				$state['left_out']  = $this->members_to_leave_out( $competition );
 				return $state;
 			}
 		);
@@ -611,6 +632,7 @@ class Competition_Workflow {
 			function ( array $state ) {
 				$state['finalised'] = false;
 				$state['run']       = array();
+				$state['left_out']  = array();
 				return $state;
 			}
 		);
@@ -751,11 +773,14 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Whether the voting workflow can start at all: uploads are closed and
-	 * results are hidden.
+	 * Whether the voting workflow can start at all: uploads are closed,
+	 * results are hidden, and, when the competition leaves unpaid entrants
+	 * out, entries are finalised, since that's when they're left out.
+	 *
+	 * @since 0.7.0 Requires finalising when unpaid entrants are left out.
 	 *
 	 * @param object $competition Competition row.
-	 * @return true|WP_Error 'uploads_open' or 'results_published'.
+	 * @return true|WP_Error 'uploads_open', 'results_published' or 'not_finalised'.
 	 */
 	public function can_start_voting( object $competition ) {
 		$state = $this->state( $competition );
@@ -766,6 +791,10 @@ class Competition_Workflow {
 
 		if ( $state['results_published'] ) {
 			return new WP_Error( 'results_published', __( 'Hide results before starting the voting workflow.', 'photo-competition-manager' ) );
+		}
+
+		if ( ! $state['finalised'] && $this->leaves_out_unpaid( $competition ) ) {
+			return new WP_Error( 'not_finalised', __( 'This competition leaves unpaid entrants out of judging, so finalise its entries before starting the voting workflow.', 'photo-competition-manager' ) );
 		}
 
 		return true;
@@ -1211,10 +1240,39 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether the competition leaves unpaid entrants out of judging as it
+	 * stands. A competition that started voting without finalising finishes
+	 * without the rule, even if it's turned on or a fee is added mid-vote:
+	 * it can't be finalised now, so its ballot mustn't change under it.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public function leaves_out_unpaid( object $competition ): bool {
+		return Competition_Entry::leaves_out_unpaid( $competition )
+			&& ( $this->is_finalised( $competition ) || ! $this->has_any_voting_started( $competition ) );
+	}
+
+	/**
+	 * The member IDs of the entrants whose entries the competition leaves out
+	 * as it stands: the unpaid ones, when it leaves them out.
+	 *
+	 * @param object $competition Competition row.
+	 * @return int[]
+	 */
+	private function members_to_leave_out( object $competition ): array {
+		return $this->leaves_out_unpaid( $competition )
+			? array_map( 'intval', ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) )
+			: array();
+	}
+
+	/**
 	 * Read the stored workflow, filling in a new competition's empty state.
 	 *
 	 * @param object $competition Competition row.
-	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, finalised: bool, run: array<string, array<int, int>>}
+	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, finalised: bool, run: array<string, array<int, int>>, left_out: int[]}
 	 */
 	private function state( object $competition ): array {
 		$stored = json_decode( (string) ( $competition->workflow ?? '' ), true );
@@ -1241,6 +1299,9 @@ class Competition_Workflow {
 				: array();
 		}
 
+		// Only a finalised competition left anyone out.
+		$left_out = $finalised && is_array( $stored['left_out'] ?? null ) ? array_values( array_filter( $stored['left_out'], 'is_int' ) ) : array();
+
 		return array(
 			'uploads_closed'    => ! empty( $stored['uploads_closed'] ),
 			'results_published' => ! empty( $stored['results_published'] ),
@@ -1248,6 +1309,7 @@ class Competition_Workflow {
 			'links_sent'        => $links_sent,
 			'finalised'         => $finalised,
 			'run'               => $run,
+			'left_out'          => $left_out,
 		);
 	}
 }

@@ -174,36 +174,44 @@ class Finalise_Entries_Controller {
 	 * @return array<string, mixed>
 	 */
 	private function screen_data( object $competition, string $filter ): array {
-		$id         = (int) $competition->id;
-		$finalised  = $this->workflow->is_finalised( $competition );
-		$categories = Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) );
-		$slugs      = wp_list_pluck( $categories, 'slug' );
-		$filter     = in_array( $filter, $slugs, true ) ? $filter : '';
-		$entered    = $this->images->find_entered( $id );
-		$members    = $this->members->find_many( array_map( 'intval', array_column( $entered, 'member_id' ) ) );
-		$can_undo   = $this->workflow->can_undo_finalise( $competition );
+		$id               = (int) $competition->id;
+		$finalised        = $this->workflow->is_finalised( $competition );
+		$categories       = Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) );
+		$slugs            = wp_list_pluck( $categories, 'slug' );
+		$filter           = in_array( $filter, $slugs, true ) ? $filter : '';
+		$entered          = $this->images->find_entered( $id );
+		$members          = $this->members->find_many( array_map( 'intval', array_column( $entered, 'member_id' ) ) );
+		$can_undo         = $this->workflow->can_undo_finalise( $competition );
+		$entrants         = $this->entrant_rows( $competition, $entered, $members, $categories );
+		$left_out         = array_values( array_filter( $entrants, fn( $row ) => $row['left_out'] ) );
+		$left_out_entries = array_sum( array_map( fn( $row ) => array_sum( $row['counts'] ), $left_out ) );
 
 		return array(
-			'competition'    => $competition,
-			'title'          => ( new Competition_Labels() )->title_for_everyone( $competition ),
-			'uploads_closed' => $this->workflow->uploads_closed( $competition ),
-			'finalised'      => $finalised,
-			'can_finalise'   => $this->workflow->can_finalise_entries( $competition ),
-			'can_undo'       => true === $can_undo,
-			'has_fee'        => Competition_Entry::has_fee( $competition ),
-			'entrants'       => $this->entrant_rows( $competition, $entered, $members, $categories ),
-			'entry_count'    => count( $entered ),
-			'categories'     => $categories,
-			'filter'         => $filter,
-			'run'            => $this->run_sections( $competition, $categories, $filter, $members ),
-			'page'           => self::PAGE,
-			'nonce_action'   => 'photo_comp_finalise_' . $id,
-			'action_url'     => self::url( $id ),
+			'competition'      => $competition,
+			'title'            => ( new Competition_Labels() )->title_for_everyone( $competition ),
+			'uploads_closed'   => $this->workflow->uploads_closed( $competition ),
+			'finalised'        => $finalised,
+			'can_finalise'     => $this->workflow->can_finalise_entries( $competition ),
+			'can_undo'         => true === $can_undo,
+			'has_fee'          => Competition_Entry::has_fee( $competition ),
+			'entrants'         => $entrants,
+			'judged_entries'   => count( $entered ) - $left_out_entries,
+			'judged_entrants'  => count( $entrants ) - count( $left_out ),
+			'left_out'         => $left_out,
+			'left_out_entries' => $left_out_entries,
+			'categories'       => $categories,
+			'filter'           => $filter,
+			'run'              => $this->run_sections( $competition, $categories, $filter, $members ),
+			'page'             => self::PAGE,
+			'nonce_action'     => 'photo_comp_finalise_' . $id,
+			'action_url'       => self::url( $id ),
 		);
 	}
 
 	/**
-	 * One row per entrant with entered entries, in name order.
+	 * One row per entrant with entered entries, in name order. An entrant is
+	 * left out once finalising left them out, or before then while the
+	 * competition leaves unpaid entrants out and they're unpaid.
 	 *
 	 * @param object             $competition Competition row.
 	 * @param array<int, object> $entered     The competition's entered entries.
@@ -214,9 +222,12 @@ class Finalise_Entries_Controller {
 	private function entrant_rows( object $competition, array $entered, array $members, array $categories ): array {
 		$unpaid = array_flip( ( new Competition_Entry( $this->competitions, $this->members ) )->unpaid_member_ids( $competition ) );
 		// Only a listed entrant has a payment to switch.
-		$listed = Competition_Entry::has_fee( $competition ) ? array_flip( ( new Entrants_Repository() )->member_ids( (int) $competition->id ) ) : array();
-		$labels = new Competition_Labels();
-		$rows   = array();
+		$listed   = Competition_Entry::has_fee( $competition ) ? array_flip( ( new Entrants_Repository() )->member_ids( (int) $competition->id ) ) : array();
+		$labels   = new Competition_Labels();
+		$left_out = $this->workflow->is_finalised( $competition )
+			? array_flip( $this->workflow->left_out_at_finalising( $competition ) )
+			: ( $this->workflow->leaves_out_unpaid( $competition ) ? $unpaid : array() );
+		$rows     = array();
 
 		foreach ( $entered as $entry ) {
 			$member_id = (int) $entry->member_id;
@@ -229,6 +240,7 @@ class Finalise_Entries_Controller {
 					'counts'     => array_fill_keys( wp_list_pluck( $categories, 'slug' ), 0 ),
 					'can_toggle' => isset( $listed[ $member_id ] ),
 					'paid'       => ! isset( $unpaid[ $member_id ] ),
+					'left_out'   => isset( $left_out[ $member_id ] ),
 				);
 			}
 			++$rows[ $member_id ]['counts'][ (string) $entry->category ];

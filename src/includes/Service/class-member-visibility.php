@@ -60,16 +60,20 @@ class Member_Visibility {
 
 	/**
 	 * Whether an entry could show in past competitions at all: an entered
-	 * image in a competition that isn't archived. Only these get a choice.
+	 * image in a competition that isn't archived, from an entrant who wasn't
+	 * left out as unpaid. Only these get a choice.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Not an entry of an entrant left out as unpaid.
 	 *
 	 * @param object $entry       Entry row.
 	 * @param object $competition Its competition row.
 	 * @return bool
 	 */
 	public static function may_show( object $entry, object $competition ): bool {
-		return 'entered' === (string) $entry->entry_status && null === $competition->deleted_at;
+		return 'entered' === (string) $entry->entry_status
+			&& null === $competition->deleted_at
+			&& ! in_array( (int) $entry->member_id, ( new Competition_Workflow() )->left_out_at_finalising( $competition ), true );
 	}
 
 	/**
