@@ -86,7 +86,7 @@ class Email_Service {
 		// Tags are filled in after wpautop(), so an HTML value isn't reformatted.
 		// An HTML tag on its own line comes out of wpautop() as a paragraph,
 		// which it would be invalid inside, so that paragraph is unwrapped.
-		$body = $this->sendable_body( $template['body'] );
+		$body = $this->sendable_body( $this->with_replacing_tags( $kind, $template['body'] ) );
 		foreach ( $html_tags as $tag ) {
 			$body = preg_replace( '#<p[^>]*>\s*' . preg_quote( $tag, '#' ) . '\s*</p>#', $tag, $body );
 		}
@@ -192,6 +192,30 @@ class Email_Service {
 
 		return sanitize_text_field( $subject ) === sanitize_text_field( $definition['subject'] )
 			&& $comparable( $body ) === $comparable( $definition['body'] );
+	}
+
+	/**
+	 * A saved body with each tag that replaced an older one put in, for a
+	 * template saved before the new tag existed. A link button for the old
+	 * tag becomes the new tag; without one, the new tag goes last.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $kind Email kind.
+	 * @param string $body Template body.
+	 * @return string
+	 */
+	private function with_replacing_tags( string $kind, string $body ): string {
+		foreach ( Email_Kinds::tags( $kind ) as $tag => $definition ) {
+			if ( empty( $definition['replaces'] ) || false !== strpos( $body, $tag ) ) {
+				continue;
+			}
+
+			$replaced = preg_replace( '#<a\b[^>]*\bhref=(["\'])' . preg_quote( $definition['replaces'], '#' ) . '\1[^>]*>.*?</a>#is', $tag, $body, -1, $count );
+			$body     = $count ? $replaced : $body . "\n\n" . $tag;
+		}
+
+		return $body;
 	}
 
 	/**

@@ -864,8 +864,9 @@ class Competition_Workflow {
 
 	/**
 	 * Whether voting may open on every category of a competition taking
-	 * several at once. Categories already taking votes are left as they are;
-	 * every other one must be ready, or none is opened.
+	 * several at once that hasn't been voted on yet. Categories taking votes
+	 * or finished are left as they are; every other one must be previewed
+	 * and have entries, or none is opened.
 	 *
 	 * @since 0.7.0
 	 *
@@ -888,19 +889,17 @@ class Competition_Workflow {
 			$slug  = (string) $category['slug'];
 			$stage = $this->stage( $competition, $slug );
 
-			$ready = in_array( $stage, self::VOTING_STAGES, true )
-				|| ( self::STAGE_PREVIEWED === $stage && $this->judged_entries( $competition, $slug ) );
-
-			if ( $ready ) {
+			// Only categories not yet voted on are opened; one taking votes or finished is left alone.
+			if ( ! in_array( $stage, array( self::STAGE_NOT_STARTED, self::STAGE_PREVIEWED ), true ) ) {
 				continue;
 			}
 
-			if ( self::STAGE_NOT_STARTED === $stage ) {
-				$why = __( 'not previewed yet', 'photo-competition-manager' );
-			} elseif ( self::STAGE_PREVIEWED === $stage ) {
+			if ( ! $this->judged_entries( $competition, $slug ) ) {
 				$why = __( 'no entries', 'photo-competition-manager' );
+			} elseif ( self::STAGE_NOT_STARTED === $stage ) {
+				$why = __( 'not previewed yet', 'photo-competition-manager' );
 			} else {
-				$why = __( 'voting has finished', 'photo-competition-manager' );
+				continue;
 			}
 
 			/* translators: 1: category label, 2: why voting can't open in it */

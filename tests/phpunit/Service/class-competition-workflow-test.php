@@ -278,6 +278,15 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
 	}
 
+	public function test_opening_voting_in_all_categories_leaves_a_finished_category_closed(): void {
+		$id = $this->ready_to_open( 'mono', $this->taking_several() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_DONE );
+
+		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
+		$this->assertSame( array( 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+		$this->assertSame( Competition_Workflow::STAGE_DONE, $this->workflow->stage( $this->row( $id ), 'colour' ) );
+	}
+
 	public function test_opening_voting_in_all_categories_opens_none_while_one_isnt_ready_and_names_it(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
 

@@ -29,7 +29,8 @@ class Email_Kinds {
 	 * Each kind has a label and description for the Email Templates screen,
 	 * whether it is a notification (which an admin can switch off) and, if so,
 	 * whether it is on by default, its default subject and body, and its own
-	 * merge tags. A tag's type is text, link or html. A kind sent to members in
+	 * merge tags. A tag's type is text, link or html, and it may name an older
+	 * tag it replaces in saved emails (see Email_Service). A kind sent to members in
 	 * bulk by an email job has the job's wording (sending, sent, and stopped,
 	 * which takes the competition title, members emailed so far and members in
 	 * the job), the admin page that sends it and, if the job can skip members,
@@ -163,7 +164,8 @@ class Email_Kinds {
 				'tags'         => array(
 					'{voting_links}' => array(
 						'type'        => 'html',
-						'description' => __( "A button for each of the member's voting links, one per category.", 'photo-competition-manager' ),
+						'description' => __( "A button for each of the member's voting links, one per category. A saved email without it gets it in place of its {voting_link} button, or at the end.", 'photo-competition-manager' ),
+						'replaces'    => '{voting_link}',
 					),
 					'{voting_link}'  => array(
 						'type'        => 'link',

@@ -4,7 +4,8 @@
  *
  * Reads $data keys: competition, uploads_closed, reopen_refusal,
  * toggle_uploads_url, results_visible, hide_results_url, open_all_url
- * ('' unless a competition taking several categories at once has one to open).
+ * ('' unless a competition taking several categories at once has one not
+ * yet voted on) and open_all_refusal (why they can't all open yet, or '').
  *
  * @package PhotoCompetitionManager
  */
@@ -42,7 +43,11 @@ defined( 'ABSPATH' ) || exit;
 						<?php if ( '' !== $data['open_all_url'] ) : ?>
 							<div class="status-control">
 								<span class="status-control-label"><?php esc_html_e( 'Voting', 'photo-competition-manager' ); ?></span>
-								<a href="<?php echo esc_url( $data['open_all_url'] ); ?>" class="button button-small"><?php esc_html_e( 'Open in all categories', 'photo-competition-manager' ); ?></a>
+								<?php if ( '' !== $data['open_all_refusal'] ) : ?>
+									<button type="button" class="button button-small" disabled title="<?php echo esc_attr( $data['open_all_refusal'] ); ?>"><?php esc_html_e( 'Open in all categories', 'photo-competition-manager' ); ?></button>
+								<?php else : ?>
+									<a href="<?php echo esc_url( $data['open_all_url'] ); ?>" class="button button-small"><?php esc_html_e( 'Open in all categories', 'photo-competition-manager' ); ?></a>
+								<?php endif; ?>
 							</div>
 						<?php endif; ?>
 					</div>

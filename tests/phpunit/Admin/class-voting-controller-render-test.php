@@ -734,10 +734,14 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_html();
 
 		$this->assertSame( 2, substr_count( $html, 'photo-comp-voting-dot' ) );
-		$this->assertStringContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $html ) );
+		$this->assertStringNotContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $html ) );
+		$this->assertMatchesRegularExpression( '/<button[^>]*disabled[^>]*title="[^"]*Nature: not previewed yet[^"]*"[^>]*>Open in all categories</', $html );
 
-		Workflow_Fixtures::set_stage( $comp_id, 'nature', Competition_Workflow::STAGE_VOTING );
-		$this->assertStringNotContainsString( 'open_all_voting', $this->render_html() );
+		( new Competition_Workflow() )->advance( $comp_id, 'nature', Competition_Workflow::STAGE_PREVIEWED );
+		$this->assertStringContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $this->render_html() ) );
+
+		( new Competition_Workflow() )->open_voting( $comp_id, 'nature' );
+		$this->assertStringNotContainsString( 'Open in all categories', $this->render_html() );
 	}
 
 	public function test_render_offers_no_voting_links_when_members_vote_with_the_password(): void {

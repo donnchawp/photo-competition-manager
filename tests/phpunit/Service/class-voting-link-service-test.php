@@ -271,4 +271,25 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->mails );
 		$this->assertSame( array( 'colour', 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
 	}
+
+	public function test_a_voting_link_template_edited_before_several_categories_still_sends_every_link() {
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'voting_link' => array(
+					'enabled' => true,
+					'subject' => 'Vote',
+					'body'    => '<p>Hi {member_name}, click below.</p><p><a href="{voting_link}" style="color: red;">Vote now</a></p><p>Thanks!</p>',
+				),
+			)
+		);
+		$this->open_mono_too();
+
+		$this->assertTrue( $this->send( $this->member( 'ann@example.com' ), array( 'colour', 'mono' ) ) );
+
+		$message = end( $this->mails )['message'];
+		$this->assertSame( array( 'colour', 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
+		$this->assertStringNotContainsString( 'Vote now', $message );
+		$this->assertStringContainsString( 'Thanks!', $message );
+	}
 }

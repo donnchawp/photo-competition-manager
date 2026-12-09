@@ -673,7 +673,7 @@ class Voting_Controller {
 
 		// Render Competition Status Bar.
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_competition_status_bar( $active_competition, $open_here, count( $all_categories ) );
+		echo $this->render_competition_status_bar( $active_competition );
 
 		// Render category tabs (attached to the workflow card postbox).
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
@@ -903,18 +903,20 @@ class Voting_Controller {
 	 *
 	 * @since 0.7.0 Offers opening voting in every category.
 	 *
-	 * @param object             $competition    The active competition object.
-	 * @param array<int, string> $open           Slugs of its categories taking votes.
-	 * @param int                $category_count How many of its categories have entries.
+	 * @param object $competition The active competition object.
 	 * @return string
 	 */
-	private function render_competition_status_bar( object $competition, array $open, int $category_count ): string {
+	private function render_competition_status_bar( object $competition ): string {
 		$uploads_closed = $this->workflow->uploads_closed( $competition );
 
-		// Shown while a competition taking several categories at once has one still to open.
-		$open_all_url = '';
-		if ( Ballots::takes_several_categories( $competition ) && count( $open ) < $category_count ) {
-			$open_all_url = wp_nonce_url(
+		// Shown while a competition taking several categories at once has one
+		// not yet voted on; greyed out, saying why, until they can all open.
+		$open_all_url     = '';
+		$open_all_refusal = '';
+		if ( Ballots::takes_several_categories( $competition ) && $this->has_category_not_yet_voted_on( $competition ) ) {
+			$open_all_check   = $this->workflow->can_open_all_voting( $competition );
+			$open_all_refusal = is_wp_error( $open_all_check ) ? $open_all_check->get_error_message() : '';
+			$open_all_url     = wp_nonce_url(
 				add_query_arg(
 					array(
 						'page'        => 'photo-competition-manager-voting',
@@ -978,8 +980,25 @@ class Voting_Controller {
 				'show_results_url'   => $show_results_url,
 				'hide_results_url'   => $hide_results_url,
 				'open_all_url'       => $open_all_url,
+				'open_all_refusal'   => $open_all_refusal,
 			)
 		);
+	}
+
+	/**
+	 * Whether any of the competition's categories hasn't started voting.
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	private function has_category_not_yet_voted_on( object $competition ): bool {
+		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
+			if ( ! $this->workflow->has_voting_started( $competition, (string) $category['slug'] ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
