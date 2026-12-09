@@ -702,11 +702,42 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'action=email_voting_links', str_replace( '&#038;', '&amp;', $html ) );
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
 
-		( new Competition_Workflow() )->record_voting_links_sent( $comp_id, 'colour' );
+		( new Competition_Workflow() )->record_voting_links_sent( $comp_id, array( 'colour' ) );
 		$html = $this->render_html();
 
 		$this->assertStringNotContainsString( 'action=email_voting_links', str_replace( '&#038;', '&amp;', $html ) );
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
+	}
+
+	public function test_render_marks_every_category_taking_votes_and_offers_opening_the_rest(): void {
+		$comp_id = $this->competitions->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'Several Show',
+				'slug'     => 'several-show',
+				'settings' => array(
+					'categories' => array(
+						array( 'slug' => 'colour', 'label' => 'Colour' ),
+						array( 'slug' => 'mono', 'label' => 'Mono' ),
+						array( 'slug' => 'nature', 'label' => 'Nature' ),
+					),
+					'voting'     => array( 'several_categories' => true ),
+				),
+			)
+		);
+		foreach ( array( 'colour', 'mono', 'nature' ) as $i => $slug ) {
+			Entry_Fixtures::insert_entry( $comp_id, $slug, $i + 1, array() );
+		}
+		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
+		Workflow_Fixtures::set_stage( $comp_id, 'mono', Competition_Workflow::STAGE_VOTING );
+
+		$html = $this->render_html();
+
+		$this->assertSame( 2, substr_count( $html, 'photo-comp-voting-dot' ) );
+		$this->assertStringContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $html ) );
+
+		Workflow_Fixtures::set_stage( $comp_id, 'nature', Competition_Workflow::STAGE_VOTING );
+		$this->assertStringNotContainsString( 'open_all_voting', $this->render_html() );
 	}
 
 	public function test_render_offers_no_voting_links_when_members_vote_with_the_password(): void {

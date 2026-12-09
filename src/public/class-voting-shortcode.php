@@ -536,28 +536,20 @@ class Voting_Shortcode {
 	 * @return string Message to display.
 	 */
 	private function handle_token_request( object $competition, string $member_email ): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Link_Request_Form::handle() checked the nonce.
-		$category = isset( $_POST['category'] ) && is_string( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
-
 		if ( empty( $member_email ) ) {
 			return '<p class="error">' . esc_html__( 'Please enter your email address.', 'photo-competition-manager' ) . '</p>';
-		}
-
-		if ( empty( $category ) ) {
-			return '<p class="error">' . esc_html__( 'Please select a category.', 'photo-competition-manager' ) . '</p>';
 		}
 
 		// Generic success message for security (prevents email enumeration).
 		$generic_success = '<p class="success">' . esc_html__( 'If this email is registered, you will receive a voting link shortly. Please check your inbox.', 'photo-competition-manager' ) . '</p>';
 
-		// Verify category is open for voting.
-		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
-			return '<p class="error">' . esc_html__( 'Voting is not open for this category.', 'photo-competition-manager' ) . '</p>';
+		if ( empty( $this->workflow->categories_accepting_votes( $competition ) ) ) {
+			return '<p class="error">' . esc_html__( 'Voting is not open for any category.', 'photo-competition-manager' ) . '</p>';
 		}
 
 		// Find member by email silently. Anyone who can't be sent a link sees the same message.
 		$member = $this->members_repo->find_by_email( $member_email );
-		$sent   = $member ? $this->voting_links->send_requested( $competition, $member, $category, (string) get_permalink() ) : true;
+		$sent   = $member ? $this->voting_links->send_requested( $competition, $member, (string) get_permalink() ) : true;
 
 		if ( is_wp_error( $sent ) && ! Voting_Link_Service::is_refusal( $sent ) ) {
 			return '<p class="error">' . esc_html__( 'Failed to send email. Please contact the administrator.', 'photo-competition-manager' ) . '</p>';
@@ -622,7 +614,7 @@ class Voting_Shortcode {
 			<?php if ( ! $voter ) : ?>
 				<!-- Token request form -->
 				<div class="token-request-section">
-					<p><?php esc_html_e( 'To vote, please enter your registered email address and select a category. We will send you a secure voting link.', 'photo-competition-manager' ); ?></p>
+					<p><?php esc_html_e( 'To vote, please enter your registered email address. We will send you a secure voting link for each category open for voting.', 'photo-competition-manager' ); ?></p>
 
 					<form method="post" class="voting-token-request-form">
 						<?php $this->link_form()->nonce_field(); ?>
@@ -640,22 +632,6 @@ class Voting_Shortcode {
 								required
 							/>
 							<small><?php esc_html_e( 'Enter the email address associated with your club membership.', 'photo-competition-manager' ); ?></small>
-						</p>
-
-						<p>
-							<label for="category">
-								<?php esc_html_e( 'Category:', 'photo-competition-manager' ); ?>
-								<span class="required">*</span>
-							</label>
-							<select id="category" name="category" required>
-								<option value=""><?php esc_html_e( '-- Select Category --', 'photo-competition-manager' ); ?></option>
-								<?php foreach ( $voting_categories as $cat ) : ?>
-									<option value="<?php echo esc_attr( $cat['slug'] ); ?>"<?php selected( $this->link_form()->refill( 'category' ), $cat['slug'] ); ?>>
-										<?php echo esc_html( $cat['label'] ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-							<small><?php esc_html_e( 'You can only vote in one category at a time.', 'photo-competition-manager' ); ?></small>
 						</p>
 
 						<p>

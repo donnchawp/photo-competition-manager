@@ -8,7 +8,9 @@
  * admin/shared/upload-constraint-fields.php markup. $data['auth_mode']
  * (string): 'password', 'token' or 'judges'. $data['scored_by_locked']
  * (bool): whether votes exist, so who scores can't move between members and
- * judges. $data['password_value'] (string):
+ * judges. $data['several'] (bool): several categories take votes at once.
+ * $data['several_locked'] (bool): whether a category has started voting, so
+ * that can't change. $data['password_value'] (string):
  * plaintext password to prefill, or '' when unset/legacy-hashed.
  * $data['is_legacy_hash'] (bool): whether a legacy phpass-style password
  * hash is stored. $data['click_to_zoom'] (bool). $data['voting_ui_type']
@@ -59,6 +61,21 @@ echo '</select><br />';
 echo '<span class="description">' . esc_html__( 'Choose who scores. Members can vote with a shared voting password or with links emailed to them. Judges are people outside the club who each get their own link.', 'photo-competition-manager' ) . '</span>';
 if ( $data['scored_by_locked'] ) {
 	echo '<br /><span class="description">' . esc_html__( 'Votes have been cast, so this can switch between the two member options but not to or from Judges.', 'photo-competition-manager' ) . '</span>';
+}
+echo '</p>';
+
+echo '<p>';
+echo '<label for="voting_several_categories">';
+if ( $data['several_locked'] ) {
+	// A disabled checkbox isn't posted, so the stored choice is.
+	echo '<input type="hidden" name="voting_several_categories" value="' . ( $data['several'] ? '1' : '0' ) . '" />';
+}
+echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . disabled( $data['several_locked'], true, false ) . ' />';
+echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-competition-manager' );
+echo '</label><br />';
+echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, you can open voting in several categories, one by one or all at once, and members are sent one email covering them all.', 'photo-competition-manager' ) . '</span>';
+if ( $data['several_locked'] ) {
+	echo '<br /><span class="description">' . esc_html__( 'Voting has started, so this can\'t change until the competition is reset.', 'photo-competition-manager' ) . '</span>';
 }
 echo '</p>';
 

@@ -422,10 +422,9 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'email_voting_links',
 				'competition' => $this->competition_id,
-				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_voting_links_' . $this->competition_id . '_colour' );
+		$this->set_nonce( 'photo_competition_email_voting_links_' . $this->competition_id );
 
 		return $this->capture_redirect(
 			function () {
@@ -443,13 +442,33 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 'voting_link', $job['type'] );
 		$this->assertSame( array( $ann ), $job['member_ids'] );
-		$this->assertSame( array( 'category' => 'colour' ), $job['args'] );
+		$this->assertSame( array( 'categories' => array( 'colour' ) ), $job['args'] );
 
 		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
 		wp_parse_str( (string) wp_parse_url( $this->email_colour_voting_links(), PHP_URL_QUERY ), $again );
 
 		$this->assertArrayNotHasKey( 'job_id', $again );
 		$this->assertContains( 'voting_links_already_sent', $this->settings_error_codes( 'photo_competition_voting' ) );
+	}
+
+	public function test_emailing_voting_links_covers_every_open_category_in_one_job(): void {
+		$ann      = $this->links_mode_with_entrant();
+		$settings = json_decode( $this->competitions->find( $this->competition_id )->settings, true );
+
+		$settings['categories'][]                 = array( 'label' => 'Mono', 'slug' => 'mono', 'quota' => 2 );
+		$settings['voting']['several_categories'] = true;
+		$this->competitions->update( $this->competition_id, array( 'settings' => $settings ) );
+		$this->colour_at( Competition_Workflow::STAGE_VOTING );
+		Entry_Fixtures::insert_entry( $this->competition_id, 'mono', 1, array() );
+		Workflow_Fixtures::set_stage( $this->competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
+
+		wp_parse_str( (string) wp_parse_url( $this->email_colour_voting_links(), PHP_URL_QUERY ), $query );
+		$job = ( new \PhotoCompetitionManager\Dependencies() )->email_job_manager->get_job( $query['job_id'] );
+
+		$this->assertSame( array( $ann ), $job['member_ids'] );
+		$this->assertSame( array( 'categories' => array( 'colour', 'mono' ) ), $job['args'] );
+		$competition = $this->competitions->find( $this->competition_id );
+		$this->assertNotNull( ( new Competition_Workflow() )->voting_links_sent_at( $competition, 'mono' ) );
 	}
 
 	public function test_emailing_voting_links_with_nobody_to_email_leaves_the_button_for_later(): void {
@@ -481,11 +500,10 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'send_voting_link',
 				'competition' => $this->competition_id,
-				'category'    => 'colour',
 				'member'      => $ann,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_voting_link_' . $this->competition_id . '_colour' );
+		$this->set_nonce( 'photo_competition_send_voting_link_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -550,6 +568,57 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 				$this->controller->handle_actions();
 			}
 		);
+	}
+
+	/**
+	 * Let the seeded competition's categories take votes at once, with an entry in each.
+	 */
+	private function take_several_with_entries(): void {
+		$settings = json_decode( $this->competitions->find( $this->competition_id )->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$this->competitions->update( $this->competition_id, array( 'settings' => $settings ) );
+		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', 1, array() );
+		Entry_Fixtures::insert_entry( $this->competition_id, 'mono', 2, array() );
+		Workflow_Fixtures::close_uploads( $this->competition_id );
+	}
+
+	public function test_opening_a_second_category_sends_no_second_voting_opened_email(): void {
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'voting_page' => 'https://example.com/vote/' ) ) ) );
+		$this->voting_opened_email_on();
+		$this->take_several_with_entries();
+		Workflow_Fixtures::set_stage( $this->competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
+		( new Competition_Workflow() )->advance( $this->competition_id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
+
+		$location = $this->open_colour_voting();
+
+		$this->assertSame( Competition_Workflow::STAGE_VOTING, $this->colour_stage() );
+		$this->assertStringNotContainsString( 'job_id=', $location );
+	}
+
+	public function test_opening_voting_in_all_categories_queues_one_voting_opened_email(): void {
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'voting_page' => 'https://example.com/vote/' ) ) ) );
+		$this->voting_opened_email_on();
+		$this->take_several_with_entries();
+		$workflow = new Competition_Workflow();
+		$workflow->advance( $this->competition_id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
+		$workflow->advance( $this->competition_id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
+		$this->set_request(
+			array(
+				'action'      => 'open_all_voting',
+				'competition' => $this->competition_id,
+			)
+		);
+		$this->set_nonce( 'photo_competition_open_all_voting_' . $this->competition_id );
+
+		$location = $this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( array( 'colour', 'mono' ), $workflow->categories_accepting_votes( $this->competitions->find( $this->competition_id ) ) );
+		$this->assertSame( 1, preg_match_all( '/[?&]job_id=email_job_/', $location ) );
 	}
 
 	/**
@@ -1027,6 +1096,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			'reset category' => array( 'reset_category', 'photo_competition_reset_category_', true ),
 			'show results'   => array( 'show_results', 'photo_competition_show_results_', false ),
 			'hide results'   => array( 'hide_results', 'photo_competition_hide_results_', false ),
+			'open all'       => array( 'open_all_voting', 'photo_competition_open_all_voting_', false ),
 		);
 	}
 

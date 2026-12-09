@@ -129,12 +129,48 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 	/**
 	 * Send from the admin screens.
 	 *
-	 * @param int    $member_id Member ID.
-	 * @param string $category  Category slug.
+	 * @param int                $member_id  Member ID.
+	 * @param array<int, string> $categories Category slugs.
 	 * @return true|\WP_Error
 	 */
-	private function send( int $member_id, string $category = 'colour' ) {
-		return $this->links->send_from_admin( $this->competition, $this->members->find( $member_id ), $category );
+	private function send( int $member_id, array $categories = array( 'colour' ) ) {
+		return $this->links->send_from_admin( $this->competition, $this->members->find( $member_id ), $categories );
+	}
+
+	/**
+	 * Let the competition's categories take votes at once, and open mono too.
+	 *
+	 * @return int The mono entry's ID.
+	 */
+	private function open_mono_too(): int {
+		$competitions = new Competitions_Repository();
+		$settings     = json_decode( $this->competition->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$competitions->update( (int) $this->competition->id, array( 'settings' => $settings ) );
+		$mono_entry = Entry_Fixtures::insert_entry( (int) $this->competition->id, 'mono', $this->member( 'mono-entrant@example.com' ), array() );
+		Workflow_Fixtures::set_stage( (int) $this->competition->id, 'mono', Competition_Workflow::STAGE_VOTING );
+		$this->competition = $competitions->find( (int) $this->competition->id );
+
+		return $mono_entry;
+	}
+
+	/**
+	 * Every raw token in the last email, by the category its link votes in.
+	 *
+	 * @return array<string, string>
+	 */
+	private function tokens_from_last_mail(): array {
+		$mail = end( $this->mails );
+		preg_match_all( '#https://example\.com/vote/\?token=([0-9a-f]{64})#', $mail['message'], $matches );
+
+		$ballots = new Ballots();
+		$tokens  = array();
+		foreach ( array_unique( $matches[1] ) as $token ) {
+			$tokens[ $ballots->link_voter( $this->competition, $token )->category() ] = $token;
+		}
+
+		return $tokens;
 	}
 
 	public function test_an_admin_sent_link_lets_the_member_vote_in_that_category() {
@@ -180,7 +216,7 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 	}
 
 	public function test_no_link_is_sent_for_a_category_not_taking_votes() {
-		$result = $this->send( $this->member( 'ann@example.com' ), 'mono' );
+		$result = $this->send( $this->member( 'ann@example.com' ), array( 'mono' ) );
 
 		$this->assertWPError( $result );
 		$this->assertCount( 0, $this->mails );
@@ -194,10 +230,45 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$ballots = new Ballots();
 		$ballots->cast( $this->competition, 'colour', $ballots->link_voter( $this->competition, $this->token_from_last_mail() ), array( $this->entry_id => 9 ) );
 
-		$ids = array_map( 'intval', wp_list_pluck( $this->links->members_to_send( $this->competition, 'colour' ), 'id' ) );
+		$ids = array_map( 'intval', wp_list_pluck( $this->links->members_to_send( $this->competition, array( 'colour' ) ), 'id' ) );
 
 		$this->assertContains( $ben, $ids );
 		$this->assertNotContains( $ann, $ids );
-		$this->assertSame( array(), $this->links->members_to_send( $this->competition, 'mono' ) );
+		$this->assertSame( array(), $this->links->members_to_send( $this->competition, array( 'mono' ) ) );
+	}
+
+	public function test_one_email_carries_a_link_for_each_open_category_that_votes_in_its_own() {
+		$mono_entry = $this->open_mono_too();
+
+		$this->assertTrue( $this->send( $this->member( 'ann@example.com' ), array( 'colour', 'mono' ) ) );
+
+		$this->assertCount( 1, $this->mails );
+		$tokens  = $this->tokens_from_last_mail();
+		$ballots = new Ballots();
+		$this->assertSame( array( 'colour', 'mono' ), array_keys( $tokens ) );
+		$this->assertTrue( $ballots->cast( $this->competition, 'colour', $ballots->link_voter( $this->competition, $tokens['colour'] ), array( $this->entry_id => 9 ) ) );
+		$this->assertTrue( $ballots->cast( $this->competition, 'mono', $ballots->link_voter( $this->competition, $tokens['mono'] ), array( $mono_entry => 9 ) ) );
+	}
+
+	public function test_a_member_is_sent_links_only_for_the_categories_they_havent_voted_in() {
+		$this->open_mono_too();
+		$ann = $this->member( 'ann@example.com' );
+		$this->send( $ann );
+		$ballots = new Ballots();
+		$ballots->cast( $this->competition, 'colour', $ballots->link_voter( $this->competition, $this->token_from_last_mail() ), array( $this->entry_id => 9 ) );
+
+		$this->assertTrue( $this->send( $ann, array( 'colour', 'mono' ) ) );
+
+		$this->assertSame( array( 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
+		$this->assertContains( $ann, array_map( 'intval', wp_list_pluck( $this->links->members_to_send( $this->competition, array( 'colour', 'mono' ) ), 'id' ) ) );
+	}
+
+	public function test_a_member_asking_on_the_voting_page_gets_a_link_for_every_open_category() {
+		$this->open_mono_too();
+
+		$this->assertTrue( $this->links->send_requested( $this->competition, $this->members->find( $this->member( 'ann@example.com' ) ), 'https://example.com/vote/' ) );
+
+		$this->assertCount( 1, $this->mails );
+		$this->assertSame( array( 'colour', 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
 	}
 }

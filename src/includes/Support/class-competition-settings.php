@@ -186,6 +186,7 @@ class Competition_Settings {
 				'password'            => '',
 				'click_image_to_zoom' => false, // Whether images are clickable to open full-size in voting form.
 				'ui_type'             => 'default',
+				'several_categories'  => false, // Whether several categories can take votes at once.
 			),
 			'slideshow'       => array(
 				'duration_seconds'    => 10,

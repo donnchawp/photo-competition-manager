@@ -3,7 +3,8 @@
  * Competition status bar partial for the admin voting controls page.
  *
  * Reads $data keys: competition, uploads_closed, reopen_refusal,
- * toggle_uploads_url, results_visible, hide_results_url.
+ * toggle_uploads_url, results_visible, hide_results_url, open_all_url
+ * ('' unless a competition taking several categories at once has one to open).
  *
  * @package PhotoCompetitionManager
  */
@@ -38,6 +39,12 @@ defined( 'ABSPATH' ) || exit;
 								<span class="photo-comp-badge photo-comp-badge-success"><?php esc_html_e( 'Hidden', 'photo-competition-manager' ); ?></span>
 							<?php endif; ?>
 						</div>
+						<?php if ( '' !== $data['open_all_url'] ) : ?>
+							<div class="status-control">
+								<span class="status-control-label"><?php esc_html_e( 'Voting', 'photo-competition-manager' ); ?></span>
+								<a href="<?php echo esc_url( $data['open_all_url'] ); ?>" class="button button-small"><?php esc_html_e( 'Open in all categories', 'photo-competition-manager' ); ?></a>
+							</div>
+						<?php endif; ?>
 					</div>
 				</div>
 			</div>

@@ -87,8 +87,11 @@ _Avoid_: Status, state
 ### Voting
 
 **Voting stage**:
-How far one category has got on competition night: Not started, Previewed, Voting, Slideshow shown, Critique or Done. A competition has one voting stage per category. Votes are accepted at Voting and Slideshow shown, and only one category in the club can accept votes at a time. Once a category's voting has started (any stage past Previewed), its entries are fixed: none can be added, moved in or out, or removed, and uploads can't reopen, until the category is reset. Before voting starts, entries can be fixed earlier by finalising them (see **Finalised entries**).
+How far one category has got on competition night: Not started, Previewed, Voting, Slideshow shown, Critique or Done. A competition has one voting stage per category. Votes are accepted at Voting and Slideshow shown. Only one competition in the club accepts votes at a time, and within it only one category, unless the competition takes **several categories at once**. Once a category's voting has started (any stage past Previewed), its entries are fixed: none can be added, moved in or out, or removed, and uploads can't reopen, until the category is reset. Before voting starts, entries can be fixed earlier by finalising them (see **Finalised entries**).
 _Avoid_: Step
+
+**Several categories at once**:
+A competition setting, off by default and copied from its type, that lets more than one of its categories accept votes at the same time. An admin opens them one by one or all together; opening them all is refused, and opens none, unless every category not already accepting votes is ready to. Members are told once: the "voting opened" email goes out only when the competition's first category opens, and an emailed-links send gives each member one email with a link for each open category. It can't change once any category's voting has started. Several competitions still never accept votes at once.
 
 **Ballot**:
 One voter's scores for every entry in one category of a competition, their own entries included. A voter casts at most one ballot per category, and it is kept whole or not at all. A judge's ballot scores every entry in the open category, from the competition's score list.
@@ -103,7 +106,7 @@ Asking for a voting link replaces the member's earlier one. That's an accepted t
 _Avoid_: User, member (for a named voter)
 
 **Voting link**:
-A member's private link to vote in one category of a competition whose members vote with emailed links. A member can ask for one on the voting page, and when a category opens an admin emails one to every member who may enter and hasn't voted there yet. An admin can also email one to a single member who says theirs never arrived. Any new link for a member replaces their earlier one for that category.
+A member's private link to vote in one category of a competition whose members vote with emailed links. A member can ask on the voting page, and is sent one email with a link for each open category they haven't voted in. Once categories open an admin emails every member who may enter and hasn't voted there yet, again one email with a link for each open category whose links haven't been sent. An admin can also email one to a single member who says theirs never arrived. Any new link for a member replaces their earlier one for that category.
 _Avoid_: Magic link, token (for the link)
 
 **Voting password**:

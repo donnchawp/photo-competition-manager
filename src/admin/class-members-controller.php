@@ -164,15 +164,12 @@ class Members_Controller {
 			$member_id = isset( $_GET['member'] ) ? absint( wp_unslash( $_GET['member'] ) ) : 0;
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below.
 			$competition_id = isset( $_GET['competition'] ) ? absint( wp_unslash( $_GET['competition'] ) ) : 0;
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below.
-			$category = isset( $_GET['category'] ) ? sanitize_text_field( wp_unslash( $_GET['category'] ) ) : '';
-
-			check_admin_referer( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id . '_' . $category );
+			check_admin_referer( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id );
 
 			$competition = $this->competitions->find( $competition_id );
 			$member      = $this->members->find( $member_id );
 			$result      = $competition && $member
-				? ( new Voting_Link_Service( $this->competitions, $this->members ) )->send_from_admin( $competition, $member, $category )
+				? ( new Voting_Link_Service( $this->competitions, $this->members ) )->send_from_admin( $competition, $member, $this->workflow->categories_accepting_votes( $competition ) )
 				: new \WP_Error( 'invalid_params', __( 'Invalid member or competition.', 'photo-competition-manager' ) );
 
 			if ( is_wp_error( $result ) ) {
@@ -895,11 +892,11 @@ class Members_Controller {
 		// Only members who may enter get an upload link to copy or send.
 		$may_enter = $active_competition ? ( new Competition_Entry( $this->competitions, $this->members ) )->eligible_member_ids( $active_competition ) : array();
 
-		// While the current competition's category takes votes by emailed links, a member
-		// can be sent a new link. The voting page serves only the current competition.
+		// While the current competition's categories take votes by emailed links, a member
+		// can be sent new links. The voting page serves only the current competition.
 		$current         = $this->competitions->find_current_active();
-		$voting_category = $current ? ( $this->workflow->categories_accepting_votes( $current )[0] ?? '' ) : '';
-		$voting_link_ids = $voting_category ? array_flip( wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $current, $voting_category ), 'id' ) ) : array();
+		$open            = $current ? $this->workflow->categories_accepting_votes( $current ) : array();
+		$voting_link_ids = $open ? array_flip( wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $current, $open ), 'id' ) ) : array();
 
 		$rows = array();
 
@@ -913,11 +910,10 @@ class Members_Controller {
 							'action'      => 'send_member_voting_link',
 							'member'      => (int) $member->id,
 							'competition' => (int) $current->id,
-							'category'    => $voting_category,
 						),
 						admin_url( 'admin.php' )
 					),
-					'photo_competition_send_member_voting_link_' . (int) $member->id . '_' . (int) $current->id . '_' . $voting_category
+					'photo_competition_send_member_voting_link_' . (int) $member->id . '_' . (int) $current->id
 				);
 			}
 

@@ -109,7 +109,7 @@ class Email_Kinds {
 			),
 			'voting_opened'          => array(
 				'label'         => __( 'Voting opened', 'photo-competition-manager' ),
-				'description'   => __( 'Sent to the competition type\'s active members when voting opens in a category, when members vote with the voting password.', 'photo-competition-manager' ),
+				'description'   => __( 'Sent to the competition type\'s active members when voting opens in the competition\'s first category, when members vote with the voting password.', 'photo-competition-manager' ),
 				'notification'  => true,
 				'on_by_default' => false,
 				'subject'       => __( 'Voting is now open for {competition_title}', 'photo-competition-manager' ),
@@ -141,13 +141,13 @@ class Email_Kinds {
 			),
 			'voting_link'            => array(
 				'label'        => __( 'Voting link', 'photo-competition-manager' ),
-				'description'  => __( 'Sent to members when an admin emails voting links for a category, and to a member who asks for one on the voting page.', 'photo-competition-manager' ),
+				'description'  => __( 'Sent to members when an admin emails voting links, and to a member who asks for one on the voting page. It has a link for each category taking votes that the member hasn\'t voted in.', 'photo-competition-manager' ),
 				'notification' => false,
 				'subject'      => __( 'Vote in {competition_title}', 'photo-competition-manager' ),
 				'body'         => self::body(
 					__( 'Hi {member_name},', 'photo-competition-manager' ),
-					__( 'Voting is open in {competition_title}. Click the button below to open the voting form.', 'photo-competition-manager' ),
-					self::button( '{voting_link}', __( 'Vote now', 'photo-competition-manager' ) ),
+					__( 'Voting is open in {competition_title}. Click a button below to open the voting form for that category.', 'photo-competition-manager' ),
+					'{voting_links}',
 					__( 'This link is yours alone and expires in 1 hour.', 'photo-competition-manager' ),
 					__( "If you weren't expecting this link, you can ignore this email.", 'photo-competition-manager' )
 				),
@@ -161,11 +161,15 @@ class Email_Kinds {
 					'skipped' => _n_noop( '%d member was skipped because they had already voted or can no longer vote.', '%d members were skipped because they had already voted or can no longer vote.', 'photo-competition-manager' ),
 				),
 				'tags'         => array(
-					'{voting_link}' => array(
-						'type'        => 'link',
-						'description' => __( "The member's own voting link.", 'photo-competition-manager' ),
+					'{voting_links}' => array(
+						'type'        => 'html',
+						'description' => __( "A button for each of the member's voting links, one per category.", 'photo-competition-manager' ),
 					),
-					'{close_date}'  => array(
+					'{voting_link}'  => array(
+						'type'        => 'link',
+						'description' => __( "The member's voting link for the first category. Use {voting_links} when several categories take votes at once.", 'photo-competition-manager' ),
+					),
+					'{close_date}'   => array(
 						'type'        => 'text',
 						'description' => __( "The competition's close date.", 'photo-competition-manager' ),
 					),
@@ -442,11 +446,13 @@ class Email_Kinds {
 	/**
 	 * A link button.
 	 *
-	 * @param string $href  Link, usually a link tag.
+	 * @since 0.7.0 Public, for buttons built when an email is sent.
+	 *
+	 * @param string $href  Link, usually a link tag, or an escaped URL.
 	 * @param string $label Button text.
 	 * @return string
 	 */
-	private static function button( string $href, string $label ): string {
+	public static function button( string $href, string $label ): string {
 		return '<a href="' . $href . '" style="background-color: #0073aa; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">' . esc_html( $label ) . '</a>';
 	}
 }
