@@ -954,16 +954,17 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.com/upload/', $settings['urls']['upload_page'] );
 		$this->assertArrayNotHasKey( 'grades', $settings );
 		$this->assertEqualsCanonicalizing(
-			array_merge( Competition_Settings::TYPE_KEYS, array( 'urls', 'leave_out_unpaid' ) ),
+			array_merge( Competition_Settings::TYPE_KEYS, array( 'urls' ) ),
 			array_keys( $settings )
 		);
 	}
 
 	/**
-	 * Competitions from before the setting existed have none stored and
-	 * keep unpaid entrants in; only new ones leave them out by default.
+	 * Leaving unpaid entrants out is the organiser's choice, competition by
+	 * competition, so a new competition with a fee keeps them in until it's
+	 * turned on.
 	 */
-	public function test_a_new_competition_with_a_fee_leaves_unpaid_entrants_out(): void {
+	public function test_a_new_competition_with_a_fee_keeps_unpaid_entrants_in(): void {
 		$settings    = Competition_Settings::settings_for_new_competition( (object) array( 'settings' => array() ) );
 		$competition = (object) array(
 			'entry_mode' => 'selected',
@@ -971,7 +972,7 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 			'settings'   => Competition_Settings::encode( $settings ),
 		);
 
-		$this->assertTrue( Competition_Entry::leaves_out_unpaid( $competition ) );
+		$this->assertFalse( Competition_Entry::leaves_out_unpaid( $competition ) );
 	}
 
 	public function test_validate_type_settings_rejects_empty_score_matrix(): void {
