@@ -913,7 +913,7 @@ class Competition_Workflow {
 		}
 
 		if ( 0 === $to_open ) {
-			return new WP_Error( 'nothing_to_open', __( 'Every category with entries has already taken votes, so there is nothing left to open.', 'photo-competition-manager' ) );
+			return new WP_Error( 'nothing_to_open', __( 'Every category with entries is already taking votes or finished, so there\'s nothing left to open.', 'photo-competition-manager' ) );
 		}
 
 		return true;

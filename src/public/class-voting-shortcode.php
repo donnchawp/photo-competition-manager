@@ -627,7 +627,7 @@ class Voting_Shortcode {
 
 						<p>
 							<button type="submit" name="photo_competition_request_voting_token" class="button">
-								<?php esc_html_e( 'Send Voting Link', 'photo-competition-manager' ); ?>
+								<?php esc_html_e( 'Send Voting Links', 'photo-competition-manager' ); ?>
 							</button>
 						</p>
 					</form>
