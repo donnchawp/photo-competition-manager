@@ -191,6 +191,9 @@ if ( $data['can_change'] ) {
 		$upload_email_note = $data['interclub']
 			? __( 'Each club you add is emailed its upload link straight away.', 'photo-competition-manager' )
 			: __( 'Each member you add is emailed their upload link straight away.', 'photo-competition-manager' );
+	} elseif ( $data['registration']['open'] ) {
+		// Upload_Links_On_Open sends them for a competition that takes registrations.
+		$upload_email_note = __( 'Uploads aren\'t open, so adding entrants sends no email yet. When uploads open, every entrant who hasn\'t had an upload link is emailed one automatically.', 'photo-competition-manager' );
 	} else {
 		$upload_email_note = __( 'Uploads aren\'t open, so adding entrants sends no email. Once uploads open, use Send Upload Emails on the Competitions screen to send their upload links.', 'photo-competition-manager' );
 	}

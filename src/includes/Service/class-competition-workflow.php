@@ -880,6 +880,44 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * When upload links went out automatically as uploads opened, in UTC.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string|null Null when they haven't.
+	 */
+	public function upload_links_sent_on_open_at( object $competition ): ?string {
+		return $this->state( $competition )['upload_links_sent_on_open'];
+	}
+
+	/**
+	 * Record that upload links went out as uploads opened. Only once: it's
+	 * never cleared, so reopening uploads doesn't send them again.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return true|WP_Error 'upload_links_already_sent'.
+	 */
+	public function record_upload_links_sent_on_open( int $competition_id ) {
+		return $this->transition(
+			$competition_id,
+			function ( $competition ) {
+				if ( null !== $this->upload_links_sent_on_open_at( $competition ) ) {
+					return new WP_Error( 'upload_links_already_sent', __( 'Upload links were already sent when uploads opened.', 'photo-competition-manager' ) );
+				}
+
+				return true;
+			},
+			function ( array $state ) {
+				$state['upload_links_sent_on_open'] = utc_time();
+				return $state;
+			}
+		);
+	}
+
+	/**
 	 * When a category's voting links were emailed to its voters, in UTC.
 	 *
 	 * @since 0.5.0
@@ -1272,7 +1310,7 @@ class Competition_Workflow {
 	 * Read the stored workflow, filling in a new competition's empty state.
 	 *
 	 * @param object $competition Competition row.
-	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, finalised: bool, run: array<string, array<int, int>>, left_out: int[]}
+	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, upload_links_sent_on_open: string|null, finalised: bool, run: array<string, array<int, int>>, left_out: int[]}
 	 */
 	private function state( object $competition ): array {
 		$stored = json_decode( (string) ( $competition->workflow ?? '' ), true );
@@ -1303,13 +1341,14 @@ class Competition_Workflow {
 		$left_out = $finalised && is_array( $stored['left_out'] ?? null ) ? array_values( array_filter( $stored['left_out'], 'is_int' ) ) : array();
 
 		return array(
-			'uploads_closed'    => ! empty( $stored['uploads_closed'] ),
-			'results_published' => ! empty( $stored['results_published'] ),
-			'stages'            => $stages,
-			'links_sent'        => $links_sent,
-			'finalised'         => $finalised,
-			'run'               => $run,
-			'left_out'          => $left_out,
+			'uploads_closed'            => ! empty( $stored['uploads_closed'] ),
+			'results_published'         => ! empty( $stored['results_published'] ),
+			'stages'                    => $stages,
+			'links_sent'                => $links_sent,
+			'upload_links_sent_on_open' => is_string( $stored['upload_links_sent_on_open'] ?? null ) ? $stored['upload_links_sent_on_open'] : null,
+			'finalised'                 => $finalised,
+			'run'                       => $run,
+			'left_out'                  => $left_out,
 		);
 	}
 }
