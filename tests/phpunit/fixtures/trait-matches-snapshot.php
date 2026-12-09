@@ -10,7 +10,8 @@ namespace PhotoCompetitionManager\Tests;
 /**
  * Compare rendered HTML with a committed golden file.
  *
- * A missing golden fails. Run with UPDATE_SNAPSHOTS=1 (`make test UPDATE_SNAPSHOTS=1`)
+ * Both sides are compared in Html::canonical() form, so a golden written
+ * on one WordPress version still holds on another. A missing golden fails. Run with UPDATE_SNAPSHOTS=1 (`make test UPDATE_SNAPSHOTS=1`)
  * to write missing goldens and rewrite ones that drifted; review the diff before committing.
  */
 trait Matches_Snapshot {
@@ -36,6 +37,6 @@ trait Matches_Snapshot {
 			$this->fail( "No golden file for scenario {$scenario} ({$file}). Run `make test UPDATE_SNAPSHOTS=1` to write it, then review and commit it." );
 		}
 
-		$this->assertSame( file_get_contents( $file ), $html, "Rendered markup drifted for scenario {$scenario}." ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertSame( Html::canonical( (string) file_get_contents( $file ) ), Html::canonical( $html ), "Rendered markup drifted for scenario {$scenario}." ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	}
 }
