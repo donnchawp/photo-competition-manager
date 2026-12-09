@@ -799,6 +799,7 @@ class Submissions_Controller {
 		// finalising left its entrant out as unpaid, so work them out once for each.
 		$status_actions = array();
 		$workflow       = new Competition_Workflow( $this->competitions );
+		$left_out       = array();
 
 		foreach ( $submissions as $submission ) {
 			$member_name = isset( $member_map[ $submission->member_id ] )
@@ -832,8 +833,12 @@ class Submissions_Controller {
 				$vote_count  = $score_info['vote_count'];
 			}
 
-			$left_out   = $current_competition && $workflow->was_left_out( $current_competition, (int) $submission->member_id );
-			$status_key = $submission->category . ':' . $submission->entry_status . ':' . (int) $left_out;
+			$status_key = $submission->category . ':' . $submission->entry_status;
+			if ( $current_competition ) {
+				$competition_key              = (int) $current_competition->id;
+				$left_out[ $competition_key ] = $left_out[ $competition_key ] ?? array_flip( $workflow->left_out_at_finalising( $current_competition ) );
+				$status_key                  .= ':' . (int) isset( $left_out[ $competition_key ][ (int) $submission->member_id ] );
+			}
 			if ( ! isset( $status_actions[ $status_key ] ) ) {
 				$status_actions[ $status_key ] = $current_competition ? $this->status_actions( $current_competition, $submission ) : array();
 			}

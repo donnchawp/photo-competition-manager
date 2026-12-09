@@ -182,8 +182,8 @@ class Finalise_Entries_Controller {
 		$members          = $this->members->find_many( array_map( 'intval', array_column( $entered, 'member_id' ) ) );
 		$can_undo         = $this->workflow->can_undo_finalise( $competition );
 		$entrants         = $this->entrant_rows( $competition, $entered, $members, $categories );
-		$left_out         = array_values( array_filter( $entrants, fn( $row ) => $row['left_out'] > 0 ) );
-		$left_out_entries = array_sum( array_column( $left_out, 'left_out' ) );
+		$left_out         = array_values( array_filter( $entrants, fn( $row ) => $row['left_out'] ) );
+		$left_out_entries = array_sum( array_map( fn( $row ) => array_sum( $row['counts'] ), $left_out ) );
 
 		return array(
 			'competition'      => $competition,
@@ -195,7 +195,7 @@ class Finalise_Entries_Controller {
 			'has_fee'          => Competition_Entry::has_fee( $competition ),
 			'entrants'         => $entrants,
 			'judged_entries'   => count( $entered ) - $left_out_entries,
-			'judged_entrants'  => count( $entrants ) - count( array_filter( $left_out, fn( $row ) => $row['left_out'] === $row['entered'] ) ),
+			'judged_entrants'  => count( $entrants ) - count( $left_out ),
 			'left_out'         => $left_out,
 			'left_out_entries' => $left_out_entries,
 			'categories'       => $categories,
@@ -208,9 +208,9 @@ class Finalise_Entries_Controller {
 	}
 
 	/**
-	 * One row per entrant with entered entries, in name order. An entrant's
-	 * entries left out are those entered but not judged: the competition
-	 * leaves unpaid entrants out, and they were unpaid then or are now.
+	 * One row per entrant with entered entries, in name order. An entrant is
+	 * left out once finalising left them out, or before then while the
+	 * competition leaves unpaid entrants out and they're unpaid.
 	 *
 	 * @param object             $competition Competition row.
 	 * @param array<int, object> $entered     The competition's entered entries.
@@ -221,10 +221,12 @@ class Finalise_Entries_Controller {
 	private function entrant_rows( object $competition, array $entered, array $members, array $categories ): array {
 		$unpaid = array_flip( ( new Competition_Entry( $this->competitions, $this->members ) )->unpaid_member_ids( $competition ) );
 		// Only a listed entrant has a payment to switch.
-		$listed = Competition_Entry::has_fee( $competition ) ? array_flip( ( new Entrants_Repository() )->member_ids( (int) $competition->id ) ) : array();
-		$labels = new Competition_Labels();
-		$judged = array_count_values( array_map( 'intval', array_column( $this->workflow->judged_entries( $competition ), 'member_id' ) ) );
-		$rows   = array();
+		$listed   = Competition_Entry::has_fee( $competition ) ? array_flip( ( new Entrants_Repository() )->member_ids( (int) $competition->id ) ) : array();
+		$labels   = new Competition_Labels();
+		$left_out = $this->workflow->is_finalised( $competition )
+			? array_flip( $this->workflow->left_out_at_finalising( $competition ) )
+			: ( Competition_Entry::leaves_out_unpaid( $competition ) ? $unpaid : array() );
+		$rows     = array();
 
 		foreach ( $entered as $entry ) {
 			$member_id = (int) $entry->member_id;
@@ -237,16 +239,10 @@ class Finalise_Entries_Controller {
 					'counts'     => array_fill_keys( wp_list_pluck( $categories, 'slug' ), 0 ),
 					'can_toggle' => isset( $listed[ $member_id ] ),
 					'paid'       => ! isset( $unpaid[ $member_id ] ),
-					'entered'    => 0,
-					'left_out'   => 0,
+					'left_out'   => isset( $left_out[ $member_id ] ),
 				);
 			}
 			++$rows[ $member_id ]['counts'][ (string) $entry->category ];
-			++$rows[ $member_id ]['entered'];
-		}
-
-		foreach ( $rows as $member_id => $row ) {
-			$rows[ $member_id ]['left_out'] = $row['entered'] - ( $judged[ $member_id ] ?? 0 );
 		}
 
 		usort( $rows, fn( $a, $b ) => strcasecmp( $a['name'], $b['name'] ) );

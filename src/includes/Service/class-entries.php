@@ -604,7 +604,7 @@ class Entries {
 		}
 
 		// Reinstating or promoting would put an entry of an entrant finalising left out into the run.
-		if ( $this->workflow->was_left_out( $competition, (int) $entry->member_id ) ) {
+		if ( in_array( (int) $entry->member_id, $this->workflow->left_out_at_finalising( $competition ), true ) ) {
 			return new WP_Error( 'left_out', __( 'This entrant was left out as unpaid when the entries were finalised. Undo finalising to include them.', 'photo-competition-manager' ) );
 		}
 

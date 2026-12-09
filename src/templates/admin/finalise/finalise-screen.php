@@ -7,8 +7,8 @@
  * $data['title'], $data['uploads_closed'], $data['finalised'],
  * $data['can_finalise'] (true or WP_Error), $data['can_undo'] (bool),
  * $data['has_fee'], $data['entrants'] (arrays with member_id, name, grade,
- * counts by category slug, can_toggle, paid, entered and left_out: how
- * many of their entries aren't judged), $data['judged_entries'] and
+ * counts by category slug, can_toggle, paid and left_out: whether their
+ * entries aren't judged), $data['judged_entries'] and
  * $data['judged_entrants']: how many entries and entrants are judged,
  * $data['left_out'] (the entrant rows with entries left out),
  * $data['left_out_entries'] (how many entries those rows leave out),
@@ -79,7 +79,7 @@ if ( $data['entrants'] ) {
 			} else {
 				echo '&mdash;';
 			}
-			if ( $entrant['left_out'] > 0 ) {
+			if ( $entrant['left_out'] ) {
 				echo '<br /><strong>' . ( $data['finalised'] && $entrant['paid']
 					? esc_html__( 'Paid after finalising, so left out. Undo finalising to include them.', 'photo-competition-manager' )
 					: esc_html__( 'Left out: unpaid', 'photo-competition-manager' ) ) . '</strong>';

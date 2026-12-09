@@ -639,9 +639,8 @@ class Competitions_Controller {
 			);
 
 			// Set on the Entrants tab; a competition with none stored must keep none.
-			$stored = $existing_competition ? Competition_Settings::decode( $existing_competition->settings ) : array();
-			if ( isset( $stored['leave_out_unpaid'] ) ) {
-				$settings['leave_out_unpaid'] = $stored['leave_out_unpaid'];
+			if ( isset( $existing_settings['leave_out_unpaid'] ) ) {
+				$settings['leave_out_unpaid'] = $existing_settings['leave_out_unpaid'];
 			}
 
 			$result = $this->competitions->update(

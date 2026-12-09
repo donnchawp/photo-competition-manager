@@ -15,6 +15,7 @@ use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
+use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -1937,7 +1938,6 @@ class Entries_Test extends WP_UnitTestCase {
 		( new Entrants_Repository() )->add( $competition_id, $member_id, Entrants_Repository::SOURCE_ADMIN, false );
 		$entry_id = $this->seed_entry( $competition_id, $member_id, 'disqualified' );
 		$workflow = new Competition_Workflow( $this->competitions_repo );
-		$workflow->close_uploads( $competition_id );
 		$workflow->finalise_entries( $competition_id );
 		( new Entrants_Repository() )->set_paid( $competition_id, $member_id, true );
 
@@ -1957,9 +1957,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entrants->add( $competition_id, $unpaid, Entrants_Repository::SOURCE_ADMIN, false );
 		$paid_entry   = $this->seed_entry( $competition_id, $paid, 'disqualified' );
 		$unpaid_entry = $this->seed_entry( $competition_id, $unpaid, 'disqualified' );
-		$workflow     = new Competition_Workflow( $this->competitions_repo );
-		$workflow->close_uploads( $competition_id );
-		$workflow->finalise_entries( $competition_id );
+		( new Competition_Workflow( $this->competitions_repo ) )->finalise_entries( $competition_id );
 		$competition = $this->competitions_repo->find( $competition_id );
 
 		$this->assertSame( array( 'entered' ), $this->entries->entry_status_options( $competition, $this->images_repo->find( $paid_entry ) ) );
@@ -2008,28 +2006,18 @@ class Entries_Test extends WP_UnitTestCase {
 	 * @return int Competition ID.
 	 */
 	private function create_leave_out_unpaid_competition( string $slug ): int {
-		$this->slugs[] = $slug;
-
-		return (int) $this->competitions_repo->create(
+		$competition_id = $this->create_competition( $slug );
+		$this->competitions_repo->update(
+			$competition_id,
 			array(
-				'type_id'    => Type_Fixtures::id(),
-				'title'      => $slug,
-				'slug'       => $slug,
-				'open_date'  => '2020-01-01 00:00:00',
 				'entry_mode' => 'selected',
 				'entry_fee'  => '€10',
-				'settings'   => array(
-					'leave_out_unpaid' => true,
-					'categories'       => array(
-						array(
-							'slug'  => 'colour',
-							'label' => 'Colour',
-							'quota' => 1,
-						),
-					),
-				),
 			)
 		);
+		( new Competition_Entry() )->set_leave_out_unpaid( $this->competitions_repo->find( $competition_id ), true );
+		Workflow_Fixtures::close_uploads( $competition_id );
+
+		return $competition_id;
 	}
 
 	/**

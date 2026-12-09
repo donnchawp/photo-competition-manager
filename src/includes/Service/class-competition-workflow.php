@@ -389,18 +389,17 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Whether finalising left the entrant out as unpaid. They stay out until
-	 * finalising is undone, even once they've paid, so none of their entries
-	 * may join the run.
+	 * The member IDs of the entrants finalising left out as unpaid. They stay
+	 * out until finalising is undone, even once they've paid, so none of
+	 * their entries may join the run. None until the entries are finalised.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param object $competition Competition row.
-	 * @param int    $member_id   The entrant's member ID.
-	 * @return bool
+	 * @return int[]
 	 */
-	public function was_left_out( object $competition, int $member_id ): bool {
-		return in_array( $member_id, $this->state( $competition )['left_out'], true );
+	public function left_out_at_finalising( object $competition ): array {
+		return $this->state( $competition )['left_out'];
 	}
 
 	/**
@@ -459,13 +458,9 @@ class Competition_Workflow {
 		$entered = $this->images->find_entered( (int) $competition->id, $category );
 
 		if ( ! $state['finalised'] ) {
-			if ( ! Competition_Entry::leaves_out_unpaid( $competition ) ) {
-				return $entered;
-			}
+			$left_out = array_flip( $this->members_to_leave_out( $competition ) );
 
-			$unpaid = array_flip( ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) );
-
-			return array_values( array_filter( $entered, fn( $entry ) => ! isset( $unpaid[ (int) $entry->member_id ] ) ) );
+			return $left_out ? array_values( array_filter( $entered, fn( $entry ) => ! isset( $left_out[ (int) $entry->member_id ] ) ) ) : $entered;
 		}
 
 		$entries = array();
@@ -565,9 +560,7 @@ class Competition_Workflow {
 
 				$state['finalised'] = true;
 				$state['run']       = $run;
-				$state['left_out']  = Competition_Entry::leaves_out_unpaid( $competition )
-					? array_map( 'intval', ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) )
-					: array();
+				$state['left_out']  = $this->members_to_leave_out( $competition );
 				return $state;
 			}
 		);
@@ -1244,6 +1237,19 @@ class Competition_Workflow {
 		}
 
 		return $competition;
+	}
+
+	/**
+	 * The member IDs of the entrants whose entries the competition leaves out
+	 * as it stands: the unpaid ones, when it leaves them out.
+	 *
+	 * @param object $competition Competition row.
+	 * @return int[]
+	 */
+	private function members_to_leave_out( object $competition ): array {
+		return Competition_Entry::leaves_out_unpaid( $competition )
+			? array_map( 'intval', ( new Entrants_Repository() )->unpaid_member_ids( (int) $competition->id ) )
+			: array();
 	}
 
 	/**
