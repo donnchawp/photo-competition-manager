@@ -778,8 +778,8 @@ class Entries {
 		if ( $competition ) {
 			$this->delete_files( $competition, $entry->category, $entry->filename, (int) $entry->original_attachment_id );
 
-			// Close the gap, unless the category has been voted on: then its numbers are known.
-			if ( self::numbers_each_image( $competition ) && ! $this->workflow->has_voting_started( $competition, (string) $entry->category ) && ! $this->votes_repo->has_votes_in_category( (int) $competition->id, (string) $entry->category ) ) {
+			// Close the gap, unless the numbers are known: printed once finalised, or seen once voted on.
+			if ( self::numbers_each_image( $competition ) && ! $this->workflow->is_finalised( $competition ) && ! $this->workflow->has_voting_started( $competition, (string) $entry->category ) && ! $this->votes_repo->has_votes_in_category( (int) $competition->id, (string) $entry->category ) ) {
 				$this->images_repo->close_number_slot( (int) $competition->id, (string) $entry->category, $number );
 			}
 		} else {
