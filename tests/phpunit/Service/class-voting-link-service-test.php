@@ -292,4 +292,15 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Vote now', $message );
 		$this->assertStringContainsString( 'Thanks!', $message );
 	}
+
+	public function test_a_recent_link_for_one_category_doesnt_stop_a_request_sending_the_others() {
+		$this->open_mono_too();
+		$ann = $this->member( 'ann@example.com' );
+		$this->send( $ann );
+
+		$this->assertTrue( $this->links->send_requested( $this->competition, $this->members->find( $ann ), 'https://example.com/vote/' ) );
+
+		$this->assertCount( 2, $this->mails );
+		$this->assertSame( array( 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
+	}
 }

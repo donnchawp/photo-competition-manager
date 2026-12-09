@@ -92,8 +92,8 @@ class Voting_Link_Service {
 	 * Email a member the links they asked for on the voting page: one for
 	 * each open category they haven't voted in.
 	 *
-	 * A member who asked within the last 5 minutes isn't sent another, so
-	 * anyone who knows their email can't flood them. A member who has voted
+	 * A category whose link went to the member within the last 5 minutes is
+	 * left out, so anyone who knows their email can't flood them. A member who has voted
 	 * in every open category is still sent links: they tell them their
 	 * ballots are in.
 	 *
@@ -103,7 +103,7 @@ class Voting_Link_Service {
 	 * @param object $competition Competition row.
 	 * @param object $member      Member row.
 	 * @param string $page_url    The voting page the member asked on.
-	 * @return true|WP_Error A refusal (see is_refusal()), 'rate_limited' when they asked too recently, or why sending failed.
+	 * @return true|WP_Error A refusal (see is_refusal()), 'rate_limited' when every category's link went out too recently, or why sending failed.
 	 */
 	public function send_requested( object $competition, object $member, string $page_url ) {
 		$open    = $this->workflow->categories_accepting_votes( $competition );
@@ -112,13 +112,18 @@ class Voting_Link_Service {
 			return $refused;
 		}
 
-		$waiting    = $this->not_voted_in( $competition, $member, $open );
-		$categories = empty( $waiting ) ? $open : $waiting;
+		$waiting = $this->not_voted_in( $competition, $member, $open );
 
-		foreach ( $categories as $category ) {
-			if ( $this->tokens->has_recent_token( (int) $member->id, (int) $competition->id, $category ) ) {
-				return self::refused( 'rate_limited', __( 'A voting link was sent to this member a few minutes ago.', 'photo-competition-manager' ) );
-			}
+		// A category whose link went out in the last few minutes is left out.
+		$categories = array_values(
+			array_filter(
+				empty( $waiting ) ? $open : $waiting,
+				fn( $category ) => ! $this->tokens->has_recent_token( (int) $member->id, (int) $competition->id, $category )
+			)
+		);
+
+		if ( empty( $categories ) ) {
+			return self::refused( 'rate_limited', __( 'A voting link was sent to this member a few minutes ago.', 'photo-competition-manager' ) );
 		}
 
 		return $this->send( $competition, $member, $categories, $page_url );
