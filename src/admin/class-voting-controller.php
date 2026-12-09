@@ -220,9 +220,9 @@ class Voting_Controller {
 	}
 
 	/**
-	 * What to do once voting opens: tell members, but only when it's the
-	 * competition's first category to open. The voting page lists every open
-	 * category, so a later one needs no second email.
+	 * What to do once voting opens: tell members, but only when none of the
+	 * competition's categories was taking votes. The voting page lists every
+	 * open category, so one opened alongside needs no second email.
 	 *
 	 * @param object $competition Competition row, as it was before voting opened.
 	 * @return callable|null
@@ -257,11 +257,15 @@ class Voting_Controller {
 			$this->fail_voting( 'no_voting_page', __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) );
 		}
 
-		$categories = $this->categories_without_links( $competition );
+		$categories = $this->workflow->categories_awaiting_links( $competition );
+		if ( empty( $categories ) ) {
+			$this->fail_voting( 'voting_links_already_sent', __( 'Voting links for the open categories have already been sent. Send a link to one member instead.', 'photo-competition-manager' ) );
+		}
+
 		$member_ids = array_map( 'intval', wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $competition, $categories ), 'id' ) );
 
 		// With nobody to email, the button stays for when there is.
-		if ( ! empty( $categories ) && empty( $member_ids ) ) {
+		if ( empty( $member_ids ) ) {
 			$this->fail_voting( 'no_voters', __( 'No member who may vote is waiting for a link, so none were sent.', 'photo-competition-manager' ) );
 		}
 
@@ -275,21 +279,6 @@ class Voting_Controller {
 
 				return $job_id ? $job_id : null;
 			}
-		);
-	}
-
-	/**
-	 * The competition's open categories whose voting links haven't been emailed.
-	 *
-	 * @param object $competition Competition row.
-	 * @return array<int, string>
-	 */
-	private function categories_without_links( object $competition ): array {
-		return array_values(
-			array_filter(
-				$this->workflow->categories_accepting_votes( $competition ),
-				fn( $slug ) => null === $this->workflow->voting_links_sent_at( $competition, $slug )
-			)
 		);
 	}
 
@@ -708,7 +697,6 @@ class Voting_Controller {
 			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ) );
 		}
 
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		// Judges' progress is for the selected tab's category when it's taking votes.
 		$selected_slug = (string) ( $active_category_data['category']['slug'] ?? '' );
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
@@ -787,7 +775,7 @@ class Voting_Controller {
 
 		$labels         = array_column( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ), 'label', 'slug' );
 		$competition_id = (int) $competition->id;
-		$unsent         = $this->categories_without_links( $competition );
+		$unsent         = $this->workflow->categories_awaiting_links( $competition );
 		$email_all_url  = empty( $unsent )
 			? ''
 			: wp_nonce_url(
@@ -925,7 +913,7 @@ class Voting_Controller {
 
 		// Shown while a competition taking several categories at once has one still to open.
 		$open_all_url = '';
-		if ( $this->workflow->takes_several_categories( $competition ) && count( $open ) < $category_count ) {
+		if ( Ballots::takes_several_categories( $competition ) && count( $open ) < $category_count ) {
 			$open_all_url = wp_nonce_url(
 				add_query_arg(
 					array(

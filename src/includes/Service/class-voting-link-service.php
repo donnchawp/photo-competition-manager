@@ -175,18 +175,18 @@ class Voting_Link_Service {
 			return array();
 		}
 
-		// Members who have voted in every category, counted per category.
-		$voted_count = array();
-		foreach ( $categories as $category ) {
-			foreach ( $this->tokens->voted_member_ids( (int) $competition->id, $category ) as $member_id ) {
-				$voted_count[ (int) $member_id ] = ( $voted_count[ (int) $member_id ] ?? 0 ) + 1;
-			}
-		}
+		// Members who have voted in every one of the categories.
+		$voted_all = array_flip(
+			array_map(
+				'intval',
+				array_intersect( ...array_map( fn( $category ) => $this->tokens->voted_member_ids( (int) $competition->id, $category ), $categories ) )
+			)
+		);
 
 		return array_values(
 			array_filter(
 				$this->entry->eligible_members( $competition ),
-				fn( $member ) => ( $voted_count[ (int) $member->id ] ?? 0 ) < count( $categories )
+				fn( $member ) => ! isset( $voted_all[ (int) $member->id ] )
 			)
 		);
 	}
@@ -301,8 +301,9 @@ class Voting_Link_Service {
 	 * @return true|WP_Error
 	 */
 	private function send( object $competition, object $member, array $categories, string $page_url ) {
-		$labels = array_column( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ), 'label', 'slug' );
-		$links  = array();
+		$labels     = array_column( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ), 'label', 'slug' );
+		$first_link = '';
+		$buttons    = '';
 
 		foreach ( $categories as $category ) {
 			$token = bin2hex( random_bytes( 32 ) );
@@ -313,17 +314,15 @@ class Voting_Link_Service {
 				return $token_id;
 			}
 
-			$links[ $category ] = add_query_arg(
+			$link = add_query_arg(
 				array(
 					'token'       => $token,
 					'competition' => $competition->slug,
 				),
 				$page_url
 			);
-		}
 
-		$buttons = '';
-		foreach ( $links as $category => $link ) {
+			$first_link = '' === $first_link ? $link : $first_link;
 			/* translators: %s: category label */
 			$buttons .= '<p>' . Email_Kinds::button( esc_url( $link ), sprintf( __( 'Vote in %s', 'photo-competition-manager' ), (string) ( $labels[ $category ] ?? $category ) ) ) . '</p>';
 		}
@@ -333,7 +332,7 @@ class Voting_Link_Service {
 			$member,
 			$competition,
 			array(
-				'{voting_link}'  => reset( $links ),
+				'{voting_link}'  => $first_link,
 				'{voting_links}' => $buttons,
 				'{close_date}'   => format_site_date( $competition->close_date ),
 			)

@@ -801,21 +801,6 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Whether the competition's categories can take votes at the same time,
-	 * rather than one at a time.
-	 *
-	 * @since 0.7.0
-	 *
-	 * @param object $competition Competition row.
-	 * @return bool
-	 */
-	public function takes_several_categories( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
-
-		return ! empty( $voting['several_categories'] );
-	}
-
-	/**
 	 * Whether voting may open on a category.
 	 *
 	 * @since 0.7.0 A competition taking several categories at once can open one while another takes votes.
@@ -869,7 +854,7 @@ class Competition_Workflow {
 				continue;
 			}
 
-			if ( (int) $other->id !== (int) $competition->id || ! $this->takes_several_categories( $competition ) ) {
+			if ( (int) $other->id !== (int) $competition->id || ! Ballots::takes_several_categories( $competition ) ) {
 				return new WP_Error( 'another_category_voting', __( 'Close voting in the other category first.', 'photo-competition-manager' ) );
 			}
 		}
@@ -888,7 +873,7 @@ class Competition_Workflow {
 	 * @return true|WP_Error 'one_category_at_a_time', 'categories_not_ready', or why voting can't open in the competition.
 	 */
 	public function can_open_all_voting( object $competition ) {
-		if ( ! $this->takes_several_categories( $competition ) ) {
+		if ( ! Ballots::takes_several_categories( $competition ) ) {
 			return new WP_Error( 'one_category_at_a_time', __( 'This competition opens voting one category at a time.', 'photo-competition-manager' ) );
 		}
 
@@ -903,18 +888,19 @@ class Competition_Workflow {
 			$slug  = (string) $category['slug'];
 			$stage = $this->stage( $competition, $slug );
 
-			if ( in_array( $stage, self::VOTING_STAGES, true ) ) {
+			$ready = in_array( $stage, self::VOTING_STAGES, true )
+				|| ( self::STAGE_PREVIEWED === $stage && $this->judged_entries( $competition, $slug ) );
+
+			if ( $ready ) {
 				continue;
 			}
 
 			if ( self::STAGE_NOT_STARTED === $stage ) {
 				$why = __( 'not previewed yet', 'photo-competition-manager' );
-			} elseif ( self::STAGE_PREVIEWED !== $stage ) {
-				$why = __( 'voting has finished', 'photo-competition-manager' );
-			} elseif ( ! $this->judged_entries( $competition, $slug ) ) {
+			} elseif ( self::STAGE_PREVIEWED === $stage ) {
 				$why = __( 'no entries', 'photo-competition-manager' );
 			} else {
-				continue;
+				$why = __( 'voting has finished', 'photo-competition-manager' );
 			}
 
 			/* translators: 1: category label, 2: why voting can't open in it */
@@ -1052,6 +1038,23 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * The competition's categories taking votes whose voting links haven't been emailed.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return array<int, string>
+	 */
+	public function categories_awaiting_links( object $competition ): array {
+		return array_values(
+			array_filter(
+				$this->categories_accepting_votes( $competition ),
+				fn( $slug ) => null === $this->voting_links_sent_at( $competition, $slug )
+			)
+		);
+	}
+
+	/**
 	 * Record that categories' voting links were emailed. Only once per
 	 * category while it takes votes: sending again would replace the links
 	 * of members part-way through voting. Resetting the category allows it again.
@@ -1067,10 +1070,6 @@ class Competition_Workflow {
 		return $this->transition(
 			$competition_id,
 			function ( $competition ) use ( $category_slugs ) {
-				if ( empty( $category_slugs ) ) {
-					return new WP_Error( 'voting_links_already_sent', __( 'Voting links for the open categories have already been sent. Send a link to one member instead.', 'photo-competition-manager' ) );
-				}
-
 				foreach ( $category_slugs as $category_slug ) {
 					if ( ! $this->is_accepting_votes( $competition, $category_slug ) ) {
 						return new WP_Error( 'not_accepting_votes', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );

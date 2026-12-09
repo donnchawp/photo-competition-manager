@@ -628,7 +628,7 @@ class Competitions_Controller {
 
 			// Whether categories take votes together can't change under a competition already voting.
 			if ( $existing_competition
-				&& $this->workflow->takes_several_categories( $existing_competition ) !== ! empty( $settings['voting']['several_categories'] )
+				&& Ballots::takes_several_categories( $existing_competition ) !== ! empty( $settings['voting']['several_categories'] )
 				&& $this->workflow->has_any_voting_started( $existing_competition )
 			) {
 				add_settings_error(
@@ -1303,7 +1303,7 @@ class Competitions_Controller {
 				'upload_fields_html'  => $this->render_upload_fields( $upload ),
 				'auth_mode'           => $auth_mode,
 				'scored_by_locked'    => $this->votes->has_votes( (int) $competition->id ),
-				'several'             => $this->workflow->takes_several_categories( $competition ),
+				'several'             => Ballots::takes_several_categories( $competition ),
 				'several_locked'      => $this->workflow->has_any_voting_started( $competition ),
 				'password_value'      => $password_value,
 				'is_legacy_hash'      => $is_legacy_hash,

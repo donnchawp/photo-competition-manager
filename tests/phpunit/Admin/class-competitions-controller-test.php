@@ -1945,7 +1945,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->post_scored_by( $id, 'password', array( 'voting_several_categories' => '1' ) );
 
 		$this->assertContains( 'settings_updated', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertTrue( ( new Competition_Workflow() )->takes_several_categories( $this->competitions->find( $id, true ) ) );
+		$this->assertTrue( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
 	}
 
 	public function test_several_categories_cant_be_turned_on_once_a_category_has_started_voting(): void {
@@ -1958,7 +1958,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->post_scored_by( $id, 'password', array( 'voting_several_categories' => '1' ) );
 
 		$this->assertContains( 'several_categories_locked', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertFalse( ( new Competition_Workflow() )->takes_several_categories( $this->competitions->find( $id, true ) ) );
+		$this->assertFalse( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
 	}
 
 	/**

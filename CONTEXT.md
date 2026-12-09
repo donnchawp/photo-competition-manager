@@ -91,7 +91,7 @@ How far one category has got on competition night: Not started, Previewed, Votin
 _Avoid_: Step
 
 **Several categories at once**:
-A competition setting, off by default and copied from its type, that lets more than one of its categories accept votes at the same time. An admin opens them one by one or all together; opening them all is refused, and opens none, unless every category not already accepting votes is ready to. Members are told once: the "voting opened" email goes out only when the competition's first category opens, and an emailed-links send gives each member one email with a link for each open category. It can't change once any category's voting has started. Several competitions still never accept votes at once.
+A competition setting, off by default and copied from its type, that lets more than one of its categories accept votes at the same time. An admin opens them one by one or all together; opening them all is refused, and opens none, unless every category not already accepting votes is ready to. Members are told once: the "voting opened" email goes out only when a category opens while none of the competition's others is accepting votes, and an emailed-links send gives each member one email with a link for each open category. It can't change once any category's voting has started. Several competitions still never accept votes at once.
 
 **Ballot**:
 One voter's scores for every entry in one category of a competition, their own entries included. A voter casts at most one ballot per category, and it is kept whole or not at all. A judge's ballot scores every entry in the open category, from the competition's score list.

@@ -579,15 +579,6 @@ class Voting_Shortcode {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
 		$categories    = Competition_Settings::get_categories( $settings );
 
-		// Filter to only show categories where voting is open.
-		$open_categories   = $this->workflow->categories_accepting_votes( $competition );
-		$voting_categories = array_filter(
-			$categories,
-			function ( $cat ) use ( $open_categories ) {
-				return in_array( $cat['slug'], $open_categories, true );
-			}
-		);
-
 		// Get score matrix, UI type, and image click setting.
 		$score_matrix        = $voting_config['score_matrix'];
 		$click_image_to_zoom = $voting_config['click_image_to_zoom'] ?? false;
@@ -601,7 +592,7 @@ class Voting_Shortcode {
 				<?php echo wp_kses_post( $message ); ?>
 			<?php endif; ?>
 
-			<?php if ( empty( $voting_categories ) && $view['check_open'] ) : ?>
+			<?php if ( empty( $this->workflow->categories_accepting_votes( $competition ) ) && $view['check_open'] ) : ?>
 				<p class="notice"><?php esc_html_e( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ); ?></p>
 				<p>
 					<button type="button" class="button photo-comp-redirect-btn" data-redirect-url="<?php echo esc_url( $token_string ? add_query_arg( 'token', rawurlencode( $token_string ), get_permalink() ) : get_permalink() ); ?>">
