@@ -9,7 +9,7 @@
  * $data['has_fee'], $data['entrants'] (arrays with member_id, name, grade,
  * counts by category slug, can_toggle, paid), $data['entry_count'],
  * $data['categories'], $data['filter'], $data['run'] (sections with label
- * and rows of position, thumb, by, gap), $data['page'],
+ * and rows of position, number: the image number voters see, thumb, by, gap), $data['page'],
  * $data['nonce_action'] and $data['action_url'].
  *
  * Pure function of $data — reaches into no controller/trait state.
@@ -145,17 +145,18 @@ foreach ( $data['run'] as $section ) {
 
 	echo '<table class="widefat striped photo-comp-run"><thead><tr>';
 	echo '<th>' . esc_html__( 'Position', 'photo-competition-manager' ) . '</th>';
+	echo '<th>' . esc_html__( 'Image #', 'photo-competition-manager' ) . '</th>';
 	echo '<th>' . esc_html__( 'Image', 'photo-competition-manager' ) . '</th>';
 	echo '<th>' . esc_html__( 'By', 'photo-competition-manager' ) . '</th>';
 	echo '</tr></thead><tbody>';
 
 	foreach ( $section['rows'] as $row ) {
 		if ( '' !== $row['gap'] ) {
-			echo '<tr class="photo-comp-run-gap"><td><s>' . esc_html( (string) $row['position'] ) . '</s></td><td colspan="2"><s>' . esc_html( $row['gap'] ) . '</s></td></tr>';
+			echo '<tr class="photo-comp-run-gap"><td><s>' . esc_html( (string) $row['position'] ) . '</s></td><td colspan="3"><s>' . esc_html( $row['gap'] ) . '</s></td></tr>';
 			continue;
 		}
 
-		echo '<tr><td><strong>' . esc_html( (string) $row['position'] ) . '</strong></td><td>';
+		echo '<tr><td><strong>' . esc_html( (string) $row['position'] ) . '</strong></td><td>#' . esc_html( (string) $row['number'] ) . '</td><td>';
 		if ( '' !== $row['thumb'] ) {
 			echo '<img src="' . esc_url( $row['thumb'] ) . '" alt="" width="80" />';
 		}

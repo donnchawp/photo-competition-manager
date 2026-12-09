@@ -92,6 +92,18 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		$this->assert_matches_snapshot( 'finalised-with-gap' );
 	}
 
+	public function test_the_printed_run_order_shows_the_image_number_voters_see(): void {
+		$this->workflow->close_uploads( $this->competition_id );
+		$this->workflow->finalise_entries( $this->competition_id );
+		$first = $this->workflow->in_run( $this->competitions->find( $this->competition_id ), 'colour' )[0];
+
+		ob_start();
+		( new Finalise_Entries_Controller( $this->competitions ) )->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '#<td><strong>1</strong></td><td>\#' . (int) $first->random_number . '</td>#', $html );
+	}
+
 	public function test_opened_from_the_menu_it_shows_the_latest_opened_competition(): void {
 		unset( $_GET['competition'] );
 
