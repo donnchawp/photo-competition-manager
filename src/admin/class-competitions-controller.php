@@ -1367,7 +1367,7 @@ class Competitions_Controller {
 				'has_fee'          => $has_fee,
 				'entry_fee'        => (string) ( $competition->entry_fee ?? '' ),
 				'instructions'     => (string) ( $competition->payment_instructions ?? '' ),
-				'leave_out_unpaid' => Competition_Entry::leaves_out_unpaid( $competition ),
+				'leave_out_unpaid' => $this->workflow->leaves_out_unpaid( $competition ),
 				'leave_out_locked' => $leave_out_refusal ? $leave_out_refusal->get_error_message() : '',
 				'registration'     => array(
 					'open'         => ! empty( $competition->registration_open ),
