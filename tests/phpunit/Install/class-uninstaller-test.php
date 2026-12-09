@@ -76,7 +76,7 @@ class Uninstaller_Test extends WP_UnitTestCase {
 		wp_schedule_single_event( time() + 60, 'photo_comp_send_email_batch', array( 'email_job_a' ) );
 		wp_schedule_single_event( time() + 60, 'photo_comp_send_results_batch', array( 'email_job_b' ) );
 		wp_schedule_single_event( time() + 60, 'photo_comp_send_upload_links_on_open', array( 7 ) );
-		wp_schedule_single_event( time() + 60, 'photo_comp_continue_upload_links', array( 'email_job_c' ) );
+		wp_schedule_single_event( time() + 60, 'photo_comp_send_email_job', array( 'email_job_c' ) );
 
 		Uninstaller::delete_data();
 
@@ -87,7 +87,7 @@ class Uninstaller_Test extends WP_UnitTestCase {
 		$this->assertFalse( wp_next_scheduled( 'photo_comp_send_email_batch', array( 'email_job_a' ) ) );
 		$this->assertFalse( wp_next_scheduled( 'photo_comp_send_results_batch', array( 'email_job_b' ) ) );
 		$this->assertFalse( wp_next_scheduled( 'photo_comp_send_upload_links_on_open', array( 7 ) ) );
-		$this->assertFalse( wp_next_scheduled( 'photo_comp_continue_upload_links', array( 'email_job_c' ) ) );
+		$this->assertFalse( wp_next_scheduled( 'photo_comp_send_email_job', array( 'email_job_c' ) ) );
 	}
 
 	/**

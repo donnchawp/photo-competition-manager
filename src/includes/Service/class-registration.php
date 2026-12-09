@@ -147,6 +147,19 @@ class Registration {
 	}
 
 	/**
+	 * Whether a competition takes registrations: it's for selected entrants
+	 * and registration is turned on. It may not be open for them now.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public static function takes_registrations( object $competition ): bool {
+		return Competition_Entry::is_selected( $competition ) && ! empty( $competition->registration_open );
+	}
+
+	/**
 	 * Whether a competition is open for registration: it's for selected
 	 * entrants, takes registrations, is scheduled or accepting uploads, its
 	 * entrants can still change, and its registration close date, if any,
@@ -156,7 +169,7 @@ class Registration {
 	 * @return bool
 	 */
 	public function is_open( object $competition ): bool {
-		if ( ! Competition_Entry::is_selected( $competition ) || empty( $competition->registration_open ) ) {
+		if ( ! self::takes_registrations( $competition ) ) {
 			return false;
 		}
 

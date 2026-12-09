@@ -18,10 +18,8 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
  * added before then were sent none. Fired by a WP-Cron event at the open
  * date, so it runs on the first visit after it.
  *
- * The links go through the email job queue, like Send Upload Emails. Admin
- * pages send a job's batches as they show it, but no page is open here, so
- * the event sends them itself for a while and leaves the rest to an event a
- * minute later.
+ * The links go through the email job queue, like Send Upload Emails, and are
+ * sent in the background as no admin page is open.
  *
  * @since 0.6.0
  */
@@ -31,11 +29,6 @@ class Upload_Links_On_Open {
 	 * Cron event fired at a competition's open date, with its ID.
 	 */
 	const HOOK = 'photo_comp_send_upload_links_on_open';
-
-	/**
-	 * Cron event that carries on sending a job, with its ID.
-	 */
-	const CONTINUE_HOOK = 'photo_comp_continue_upload_links';
 
 	/**
 	 * Event log type of the send.
@@ -57,33 +50,23 @@ class Upload_Links_On_Open {
 	private $email_jobs;
 
 	/**
-	 * Seconds one event spends sending before leaving the rest to the next.
-	 *
-	 * @var int
-	 */
-	private $time_budget;
-
-	/**
 	 * Constructor.
 	 *
 	 * @param Competitions_Repository|null $competitions Competitions repository.
 	 * @param Email_Job_Manager|null       $email_jobs   Email job queue.
-	 * @param int                          $time_budget  Seconds one event spends sending, well inside PHP's time limit.
 	 */
-	public function __construct( ?Competitions_Repository $competitions = null, ?Email_Job_Manager $email_jobs = null, int $time_budget = 20 ) {
+	public function __construct( ?Competitions_Repository $competitions = null, ?Email_Job_Manager $email_jobs = null ) {
 		$this->competitions = $competitions ?? new Competitions_Repository();
 		$this->email_jobs   = $email_jobs ?? ( new Dependencies() )->email_job_manager;
-		$this->time_budget  = $time_budget;
 	}
 
 	/**
-	 * Hook the cron events.
+	 * Hook the cron event.
 	 *
 	 * @return void
 	 */
 	public static function register(): void {
 		add_action( self::HOOK, static fn( $competition_id ) => ( new self() )->send( (int) $competition_id ) );
-		add_action( self::CONTINUE_HOOK, static fn( $job_id ) => ( new self() )->drive( (string) $job_id ) );
 	}
 
 	/**
@@ -105,11 +88,11 @@ class Upload_Links_On_Open {
 		}
 
 		$opens = empty( $competition->open_date ) ? 0 : (int) strtotime( $competition->open_date . ' UTC' );
-		if ( $opens > time() ) {
-			wp_schedule_single_event( $opens, self::HOOK, array( (int) $competition->id ) );
-		} elseif ( $workflow->is_accepting_uploads( $competition ) ) {
-			wp_schedule_single_event( time(), self::HOOK, array( (int) $competition->id ) );
+		if ( $opens <= time() && ! $workflow->is_accepting_uploads( $competition ) ) {
+			return;
 		}
+
+		wp_schedule_single_event( max( $opens, time() ), self::HOOK, array( (int) $competition->id ) );
 	}
 
 	/**
@@ -131,7 +114,7 @@ class Upload_Links_On_Open {
 	 */
 	public function send( int $competition_id ): void {
 		$competition = $this->competitions->find( $competition_id );
-		if ( ! $competition || ! Competition_Entry::is_selected( $competition ) || empty( $competition->registration_open ) ) {
+		if ( ! $competition || ! Registration::takes_registrations( $competition ) ) {
 			return;
 		}
 
@@ -157,7 +140,7 @@ class Upload_Links_On_Open {
 			return;
 		}
 
-		$job = $this->email_jobs->get_job( $job_id );
+		$count = (int) ( $this->email_jobs->get_job( $job_id )['total_count'] ?? 0 );
 		$logger->log(
 			$competition_id,
 			self::EVENT,
@@ -167,39 +150,13 @@ class Upload_Links_On_Open {
 				_n(
 					'Uploads opened, so the upload link is being sent to %d entrant who hadn\'t had one.',
 					'Uploads opened, so upload links are being sent to the %d entrants who hadn\'t had one.',
-					(int) ( $job['total_count'] ?? 0 ),
+					$count,
 					'photo-competition-manager'
 				),
-				(int) ( $job['total_count'] ?? 0 )
+				$count
 			)
 		);
 
-		$this->drive( $job_id );
-	}
-
-	/**
-	 * Send a job's batches until it's done or the time budget runs out, then
-	 * leave what's left to an event a minute later. A batch an admin page is
-	 * sending meanwhile isn't sent twice: the job's lock stops it.
-	 *
-	 * @param string $job_id Job ID.
-	 * @return void
-	 */
-	public function drive( string $job_id ): void {
-		$started = microtime( true );
-
-		do {
-			$before = $this->email_jobs->get_job( $job_id );
-			$job    = $this->email_jobs->process_batch( $job_id );
-
-			if ( ! $job || ! Email_Job_Manager::is_unfinished( $job ) ) {
-				return;
-			}
-
-			// Another request holds the batch, so wait for the next event.
-			$moved = count( $job['processed_ids'] ) > count( $before['processed_ids'] ?? array() );
-		} while ( $moved && microtime( true ) - $started < $this->time_budget );
-
-		wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CONTINUE_HOOK, array( $job_id ) );
+		$this->email_jobs->run_in_background( $job_id );
 	}
 }

@@ -76,6 +76,7 @@ class Plugin {
 			},
 			0
 		);
+		add_action( Email_Job_Manager::BACKGROUND_HOOK, array( $deps->email_job_manager, 'run_in_background' ) );
 		Upload_Links_On_Open::register();
 		$this->register_rest_api();
 

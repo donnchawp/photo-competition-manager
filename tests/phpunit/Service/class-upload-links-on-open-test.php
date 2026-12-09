@@ -135,8 +135,8 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		return $id;
 	}
 
-	private function on_open( int $time_budget = 20 ): Upload_Links_On_Open {
-		return new Upload_Links_On_Open( null, null, $time_budget );
+	private function on_open(): Upload_Links_On_Open {
+		return new Upload_Links_On_Open();
 	}
 
 	public function test_opening_sends_each_entrant_one_upload_link(): void {
@@ -228,22 +228,6 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 
 		$types = wp_list_pluck( ( new Logs_Repository() )->find_by_competition( (int) $competition->id ), 'event_type' );
 		$this->assertContains( Upload_Links_On_Open::EVENT, $types );
-	}
-
-	public function test_what_one_run_cannot_send_is_left_for_the_next(): void {
-		$competition = $this->competition();
-		foreach ( range( 1, 6 ) as $n ) {
-			$this->entrant( $competition, "member{$n}@example.com" );
-		}
-
-		$this->on_open( 0 )->send( (int) $competition->id );
-		$this->assertCount( 5, $this->sent_to );
-
-		$next = $this->scheduled( Upload_Links_On_Open::CONTINUE_HOOK );
-		$this->assertCount( 1, $next );
-		$this->on_open()->drive( (string) $next[0]['args'][0] );
-
-		$this->assertCount( 6, array_unique( $this->sent_to ) );
 	}
 
 	public function test_it_is_scheduled_for_the_open_date_and_moves_with_it(): void {
