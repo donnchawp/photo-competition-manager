@@ -425,18 +425,25 @@ class Competition_Entry {
 	/**
 	 * Set a competition's entry fee and payment instructions. A blank fee
 	 * means none. Only a competition for selected entrants takes a fee, and
-	 * it can change at any time, since payment is often checked afterwards.
+	 * it can change at any time, since payment is often checked afterwards,
+	 * but it can't be added or cleared while the entries are finalised:
+	 * finalising left out whoever was unpaid then.
 	 *
 	 * @since 0.6.0
+	 * @since 0.7.0 Refuses adding or clearing the fee while finalised.
 	 *
 	 * @param object $competition  Competition row.
 	 * @param string $fee          Fee, such as "€20", or '' for none.
 	 * @param string $instructions How to pay.
-	 * @return true|WP_Error 'not_selected_mode', or the update's error.
+	 * @return true|WP_Error 'not_selected_mode', 'finalised', or the update's error.
 	 */
 	public function set_fee( object $competition, string $fee, string $instructions ) {
 		if ( ! self::is_selected( $competition ) ) {
 			return new WP_Error( 'not_selected_mode', __( 'Only a competition for selected entrants can have an entry fee.', 'photo-competition-manager' ) );
+		}
+
+		if ( ( '' !== trim( $fee ) ) !== self::has_fee( $competition ) && $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before adding or clearing the entry fee.', 'photo-competition-manager' ) );
 		}
 
 		$updated = $this->competitions->update(
@@ -481,17 +488,25 @@ class Competition_Entry {
 
 	/**
 	 * Why whether unpaid entrants are left out can't change now, or null
-	 * while it can: not while the competition's entries are finalised.
+	 * while it can: not while the competition's entries are finalised, nor
+	 * once voting started without finalising, when the competition finishes
+	 * without the rule.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param object $competition Competition row.
-	 * @return WP_Error|null 'finalised', or null.
+	 * @return WP_Error|null 'finalised', 'voting_started', or null.
 	 */
 	public function leave_out_refusal( object $competition ): ?WP_Error {
-		return $this->workflow->is_finalised( $competition )
-			? new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before changing whether unpaid entrants are left out.', 'photo-competition-manager' ) )
-			: null;
+		if ( $this->workflow->is_finalised( $competition ) ) {
+			return new WP_Error( 'finalised', __( 'The entries are finalised. Undo finalising before changing whether unpaid entrants are left out.', 'photo-competition-manager' ) );
+		}
+
+		if ( $this->workflow->has_any_voting_started( $competition ) ) {
+			return new WP_Error( 'voting_started', __( 'Voting started without finalising the entries, so this competition finishes without leaving anyone out.', 'photo-competition-manager' ) );
+		}
+
+		return null;
 	}
 
 	/**
@@ -504,7 +519,7 @@ class Competition_Entry {
 	 *
 	 * @param object $competition Competition row.
 	 * @param bool   $leave_out   Whether to leave them out.
-	 * @return true|WP_Error 'finalised', or the update's error.
+	 * @return true|WP_Error 'finalised', 'voting_started', or the update's error.
 	 */
 	public function set_leave_out_unpaid( object $competition, bool $leave_out ) {
 		$refusal = $this->leave_out_refusal( $competition );
