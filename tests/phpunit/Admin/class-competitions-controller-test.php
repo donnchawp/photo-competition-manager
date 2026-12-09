@@ -1036,6 +1036,30 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * Restoring a competition schedules its upload links again, since the
+	 * event can fire while it's archived and find nothing.
+	 */
+	public function test_restore_schedules_the_upload_links(): void {
+		$id = $this->create_competition( 'To Restore', 'to-restore', gmdate( 'Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS ) );
+		$this->competitions->archive( $id );
+
+		$this->set_request(
+			array(
+				'action'      => 'restore',
+				'competition' => $id,
+			)
+		);
+		$this->set_nonce( 'photo_competition_restore_' . $id );
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( strtotime( $this->competitions->find( $id )->open_date . ' UTC' ), wp_next_scheduled( Upload_Links_On_Open::HOOK, array( $id ) ) );
+	}
+
+	/**
 	 * Restoring a competition whose dates overlap another is refused, so
 	 * restore can't bring back a second open competition.
 	 */

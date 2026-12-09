@@ -497,6 +497,10 @@ class Competitions_Controller {
 				$result = $this->competitions->archive( $competition_id );
 			} else {
 				$result = $this->link_overlap_error( $this->competitions->restore( $competition_id ) );
+				if ( ! is_wp_error( $result ) ) {
+					// Its send may have fired while it was archived, and found nothing.
+					$this->upload_links_on_open()->schedule( $this->competitions->find( $competition_id ) );
+				}
 			}
 
 			if ( is_wp_error( $result ) ) {

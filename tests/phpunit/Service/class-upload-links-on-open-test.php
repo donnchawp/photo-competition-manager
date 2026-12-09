@@ -230,6 +230,46 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		$this->assertContains( Upload_Links_On_Open::EVENT, $types );
 	}
 
+	public function test_without_an_upload_page_nothing_is_recorded_so_the_next_save_sends(): void {
+		$competition = $this->competition( array( 'settings' => array( 'urls' => array() ) ) );
+		$this->entrant( $competition, 'ann@example.com' );
+
+		$this->on_open()->send( (int) $competition->id );
+		$this->on_open()->schedule( $this->competitions->find( (int) $competition->id ) );
+
+		$this->assertSame( array(), $this->sent_to );
+		$this->assertCount( 1, $this->scheduled( Upload_Links_On_Open::HOOK ) );
+	}
+
+	public function test_an_entrant_whose_link_has_expired_is_sent_a_new_one(): void {
+		global $wpdb;
+
+		$competition = $this->competition();
+		$ann         = $this->entrant( $competition, 'ann@example.com' );
+		( new Upload_Link_Service() )->send_to_member( (int) $competition->id, $ann, true );
+		$wpdb->update(
+			$wpdb->prefix . 'photocomp_upload_tokens',
+			array(
+				'sent_at'    => gmdate( 'Y-m-d H:i:s', time() - 15 * DAY_IN_SECONDS ),
+				'expires_at' => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ),
+			),
+			array( 'member_id' => $ann )
+		);
+		$this->sent_to = array();
+
+		$this->on_open()->send( (int) $competition->id );
+
+		$this->assertSame( array( 'ann@example.com' ), $this->sent_to );
+	}
+
+	public function test_saving_an_open_competition_without_registration_schedules_nothing(): void {
+		$competition = $this->competition( array( 'entry_mode' => 'all' ) );
+
+		$this->on_open()->schedule( $competition );
+
+		$this->assertSame( array(), $this->scheduled( Upload_Links_On_Open::HOOK ) );
+	}
+
 	public function test_it_is_scheduled_for_the_open_date_and_moves_with_it(): void {
 		$competition = $this->competition( array( 'open' => 2 ) );
 		$on_open     = $this->on_open();

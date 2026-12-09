@@ -56,6 +56,8 @@ class Email_Job_Manager {
 
 	/**
 	 * Cron event that sends a job with no admin page open, with its ID.
+	 *
+	 * @since 0.6.0
 	 */
 	const BACKGROUND_HOOK = 'photo_comp_send_email_job';
 

@@ -63,6 +63,7 @@ class Upload_Links_On_Open {
 	/**
 	 * Hook the cron event.
 	 *
+	 * @since 0.6.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -73,9 +74,11 @@ class Upload_Links_On_Open {
 	 * Schedule the send for the competition's open date, replacing any
 	 * scheduled before. A competition whose uploads are already open, as
 	 * when an admin moves the open date to today, sends on the next run.
-	 * Nothing is scheduled once it has sent. Whether the competition takes
-	 * registrations is checked when it fires, as that can change until then.
+	 * Nothing is scheduled once it has sent. For an open date to come, whether
+	 * the competition takes registrations is checked when it fires, as that
+	 * can change until then.
 	 *
+	 * @since 0.6.0
 	 * @param object $competition Competition row.
 	 * @return void
 	 */
@@ -88,7 +91,7 @@ class Upload_Links_On_Open {
 		}
 
 		$opens = empty( $competition->open_date ) ? 0 : (int) strtotime( $competition->open_date . ' UTC' );
-		if ( $opens <= time() && ! $workflow->is_accepting_uploads( $competition ) ) {
+		if ( $opens <= time() && ! ( Registration::takes_registrations( $competition ) && $workflow->is_accepting_uploads( $competition ) ) ) {
 			return;
 		}
 
@@ -98,6 +101,7 @@ class Upload_Links_On_Open {
 	/**
 	 * Clear the competition's scheduled send.
 	 *
+	 * @since 0.6.0
 	 * @param int $competition_id Competition ID.
 	 * @return void
 	 */
@@ -109,6 +113,7 @@ class Upload_Links_On_Open {
 	 * Send upload links to the entrants who haven't had one, once, if the
 	 * competition takes registrations and is accepting uploads.
 	 *
+	 * @since 0.6.0
 	 * @param int $competition_id Competition ID.
 	 * @return void
 	 */
@@ -119,12 +124,19 @@ class Upload_Links_On_Open {
 		}
 
 		$workflow = new Competition_Workflow( $this->competitions );
-		if ( ! $workflow->is_accepting_uploads( $competition ) || true !== $workflow->record_upload_links_sent_on_open( $competition_id ) ) {
+		if ( ! $workflow->is_accepting_uploads( $competition ) || null !== $workflow->upload_links_sent_on_open_at( $competition ) ) {
 			return;
 		}
 
 		$job_id = ( new Upload_Link_Service( null, $this->competitions ) )->queue_unsent( $competition_id, $this->email_jobs );
 		$logger = new Event_Logger();
+
+		// Recorded only once the links are on their way, or everyone has one,
+		// so a send that couldn't go, such as with no upload page, goes on the
+		// next save.
+		if ( ! is_wp_error( $job_id ) || 'no_members' === $job_id->get_error_code() ) {
+			$workflow->record_upload_links_sent_on_open( $competition_id );
+		}
 
 		if ( is_wp_error( $job_id ) ) {
 			// Everyone already having a link isn't worth an entry.
@@ -134,7 +146,7 @@ class Upload_Links_On_Open {
 					self::EVENT,
 					'email',
 					/* translators: %s: Reason */
-					sprintf( __( 'Uploads opened, but upload links couldn\'t be sent: %s', 'photo-competition-manager' ), $job_id->get_error_message() )
+					sprintf( __( 'Uploads opened, but upload links couldn\'t be sent: %s Saving the competition tries again.', 'photo-competition-manager' ), $job_id->get_error_message() )
 				);
 			}
 			return;

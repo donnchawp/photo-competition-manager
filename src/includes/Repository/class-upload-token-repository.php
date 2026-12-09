@@ -235,8 +235,8 @@ class Upload_Token_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * The members who have been emailed an upload link for a competition, and
-	 * whose link hasn't been revoked or cleaned up since.
+	 * The members who have been emailed an upload link for a competition that
+	 * still works.
 	 *
 	 * @since 0.6.0
 	 * @param int $competition_id Competition ID.
@@ -252,9 +252,10 @@ class Upload_Token_Repository extends Abstract_Repository {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				'SELECT DISTINCT member_id FROM %i WHERE competition_id = %d AND sent_at IS NOT NULL',
+				'SELECT DISTINCT member_id FROM %i WHERE competition_id = %d AND sent_at IS NOT NULL AND expires_at > %s',
 				$this->table(),
-				$competition_id
+				$competition_id,
+				utc_time()
 			)
 		);
 
