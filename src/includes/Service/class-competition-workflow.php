@@ -864,14 +864,14 @@ class Competition_Workflow {
 
 	/**
 	 * Whether voting may open on every category of a competition taking
-	 * several at once that hasn't been voted on yet. Categories taking votes
-	 * or finished are left as they are; every other one must be previewed
-	 * and have entries, or none is opened.
+	 * several at once that hasn't been voted on yet. Categories taking votes,
+	 * finished or without entries are left as they are; every other one must
+	 * be previewed, or none is opened.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param object $competition Competition row.
-	 * @return true|WP_Error 'one_category_at_a_time', 'categories_not_ready', or why voting can't open in the competition.
+	 * @return true|WP_Error 'one_category_at_a_time', 'categories_not_ready', 'nothing_to_open', or why voting can't open in the competition.
 	 */
 	public function can_open_all_voting( object $competition ) {
 		if ( ! Ballots::takes_several_categories( $competition ) ) {
@@ -885,25 +885,23 @@ class Competition_Workflow {
 		}
 
 		$not_ready = array();
+		$to_open   = 0;
 		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
-			$slug  = (string) $category['slug'];
-			$stage = $this->stage( $competition, $slug );
+			$slug = (string) $category['slug'];
 
-			// Only categories not yet voted on are opened; one taking votes or finished is left alone.
-			if ( ! in_array( $stage, array( self::STAGE_NOT_STARTED, self::STAGE_PREVIEWED ), true ) ) {
+			// One taking votes or finished is left alone. Voting Controls can't
+			// preview a category without entries, so that isn't waited on either.
+			if ( ! $this->is_waiting_for_voting( $competition, $slug ) ) {
 				continue;
 			}
 
-			if ( ! $this->judged_entries( $competition, $slug ) ) {
-				$why = __( 'no entries', 'photo-competition-manager' );
-			} elseif ( self::STAGE_NOT_STARTED === $stage ) {
-				$why = __( 'not previewed yet', 'photo-competition-manager' );
-			} else {
+			if ( self::STAGE_PREVIEWED === $this->stage( $competition, $slug ) ) {
+				++$to_open;
 				continue;
 			}
 
-			/* translators: 1: category label, 2: why voting can't open in it */
-			$not_ready[] = sprintf( __( '%1$s: %2$s', 'photo-competition-manager' ), (string) ( $category['label'] ?? $slug ), $why );
+			/* translators: %s: category label */
+			$not_ready[] = sprintf( __( '%s: not previewed yet', 'photo-competition-manager' ), (string) ( $category['label'] ?? $slug ) );
 		}
 
 		if ( ! empty( $not_ready ) ) {
@@ -914,7 +912,25 @@ class Competition_Workflow {
 			);
 		}
 
+		if ( 0 === $to_open ) {
+			return new WP_Error( 'nothing_to_open', __( 'Every category with entries has already taken votes, so there is nothing left to open.', 'photo-competition-manager' ) );
+		}
+
 		return true;
+	}
+
+	/**
+	 * Whether a category hasn't been voted on yet and has entries, so voting
+	 * can open on it once it's previewed.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition   Competition row.
+	 * @param string $category_slug Category slug.
+	 * @return bool
+	 */
+	public function is_waiting_for_voting( object $competition, string $category_slug ): bool {
+		return ! $this->has_voting_started( $competition, $category_slug ) && ! empty( $this->judged_entries( $competition, $category_slug ) );
 	}
 
 	/**

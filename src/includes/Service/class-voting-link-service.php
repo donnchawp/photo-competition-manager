@@ -151,7 +151,7 @@ class Voting_Link_Service {
 
 		$categories = $this->not_voted_in( $competition, $member, $categories );
 		if ( empty( $categories ) ) {
-			return self::refused( 'already_voted', __( 'This member has already voted in this category.', 'photo-competition-manager' ) );
+			return self::refused( 'already_voted', __( 'This member has already voted in every category taking votes.', 'photo-competition-manager' ) );
 		}
 
 		$page_url = Competition_Settings::page_url( 'voting_page', $competition );

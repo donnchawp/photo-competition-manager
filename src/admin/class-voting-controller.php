@@ -986,14 +986,16 @@ class Voting_Controller {
 	}
 
 	/**
-	 * Whether any of the competition's categories hasn't started voting.
+	 * Whether any of the competition's categories with entries hasn't started voting.
+	 *
+	 * @since 0.7.0 Ignores categories without entries.
 	 *
 	 * @param object $competition Competition row.
 	 * @return bool
 	 */
 	private function has_category_not_yet_voted_on( object $competition ): bool {
 		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
-			if ( ! $this->workflow->has_voting_started( $competition, (string) $category['slug'] ) ) {
+			if ( $this->workflow->is_waiting_for_voting( $competition, (string) $category['slug'] ) ) {
 				return true;
 			}
 		}
