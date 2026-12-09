@@ -1086,6 +1086,50 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( '<input type="checkbox" name="leave_out_unpaid" value="1" disabled=\'disabled\' />', $html );
 	}
 
+	/**
+	 * Render one tab of a competition's edit screen.
+	 *
+	 * @param int    $comp_id Competition ID.
+	 * @param string $tab     Tab slug.
+	 * @return string
+	 */
+	private function render_tab( int $comp_id, string $tab ): string {
+		$this->set_request(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $comp_id,
+				'tab'         => $tab,
+			)
+		);
+
+		return $this->render_normalized( array( $comp_id ) );
+	}
+
+	public function test_settings_and_entrants_warn_that_changes_can_disrupt_a_competition_with_entries(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>Members have entered this competition\. Changing its settings now can disrupt it\.#', $this->render_tab( $comp_id, $tab ), $tab );
+		}
+		$this->assertStringNotContainsString( 'Members have entered this competition', $this->render_tab( $comp_id, 'general' ) );
+	}
+
+	public function test_settings_and_entrants_warn_more_strongly_once_entries_are_finalised(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringContainsString( 'This competition&#039;s entries are finalised. Changing its settings now can make the printed run order, the ballot and the results disagree.', $html, $tab );
+			$this->assertMatchesRegularExpression( '#<a href="[^"]*page=photo-competition-manager-finalise[^"]*">Undo finalising</a> first if you need to change it\.#', $html, $tab );
+			$this->assertStringNotContainsString( 'Members have entered this competition', $html, $tab );
+		}
+	}
+
 	public function test_render_entrants_tab_says_which_entrants_registered_themselves(): void {
 		$comp_id  = $this->seed_competition( 'Spring Show', 'spring-show', array( 'entry_mode' => 'selected' ) );
 		$members  = new Members_Repository();

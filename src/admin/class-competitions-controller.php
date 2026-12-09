@@ -1130,9 +1130,9 @@ class Competitions_Controller {
 		$tabs_html = $this->render_competition_tabs( $competition_id, $current_tab );
 
 		if ( 'settings' === $current_tab ) {
-			$form_html = $this->render_competition_settings_form( $competition ) . $this->render_judges_panel( $competition );
+			$form_html = $this->render_settings_warning( $competition ) . $this->render_competition_settings_form( $competition ) . $this->render_judges_panel( $competition );
 		} elseif ( 'entrants' === $current_tab ) {
-			$form_html = $this->render_entrants_panel( $competition );
+			$form_html = $this->render_settings_warning( $competition ) . $this->render_entrants_panel( $competition );
 		} else {
 			$form_html = $this->render_competition_general_form( $competition );
 		}
@@ -1146,6 +1146,34 @@ class Competitions_Controller {
 				'dashboard_url' => $this->dashboard_url(),
 			)
 		);
+	}
+
+	/**
+	 * The warning above the Settings and Entrants tabs of a competition that
+	 * has entries: changing its settings now can disrupt it, and once its
+	 * entries are finalised, can make the run order, ballot and results
+	 * disagree. Nothing is refused; it's only a warning.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string HTML, or '' while it has no entries.
+	 */
+	private function render_settings_warning( object $competition ): string {
+		if ( ! $this->competitions->has_entries( (int) $competition->id ) ) {
+			return '';
+		}
+
+		$message = $this->workflow->is_finalised( $competition )
+			? sprintf(
+				/* translators: 1: opening link tag to the Finalise entries page, 2: closing link tag */
+				esc_html__( 'This competition\'s entries are finalised. Changing its settings now can make the printed run order, the ballot and the results disagree. %1$sUndo finalising%2$s first if you need to change it.', 'photo-competition-manager' ),
+				'<a href="' . esc_url( Finalise_Entries_Controller::url( (int) $competition->id ) ) . '">',
+				'</a>'
+			)
+			: esc_html__( 'Members have entered this competition. Changing its settings now can disrupt it.', 'photo-competition-manager' );
+
+		return '<div class="notice notice-warning inline"><p><strong>' . $message . '</strong></p></div>';
 	}
 
 	/**

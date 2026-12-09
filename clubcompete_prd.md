@@ -65,6 +65,7 @@ To provide photography clubs with an easy-to-use system for running periodic pho
   - Upload start/end dates
 - Only one competition can be active at a time. Creating, editing or restoring a competition is refused if its dates overlap another competition's from now on (past overlaps are ignored); a missing open date means "from now" and a missing close date means "never closes". An open competition can be closed early with **Close Competition**.
 - Past competitions automatically archived.
+- Once a competition has entries, its Settings and Entrants tabs warn that changing its settings now can disrupt it. Once its entries are finalised, the warning says changes can make the printed run order, the ballot and the results disagree, and links to the Finalise entries page to undo finalising. It's only a warning: nothing is refused.
 
 ### 4.1a Competition Types
 - A **Competition Types** admin screen lists, adds, edits and deletes types. Each type has:
