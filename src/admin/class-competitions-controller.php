@@ -1130,9 +1130,9 @@ class Competitions_Controller {
 		$tabs_html = $this->render_competition_tabs( $competition_id, $current_tab );
 
 		if ( 'settings' === $current_tab ) {
-			$form_html = $this->render_competition_settings_form( $competition ) . $this->render_judges_panel( $competition );
+			$form_html = $this->render_settings_warning( $competition ) . $this->render_competition_settings_form( $competition ) . $this->render_judges_panel( $competition );
 		} elseif ( 'entrants' === $current_tab ) {
-			$form_html = $this->render_entrants_panel( $competition );
+			$form_html = $this->render_settings_warning( $competition ) . $this->render_entrants_panel( $competition );
 		} else {
 			$form_html = $this->render_competition_general_form( $competition );
 		}
@@ -1144,6 +1144,32 @@ class Competitions_Controller {
 				'tabs_html'     => $tabs_html,
 				'form_html'     => $form_html,
 				'dashboard_url' => $this->dashboard_url(),
+			)
+		);
+	}
+
+	/**
+	 * The warning above the Settings and Entrants tabs of a competition that
+	 * has entries: changing its settings now can disrupt it, and once its
+	 * entries are finalised, can make the run order, ballot and results
+	 * disagree. It offers undoing finalising only while that's still allowed.
+	 * Nothing is refused; it's only a warning.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string HTML, or '' while it has no entries.
+	 */
+	private function render_settings_warning( object $competition ): string {
+		if ( ! $this->competitions->has_entries( (int) $competition->id ) ) {
+			return '';
+		}
+
+		return $this->render_template(
+			'admin/competitions/settings-warning.php',
+			array(
+				'finalised'    => $this->workflow->is_finalised( $competition ),
+				'finalise_url' => true === $this->workflow->can_undo_finalise( $competition ) ? Finalise_Entries_Controller::url( (int) $competition->id ) : '',
 			)
 		);
 	}

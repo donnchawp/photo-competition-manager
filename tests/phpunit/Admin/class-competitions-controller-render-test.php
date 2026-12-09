@@ -1086,6 +1086,75 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( '<input type="checkbox" name="leave_out_unpaid" value="1" disabled=\'disabled\' />', $html );
 	}
 
+	/**
+	 * Render one tab of a competition's edit screen.
+	 *
+	 * @param int    $comp_id Competition ID.
+	 * @param string $tab     Tab slug.
+	 * @return string
+	 */
+	private function render_tab( int $comp_id, string $tab ): string {
+		$this->set_request(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $comp_id,
+				'tab'         => $tab,
+			)
+		);
+
+		return $this->render_normalized( array( $comp_id ) );
+	}
+
+	public function test_settings_and_entrants_warn_that_changes_can_disrupt_a_competition_with_entries(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>This competition has entries#', $this->render_tab( $comp_id, $tab ), $tab );
+		}
+		$this->assertStringNotContainsString( 'This competition has entries', $this->render_tab( $comp_id, 'general' ) );
+	}
+
+	public function test_once_voting_starts_the_finalised_warning_offers_no_undo(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringContainsString( 'entries are finalised and voting has started', $html, $tab );
+			$this->assertStringNotContainsString( 'Undo finalising', $html, $tab );
+		}
+	}
+
+	public function test_settings_and_entrants_dont_warn_while_a_competition_has_no_entries(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringNotContainsString( 'This competition has entries', $html, $tab );
+			$this->assertStringNotContainsString( 'entries are finalised', $html, $tab );
+		}
+	}
+
+	public function test_settings_and_entrants_warn_more_strongly_once_entries_are_finalised(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringContainsString( 'entries are finalised', $html, $tab );
+			$this->assertMatchesRegularExpression( '#<a href="[^"]*page=photo-competition-manager-finalise[^"]*">Undo finalising</a>#', $html, $tab );
+			$this->assertStringNotContainsString( 'This competition has entries', $html, $tab );
+		}
+	}
+
 	public function test_render_entrants_tab_says_which_entrants_registered_themselves(): void {
 		$comp_id  = $this->seed_competition( 'Spring Show', 'spring-show', array( 'entry_mode' => 'selected' ) );
 		$members  = new Members_Repository();
