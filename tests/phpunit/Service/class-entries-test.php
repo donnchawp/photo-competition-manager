@@ -1802,6 +1802,17 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'entered', $this->images_repo->find( $entered )->entry_status );
 	}
 
+	public function test_making_an_entry_a_substitute_isnt_offered_once_entries_are_finalised(): void {
+		$competition_id = $this->create_interclub_competition( 'demote-option-finalised-comp', 2, 1 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$entered        = $this->seed_entry( $competition_id, $club_id );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->assertSame( array( 'disqualified' ), $this->entries->entry_status_options( $this->competitions_repo->find( $competition_id ), $this->images_repo->find( $entered ) ) );
+	}
+
 	public function test_numbers_cant_be_regenerated_once_entries_are_finalised(): void {
 		$competition_id = $this->create_interclub_competition( 'renumber-finalised-comp', 2 );
 		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
