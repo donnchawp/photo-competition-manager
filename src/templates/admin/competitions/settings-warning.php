@@ -3,9 +3,10 @@
  * Warning partial above a competition's Settings and Entrants tabs, shown
  * once it has entries: changing its settings now can disrupt it.
  *
- * Reads $data['finalise_url'] (string): the competition's Finalise entries
- * page while its entries are finalised, for the stronger wording and its
- * "Undo finalising" link, or '' while they aren't.
+ * Reads $data['finalised'] (bool): whether its entries are finalised, for the
+ * stronger wording, and $data['finalise_url'] (string): its Finalise entries
+ * page while finalising can still be undone, for the "Undo finalising" link,
+ * or '' once voting has started.
  *
  * Pure function of $data — reaches into no controller/trait state.
  *
@@ -22,7 +23,9 @@ if ( '' !== $data['finalise_url'] ) {
 		'<a href="' . esc_url( $data['finalise_url'] ) . '">',
 		'</a>'
 	);
+} elseif ( $data['finalised'] ) {
+	esc_html_e( 'This competition\'s entries are finalised and voting has started. Changing its settings now can make the ballot and the results disagree.', 'photo-competition-manager' );
 } else {
-	esc_html_e( 'Members have entered this competition. Changing its settings now can disrupt it.', 'photo-competition-manager' );
+	esc_html_e( 'This competition has entries. Changing its settings now can disrupt it.', 'photo-competition-manager' );
 }
 echo '</strong></p></div>';

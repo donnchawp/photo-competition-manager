@@ -1110,9 +1110,24 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
 
 		foreach ( array( 'settings', 'entrants' ) as $tab ) {
-			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>Members have entered this competition#', $this->render_tab( $comp_id, $tab ), $tab );
+			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>This competition has entries#', $this->render_tab( $comp_id, $tab ), $tab );
 		}
-		$this->assertStringNotContainsString( 'Members have entered this competition', $this->render_tab( $comp_id, 'general' ) );
+		$this->assertStringNotContainsString( 'This competition has entries', $this->render_tab( $comp_id, 'general' ) );
+	}
+
+	public function test_once_voting_starts_the_finalised_warning_offers_no_undo(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringContainsString( 'entries are finalised and voting has started', $html, $tab );
+			$this->assertStringNotContainsString( 'Undo finalising', $html, $tab );
+		}
 	}
 
 	public function test_settings_and_entrants_dont_warn_while_a_competition_has_no_entries(): void {
@@ -1120,7 +1135,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		foreach ( array( 'settings', 'entrants' ) as $tab ) {
 			$html = $this->render_tab( $comp_id, $tab );
-			$this->assertStringNotContainsString( 'Members have entered this competition', $html, $tab );
+			$this->assertStringNotContainsString( 'This competition has entries', $html, $tab );
 			$this->assertStringNotContainsString( 'entries are finalised', $html, $tab );
 		}
 	}
@@ -1136,7 +1151,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			$html = $this->render_tab( $comp_id, $tab );
 			$this->assertStringContainsString( 'entries are finalised', $html, $tab );
 			$this->assertMatchesRegularExpression( '#<a href="[^"]*page=photo-competition-manager-finalise[^"]*">Undo finalising</a>#', $html, $tab );
-			$this->assertStringNotContainsString( 'Members have entered this competition', $html, $tab );
+			$this->assertStringNotContainsString( 'This competition has entries', $html, $tab );
 		}
 	}
 

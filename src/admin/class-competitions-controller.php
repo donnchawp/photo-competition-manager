@@ -1152,7 +1152,8 @@ class Competitions_Controller {
 	 * The warning above the Settings and Entrants tabs of a competition that
 	 * has entries: changing its settings now can disrupt it, and once its
 	 * entries are finalised, can make the run order, ballot and results
-	 * disagree. Nothing is refused; it's only a warning.
+	 * disagree. It offers undoing finalising only while that's still allowed.
+	 * Nothing is refused; it's only a warning.
 	 *
 	 * @since 0.7.0
 	 *
@@ -1167,7 +1168,8 @@ class Competitions_Controller {
 		return $this->render_template(
 			'admin/competitions/settings-warning.php',
 			array(
-				'finalise_url' => $this->workflow->is_finalised( $competition ) ? Finalise_Entries_Controller::url( (int) $competition->id ) : '',
+				'finalised'    => $this->workflow->is_finalised( $competition ),
+				'finalise_url' => true === $this->workflow->can_undo_finalise( $competition ) ? Finalise_Entries_Controller::url( (int) $competition->id ) : '',
 			)
 		);
 	}
