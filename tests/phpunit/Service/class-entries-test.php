@@ -1099,6 +1099,21 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'colour' => array( 1, 2 ) ), $this->numbers_by_category( $competition_id ) );
 	}
 
+	public function test_removing_an_image_once_entries_are_finalised_leaves_the_printed_numbers_alone(): void {
+		$competition_id = $this->create_interclub_competition( 'numbers-finalised-remove-comp', 3 );
+		$lee_id         = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		foreach ( array( 'Ann', 'Bob', 'Cat' ) as $photographer ) {
+			$this->add_to_panel( $competition_id, $lee_id, $photographer );
+		}
+		$workflow = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->assertTrue( $this->entries->remove( Actor::admin(), $competition_id, $this->numbered( $competition_id, 'colour', 1 ) ) );
+
+		$this->assertSame( array( 'colour' => array( 2, 3 ) ), $this->numbers_by_category( $competition_id ) );
+	}
+
 	public function test_an_interclub_upload_that_fails_to_save_leaves_the_numbers_1_to_n(): void {
 		global $wpdb;
 		$competition_id = $this->create_interclub_competition( 'numbers-failed-upload-comp', 5 );
