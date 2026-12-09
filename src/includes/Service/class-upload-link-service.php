@@ -296,6 +296,47 @@ class Upload_Link_Service {
 	 * @return string|WP_Error Job ID, or why nothing was queued.
 	 */
 	public function queue_reminders( int $competition_id, Email_Job_Manager $email_jobs ) {
+		return $this->queue( $competition_id, $email_jobs, false );
+	}
+
+	/**
+	 * Queue upload links for the members who may enter a competition and
+	 * haven't been sent one.
+	 *
+	 * @since 0.6.0
+	 * @param int               $competition_id Competition ID.
+	 * @param Email_Job_Manager $email_jobs     Email job queue.
+	 * @return string|WP_Error Job ID, or why nothing was queued: 'no_members' when everyone has a link.
+	 */
+	public function queue_unsent( int $competition_id, Email_Job_Manager $email_jobs ) {
+		return $this->queue( $competition_id, $email_jobs, true );
+	}
+
+	/**
+	 * Record that a member was emailed their upload link by another email,
+	 * such as the one confirming their registration.
+	 *
+	 * @since 0.6.0
+	 * @param int $competition_id Competition ID.
+	 * @param int $member_id      Member ID.
+	 * @return void
+	 */
+	public function record_sent( int $competition_id, int $member_id ): void {
+		$token = $this->token_repo->find_or_create( $member_id, $competition_id );
+		if ( ! is_wp_error( $token ) ) {
+			$this->token_repo->mark_sent( (int) $token->id );
+		}
+	}
+
+	/**
+	 * Queue upload link emails to the active members who may enter a competition.
+	 *
+	 * @param int               $competition_id Competition ID.
+	 * @param Email_Job_Manager $email_jobs     Email job queue.
+	 * @param bool              $unsent_only    Leave out the members already sent a link.
+	 * @return string|WP_Error Job ID, or why nothing was queued.
+	 */
+	private function queue( int $competition_id, Email_Job_Manager $email_jobs, bool $unsent_only ) {
 		if ( $competition_id <= 0 ) {
 			return new WP_Error( 'invalid_competition', __( 'Competition not found.', 'photo-competition-manager' ) );
 		}
@@ -310,6 +351,9 @@ class Upload_Link_Service {
 		}
 
 		$member_ids = $this->entry()->eligible_member_ids( $competition );
+		if ( $unsent_only ) {
+			$member_ids = array_values( array_diff( $member_ids, $this->token_repo->sent_member_ids( $competition_id ) ) );
+		}
 
 		if ( empty( $member_ids ) ) {
 			return new WP_Error( 'no_members', __( 'No one may enter this competition yet.', 'photo-competition-manager' ) );

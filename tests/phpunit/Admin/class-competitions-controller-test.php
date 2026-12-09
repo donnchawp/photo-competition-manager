@@ -27,6 +27,7 @@ use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
+use PhotoCompetitionManager\Service\Upload_Links_On_Open;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -1093,6 +1094,44 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * delete.
 	 * -----------------------------------------------------------------
 	 */
+
+	/**
+	 * Saving a competition schedules its upload links for its open date, and
+	 * moving the date moves them.
+	 */
+	public function test_saving_schedules_the_upload_links_for_the_open_date(): void {
+		$this->post_create( array( 'competition_open_date' => gmdate( 'Y-m-d', time() + 5 * DAY_IN_SECONDS ) ) );
+		$competition = $this->competitions->find_by_slug( 'typed-show' );
+		$this->assertSame( strtotime( $competition->open_date . ' UTC' ), wp_next_scheduled( Upload_Links_On_Open::HOOK, array( (int) $competition->id ) ) );
+
+		$this->post_update( (int) $competition->id, array( 'competition_open_date' => gmdate( 'Y-m-d', time() + 8 * DAY_IN_SECONDS ) ) );
+
+		$competition = $this->competitions->find( (int) $competition->id );
+		$this->assertSame( strtotime( $competition->open_date . ' UTC' ), wp_next_scheduled( Upload_Links_On_Open::HOOK, array( (int) $competition->id ) ) );
+	}
+
+	/**
+	 * Deleting a competition clears its scheduled upload links.
+	 */
+	public function test_delete_clears_the_scheduled_upload_links(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete', gmdate( 'Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS ) );
+		( new Upload_Links_On_Open() )->schedule( $this->competitions->find( $id ) );
+
+		$this->set_request(
+			array(
+				'action'      => 'delete',
+				'competition' => $id,
+			)
+		);
+		$this->set_nonce( 'photo_competition_delete_' . $id );
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertFalse( wp_next_scheduled( Upload_Links_On_Open::HOOK, array( $id ) ) );
+	}
 
 	/**
 	 * Deleting permanently removes the competition and reports success.

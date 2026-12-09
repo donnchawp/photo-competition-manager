@@ -235,6 +235,33 @@ class Upload_Token_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * The members who have been emailed an upload link for a competition, and
+	 * whose link hasn't been revoked or cleaned up since.
+	 *
+	 * @since 0.6.0
+	 * @param int $competition_id Competition ID.
+	 * @return int[]
+	 */
+	public function sent_member_ids( int $competition_id ): array {
+		global $wpdb;
+
+		if ( ! $this->table_exists() ) {
+			return array();
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT DISTINCT member_id FROM %i WHERE competition_id = %d AND sent_at IS NOT NULL',
+				$this->table(),
+				$competition_id
+			)
+		);
+
+		return array_map( 'intval', $ids );
+	}
+
+	/**
 	 * Record that an upload-link email was sent for a token.
 	 *
 	 * @since 0.3.0

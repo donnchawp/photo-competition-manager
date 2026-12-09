@@ -41,6 +41,8 @@ class Uninstaller {
 		wp_unschedule_hook( 'photo_comp_send_email_batch' );
 		wp_unschedule_hook( 'photo_comp_send_results_batch' );
 		wp_unschedule_hook( 'photo_competition_daily_cron' );
+		wp_unschedule_hook( 'photo_comp_send_upload_links_on_open' );
+		wp_unschedule_hook( 'photo_comp_continue_upload_links' );
 	}
 
 	/**

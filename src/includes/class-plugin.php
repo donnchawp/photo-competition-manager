@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Admin\Admin_Screen;
 use PhotoCompetitionManager\Frontend\Frontend;
 use PhotoCompetitionManager\Frontend\Image_Permalink;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
+use PhotoCompetitionManager\Service\Upload_Links_On_Open;
 use PhotoCompetitionManager\Service\Log_Retention;
 use PhotoCompetitionManager\Service\Registration;
 
@@ -75,6 +76,7 @@ class Plugin {
 			},
 			0
 		);
+		Upload_Links_On_Open::register();
 		$this->register_rest_api();
 
 		add_filter( 'wp_privacy_personal_data_erasers', array( \PhotoCompetitionManager\Service\Member_Deletion::class, 'register_eraser' ) );

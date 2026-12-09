@@ -31,6 +31,7 @@ use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Link;
 use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
+use PhotoCompetitionManager\Service\Upload_Links_On_Open;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
 use function PhotoCompetitionManager\Support\utc_time;
@@ -140,6 +141,15 @@ class Competitions_Controller {
 	}
 
 	/**
+	 * Sends upload links when uploads open.
+	 *
+	 * @return Upload_Links_On_Open
+	 */
+	private function upload_links_on_open(): Upload_Links_On_Open {
+		return new Upload_Links_On_Open( $this->competitions, $this->email_jobs );
+	}
+
+	/**
 	 * Register hooks for this controller.
 	 *
 	 * @return void
@@ -230,6 +240,7 @@ class Competitions_Controller {
 					'error'
 				);
 			} else {
+				$this->upload_links_on_open()->schedule( $this->competitions->find( (int) $result ) );
 				add_settings_error(
 					'photo_competition_manager',
 					'created',
@@ -279,6 +290,8 @@ class Competitions_Controller {
 
 				$this->redirect_with_settings_errors( $this->edit_url( $competition_id ) );
 			}
+
+			$this->upload_links_on_open()->schedule( $this->competitions->find( $competition_id ) );
 
 			if ( $before && isset( $data['type_id'] ) && (int) $data['type_id'] !== (int) $before->type_id ) {
 				$new_type = $this->types->find( (int) $data['type_id'] );
@@ -427,6 +440,7 @@ class Competitions_Controller {
 					);
 				} else {
 					$this->email_jobs->discard_competition_jobs( $competition_id, __( 'Competition deleted', 'photo-competition-manager' ) );
+					$this->upload_links_on_open()->unschedule( $competition_id );
 
 					add_settings_error(
 						'photo_competition_manager',
