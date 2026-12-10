@@ -229,34 +229,31 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With no results out, the page still names the competition and says
-	 * its results aren't available yet.
+	 * With no results out, the page still names the competition but shows
+	 * no entries.
 	 */
-	public function test_default_without_visible_results_shows_not_available(): void {
-		$competitions = new Competitions_Repository();
-		$competition  = $competitions->find_by_slug( 'results-comp' );
-		( new Competition_Workflow() )->unpublish_results( (int) $competition->id );
+	public function test_default_without_visible_results_shows_none(): void {
+		$this->hide_results();
 
 		$html = ( new Results_Shortcode() )->render( array() );
 
 		$this->assertStringContainsString( 'Results Comp - Results', $html );
-		$this->assertStringContainsString( 'Results are not yet available.', $html );
+		$this->assertStringNotContainsString( '>Ann Example<', $html );
 	}
 
 	/**
-	 * A share link shows its competition's results before they're out.
+	 * A share link picks its competition and shows its results before
+	 * they're out, even when another competition's results are out.
 	 */
-	public function test_share_link_shows_hidden_results(): void {
-		$competitions = new Competitions_Repository();
-		$competition  = $competitions->find_by_slug( 'results-comp' );
-		( new Competition_Workflow() )->unpublish_results( (int) $competition->id );
-		$competitions->update_share_hash( (int) $competition->id, 'share-hash' );
+	public function test_share_link_shows_its_competitions_hidden_results(): void {
+		$this->hide_results( 'share-hash' );
+		Workflow_Fixtures::publish_results( $this->create_later( 'Other Comp', 'other-comp' ) );
 		$_GET['share'] = 'share-hash';
 
 		$html = ( new Results_Shortcode() )->render( array() );
 
-		$this->assertStringNotContainsString( 'Results are not yet available.', $html );
-		$this->assertStringContainsString( 'Ann Example', $html );
+		$this->assertStringContainsString( 'Results Comp - Results', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 
 	/**
@@ -269,6 +266,77 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Results_Shortcode() )->render( array() );
 
 		$this->assertStringContainsString( '>Ann Example<', $html );
+	}
+
+	/**
+	 * An unknown share link falls back to the default competition, but
+	 * doesn't show its hidden results.
+	 */
+	public function test_unknown_share_link_keeps_the_fallbacks_hidden_results_hidden(): void {
+		$this->hide_results( 'share-hash' );
+		$_GET['share'] = 'unknown-hash';
+
+		$html = ( new Results_Shortcode() )->render( array() );
+
+		$this->assertStringContainsString( 'Results Comp - Results', $html );
+		$this->assertStringNotContainsString( '>Ann Example<', $html );
+	}
+
+	/**
+	 * An archived competition's share link no longer picks it.
+	 */
+	public function test_share_link_of_an_archived_competition_falls_back_to_the_latest_results(): void {
+		$archived = $this->create_later( 'Archived Comp', 'archived-comp' );
+		$competitions = new Competitions_Repository();
+		$competitions->update_share_hash( $archived, 'share-hash' );
+		$competitions->archive( $archived );
+		$_GET['share'] = 'share-hash';
+
+		$html = ( new Results_Shortcode() )->render( array() );
+
+		$this->assertStringNotContainsString( 'Archived Comp', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
+	}
+
+	public function test_competition_zero_falls_back_like_no_competition(): void {
+		$html = ( new Results_Shortcode() )->render( array( 'competition' => '0' ) );
+
+		$this->assertStringContainsString( '>Ann Example<', $html );
+	}
+
+	/**
+	 * A competition named but not found is an error, not another
+	 * competition's results.
+	 */
+	public function test_unknown_competition_name_shows_an_error(): void {
+		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'missing' ) );
+
+		$this->assertStringContainsString( '<p class="error">', $html );
+		$this->assertStringNotContainsString( 'Results Comp', $html );
+	}
+
+	public function test_no_competitions_shows_an_error(): void {
+		( new Competitions_Repository() )->archive( $this->competition_id );
+
+		$html = ( new Results_Shortcode() )->render( array() );
+
+		$this->assertStringContainsString( '<p class="error">', $html );
+	}
+
+	/**
+	 * While the club keeps results private, published results need the
+	 * competition's share link too.
+	 */
+	public function test_published_results_need_the_share_link_while_the_clubs_results_are_private(): void {
+		( new Competitions_Repository() )->update_share_hash( $this->competition_id, 'share-hash' );
+		Public_Results::save( Public_Results::PRIVATE );
+
+		$private = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
+		$_GET['share'] = 'share-hash';
+		$shared        = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
+
+		$this->assertStringNotContainsString( '>Ann Example<', $private );
+		$this->assertStringContainsString( '>Ann Example<', $shared );
 	}
 
 	/**
@@ -295,6 +363,40 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 				'title'     => 'Next Month',
 				'slug'      => 'next-month',
 				'open_date' => '2020-02-01 00:00:00',
+			)
+		);
+	}
+
+	/**
+	 * Hide the setUp competition's results, and give it a share link.
+	 *
+	 * @param string $share_hash Share hash, or '' for none.
+	 */
+	private function hide_results( string $share_hash = '' ): void {
+		( new Competition_Workflow() )->unpublish_results( $this->competition_id );
+		if ( '' !== $share_hash ) {
+			( new Competitions_Repository() )->update_share_hash( $this->competition_id, $share_hash );
+		}
+	}
+
+	/**
+	 * Create a competition opening a year after the setUp one.
+	 *
+	 * @param string $title Title.
+	 * @param string $slug  Slug.
+	 * @return int Competition ID.
+	 */
+	private function create_later( string $title, string $slug ): int {
+		$competitions = new Competitions_Repository();
+		$competitions->update( $this->competition_id, array( 'close_date' => '2020-02-01 00:00:00' ) );
+
+		return (int) $competitions->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => $title,
+				'slug'       => $slug,
+				'open_date'  => '2021-01-01 00:00:00',
+				'close_date' => '2021-01-05 00:00:00',
 			)
 		);
 	}
@@ -343,18 +445,22 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	 * share link.
 	 */
 	public function test_named_competition_shows_hidden_results_only_with_its_share_link(): void {
-		$competitions = new Competitions_Repository();
-		$competition  = $competitions->find_by_slug( 'results-comp' );
-		( new Competition_Workflow() )->unpublish_results( (int) $competition->id );
-		$competitions->update_share_hash( (int) $competition->id, 'share-hash' );
+		$this->hide_results( 'share-hash' );
+		$shown = array();
+		foreach ( array( '', 'wrong-hash', 'SHARE-HASH', 'share-hash' ) as $hash ) {
+			$_GET['share']  = $hash;
+			$shown[ $hash ] = str_contains( ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) ), '>Ann Example<' );
+		}
 
-		$hidden = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
-
-		$_GET['share'] = 'share-hash';
-		$shared        = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
-
-		$this->assertStringContainsString( 'Results are not yet available.', $hidden );
-		$this->assertStringContainsString( '>Ann Example<', $shared );
+		$this->assertSame(
+			array(
+				''           => false,
+				'wrong-hash' => false,
+				'SHARE-HASH' => false,
+				'share-hash' => true,
+			),
+			$shown
+		);
 	}
 
 	/**
@@ -407,31 +513,5 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'No images submitted', $html );
 		$this->assertStringContainsString( '>Ann Example<', $html );
 		$this->assertStringContainsString( 'Image unavailable', $html );
-	}
-
-	/**
-	 * A recorded entry keeps the grade it was entered in, even once that
-	 * grade is gone from the club's list.
-	 */
-	public function test_recorded_entries_in_a_grade_since_removed_are_shown(): void {
-		( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
-		update_option(
-			'photo_comp_default_settings',
-			Competition_Settings::encode(
-				array(
-					'grades' => array(
-						array(
-							'slug'  => 'advanced',
-							'label' => 'Advanced',
-						),
-					),
-				)
-			)
-		);
-
-		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
-
-		$this->assertStringContainsString( '<h4>beginner</h4>', $html );
-		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 }

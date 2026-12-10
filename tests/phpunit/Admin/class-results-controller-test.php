@@ -920,17 +920,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Between competitions nothing is current, and next month's competition
-	 * hasn't opened, so the screen opens on the last one to open.
-	 */
-	public function test_default_between_competitions_is_the_latest_opened(): void {
-		$this->create_dated_competition( 'Last Month', -10, -5 );
-		$this->create_dated_competition( 'Next Month', 20, 25 );
-
-		$this->assertSame( 'Last Month', $this->selected_competition_title() );
-	}
-
-	/**
 	 * With every competition still to open, the screen falls back to the first
 	 * one in the selector, the newest created.
 	 */

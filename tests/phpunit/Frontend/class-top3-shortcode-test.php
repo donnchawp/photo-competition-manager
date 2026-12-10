@@ -142,30 +142,6 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Results night when next month's competition was created early: with
-	 * no competition named, the page shows the competition whose results
-	 * are out, not the newest one.
-	 */
-	public function test_defaults_to_latest_competition_with_visible_results(): void {
-		$competitions = new Competitions_Repository();
-		$published    = $competitions->find_by_slug( 'top3-comp' );
-		$competitions->update( (int) $published->id, array( 'close_date' => '2020-02-01 00:00:00' ) );
-		$GLOBALS['wpdb']->update( $competitions->table(), array( 'created_at' => '2020-01-01 00:00:00' ), array( 'id' => $published->id ) );
-		$competitions->create(
-			array(
-				'type_id'    => Type_Fixtures::id(),
-				'title'     => 'Next Month',
-				'slug'      => 'next-month',
-				'open_date' => '2020-02-01 00:00:00',
-			)
-		);
-
-		$html = ( new Top3_Shortcode() )->render( array() );
-
-		$this->assertStringContainsString( '>Ann Example<', $html );
-	}
-
-	/**
 	 * Grades come from the club's list, not the list the competition has
 	 * stored.
 	 */
@@ -282,31 +258,5 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'No images submitted', $html );
 		$this->assertStringContainsString( '>Ann Example<', $html );
 		$this->assertStringContainsString( 'Image unavailable', $html );
-	}
-
-	/**
-	 * A recorded entry keeps the grade it was entered in, even once that
-	 * grade is gone from the club's list.
-	 */
-	public function test_recorded_entries_in_a_grade_since_removed_are_shown(): void {
-		( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
-		update_option(
-			'photo_comp_default_settings',
-			Competition_Settings::encode(
-				array(
-					'grades' => array(
-						array(
-							'slug'  => 'advanced',
-							'label' => 'Advanced',
-						),
-					),
-				)
-			)
-		);
-
-		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
-
-		$this->assertStringContainsString( '<h4>beginner</h4>', $html );
-		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 }

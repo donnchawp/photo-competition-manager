@@ -158,21 +158,21 @@ class Voting_Shortcode_Password_Test extends WP_UnitTestCase {
 
 	public function test_a_cast_ballot_redirects_to_the_thank_you_page_and_remembers_the_voter(): void {
 		$GLOBALS['post'] = get_post( self::factory()->post->create( array( 'post_type' => 'page' ) ) );
+		$before          = $this->view();
 
 		$location = $this->submit_ballot( $this->full_ballot() );
 
 		$this->assertSame( add_query_arg( 'ballot', 'cast', get_permalink( $GLOBALS['post'] ) ), $location );
 		$this->assertSame( 2, $this->vote_count() );
-		$this->assertSame(
-			array(
-				'name'     => 'Ann Voter',
-				'password' => self::PASSWORD,
-			),
-			json_decode( wp_unslash( $_COOKIE['photo_competition_voter'] ), true )
-		);
-
 		$_GET['ballot'] = 'cast';
 		$this->assertStringContainsString( 'Thank you for voting! Your votes have been recorded.', $this->view() );
+		// Remembered: a later visit no longer asks for a name and password.
+		unset( $_GET['ballot'] );
+		$after = $this->view();
+		foreach ( array( 'name="voter_name"', 'name="voting_password"' ) as $field ) {
+			$this->assertStringContainsString( $field, $before );
+			$this->assertStringNotContainsString( $field, $after );
+		}
 	}
 
 	public function test_a_refused_ballot_shows_why_and_keeps_the_voters_scores(): void {

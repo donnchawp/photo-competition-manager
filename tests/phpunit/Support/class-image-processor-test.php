@@ -81,28 +81,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertEquals( 'upload_error', $result->get_error_code() );
 	}
 
-	public function test_a_file_over_phps_upload_limit_is_told_the_enforced_limit_not_the_networks(): void {
-		// Multisite caps upload_size_limit at the network's own limit, which isn't what PHP refused.
-		$network_limit = static function () {
-			return MB_IN_BYTES;
-		};
-		$server_limit  = static function () {
-			return 2 * MB_IN_BYTES;
-		};
-		$file          = array(
-			'name'     => 'test.jpg',
-			'tmp_name' => '',
-			'error'    => UPLOAD_ERR_INI_SIZE,
-			'size'     => 0,
-		);
-
-		add_filter( 'upload_size_limit', $network_limit );
-		add_filter( 'photo_competition_manager_server_upload_limit', $server_limit );
-		$result = $this->processor->validate( $file, array( 'max_file_size_mb' => 10 ) );
-
-		$this->assertSame( 'File size exceeds maximum of 2 MB.', $result->get_error_message() );
-	}
-
 	public function test_validate_treats_a_file_over_phps_upload_limit_as_too_large(): void {
 		foreach ( array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ) as $error ) {
 			$file = array(

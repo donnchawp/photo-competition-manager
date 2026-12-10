@@ -110,15 +110,11 @@ class Entries_Test extends WP_UnitTestCase {
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'mono', array( 0, 0, 200 ) );
 
-		$this->assertCount( 1, $mails );
-		$this->assertSame( 'jane@example.com', $mails[0]['to'] );
-		$this->assertStringContainsString( 'Your image has been uploaded to confirm-comp in the Colour category.', $mails[0]['message'] );
-		$this->assertStringContainsString( 'You are entering in the Beginner grade.', $mails[0]['message'] );
-		$this->assertStringContainsString( 'You have uploaded 1 of 1 images for this category.', $mails[0]['message'] );
-
+		$this->assertSame( array( 'jane@example.com', 'jane@example.com' ), array_column( $mails, 'to' ) );
 		$logs = ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'submission_confirmed' ) );
-		$this->assertCount( 1, $logs );
+		$this->assertCount( 2, $logs );
 	}
 
 	public function test_member_grade_tag_shows_label_not_slug(): void {

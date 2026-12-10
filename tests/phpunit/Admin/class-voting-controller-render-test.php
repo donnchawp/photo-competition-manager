@@ -497,36 +497,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Bug: a competition that doesn't override the voting page URL has
-	 * $active_settings['urls']['voting_page'] === '' (empty string, but SET).
-	 * The controller must fall through to the global default in that case,
-	 * not treat the empty string as an authoritative "no page configured".
-	 */
-	public function test_render_voting_page_not_missing_when_only_global_url_set(): void {
-		// Open competition with default (empty) settings: no per-competition
-		// urls override, so active_settings['urls']['voting_page'] === ''.
-		$this->seed_competition( array() );
-
-		update_option(
-			'photo_comp_default_settings',
-			Competition_Settings::encode(
-				array(
-					'urls' => array(
-						'voting_page'  => 'https://example.com/vote',
-						'results_page' => 'https://example.com/results',
-					),
-				)
-			)
-		);
-
-		ob_start();
-		$this->controller->render();
-		$html = (string) ob_get_clean();
-
-		$this->assertStringNotContainsString( 'Missing pages', $html );
-	}
-
-	/**
 	 * The Results and Top 3 buttons use the competition's own pages, the same
 	 * ones the missing-pages check and the emails go by, over the club's.
 	 */

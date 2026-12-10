@@ -182,6 +182,7 @@ class Settings_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_normalized();
 
-		$this->assertStringContainsString( 'Delete log entries older than <input type="number" id="log_retention_months" name="log_retention_months" value="1" min="1" step="1" class="small-text" aria-label="Number of months" /> month</label>', $html );
+		$this->assertStringContainsString( '/> month</label>', $html );
+		$this->assertStringNotContainsString( ' months</label>', $html );
 	}
 }

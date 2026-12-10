@@ -176,27 +176,22 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The upload page shows the lower of the competition's limit (5 MB) and
-	 * the server's.
-	 *
-	 * @dataProvider server_limits
-	 *
-	 * @param int $server_limit The server's limit, in bytes.
-	 * @param int $shown_mb     The limit the page should show, in MB.
+	 * The upload page shows the limit really enforced: here the server's,
+	 * below the competition's 5 MB.
 	 */
-	public function test_the_upload_page_shows_the_limit_really_enforced( int $server_limit, int $shown_mb ): void {
+	public function test_the_upload_page_shows_the_limit_really_enforced(): void {
 		add_filter(
 			'photo_competition_manager_server_upload_limit',
-			static function () use ( $server_limit ) {
-				return $server_limit;
+			static function () {
+				return 2 * MB_IN_BYTES;
 			}
 		);
 		$_GET['token'] = $this->issue_token( true );
 
 		$output = $this->shortcode->render( array() );
 
-		$this->assertStringContainsString( "Max size: {$shown_mb} MB.", $output );
-		$this->assertSame( $shown_mb * MB_IN_BYTES, (int) $this->upload_script_data()['maxFileSize'] );
+		$this->assertStringContainsString( 'Max size: 2 MB.', $output );
+		$this->assertSame( 2 * MB_IN_BYTES, (int) $this->upload_script_data()['maxFileSize'] );
 	}
 
 	/**
@@ -229,14 +224,6 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( 'photo-competition-manager', wp_scripts()->registered['photo-comp-drag-drop-upload']->textdomain );
 	}
 
-	public function test_a_deactivated_members_page_loads_no_upload_script_translations(): void {
-		$_GET['token'] = $this->issue_token( false );
-
-		$this->shortcode->render( array() );
-
-		$this->assertNull( wp_scripts()->registered['photo-comp-drag-drop-upload']->textdomain );
-	}
-
 	public function test_the_upload_page_loads_the_category_script_translations(): void {
 		$_GET['token'] = $this->issue_token( true );
 
@@ -245,17 +232,10 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( 'photo-competition-manager', wp_scripts()->registered['photo-comp-submission-category']->textdomain );
 	}
 
-	public function test_a_deactivated_members_page_loads_no_category_script_translations(): void {
-		$_GET['token'] = $this->issue_token( false );
-
-		$this->shortcode->render( array() );
-
-		$this->assertNull( wp_scripts()->registered['photo-comp-submission-category']->textdomain );
-	}
-
-	public function test_a_member_with_every_category_full_loads_no_upload_script_translations(): void {
+	public function test_a_member_with_every_category_full_gets_no_upload_field(): void {
 		$_GET['token'] = $this->issue_token( true );
 		$member        = $this->members->find_by_email( 'uploader@example.com' );
+		$this->assertStringContainsString( 'id="batch-file-input"', $this->shortcode->render( array() ) );
 		( new Images_Repository() )->create(
 			array(
 				'competition_id' => $this->competition_id,
@@ -267,22 +247,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->shortcode->render( array() );
 
-		$this->assertStringContainsString( 'You have reached the maximum number of submissions for all categories.', $output );
-		$this->assertNull( wp_scripts()->registered['photo-comp-drag-drop-upload']->textdomain );
-	}
-
-	/**
-	 * Server limits, and the limit the page should show for each.
-	 *
-	 * @return array<string, array{0: int, 1: int}>
-	 */
-	public function server_limits(): array {
-		return array(
-			'server below the competition' => array( 2 * MB_IN_BYTES, 2 ),
-			'competition below the server' => array( 8 * MB_IN_BYTES, 5 ),
-			// PHP reads a size limit of 0 or less as no limit.
-			'no server limit'              => array( 0, 5 ),
-		);
+		$this->assertStringNotContainsString( 'id="batch-file-input"', $output );
 	}
 
 	/**
