@@ -575,6 +575,16 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'email'  => 'active@example.com',
 			)
 		);
+		$recipients = array();
+		add_filter(
+			'pre_wp_mail',
+			function ( $short_circuit, $atts ) use ( &$recipients ) {
+				$recipients[] = $atts['to'];
+				return true;
+			},
+			10,
+			2
+		);
 
 		$this->set_request(
 			array(
@@ -591,6 +601,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			}
 		);
 
+		$this->assertSame( array( 'active@example.com' ), $recipients );
 		$this->assertContains( 'upload_email_sent', $this->settings_error_codes( self::GROUP ) );
 	}
 
@@ -1268,14 +1279,20 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_no_type_tools_on_a_one_type_site(): void {
 		Types::clear();
 		Types::create( 'Individual' );
-		$this->create_member( array( 'email' => 'a@example.com' ) );
+		// A member with no type, so only the one-type rule keeps the notice away.
+		$this->create_member(
+			array(
+				'email'   => 'a@example.com',
+				'type_id' => null,
+			)
+		);
 
 		$html = $this->render_screen();
 
 		$this->assertStringNotContainsString( 'name="type"', $html );
 		$this->assertStringNotContainsString( 'member_type', $html );
 		$this->assertStringNotContainsString( 'bulk_set_type', $html );
-		$this->assertStringNotContainsString( 'have no type', $this->render_admin_notices() );
+		$this->assertStringNotContainsString( 'no type', $this->render_admin_notices() );
 	}
 
 	public function test_filter_by_type(): void {
