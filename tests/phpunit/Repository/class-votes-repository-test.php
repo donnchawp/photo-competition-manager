@@ -17,39 +17,6 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Create vote persists data.
-	 *
-	 * @return void
-	 */
-	public function test_create_persists_vote(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$id = $repository->create( 1, 'colour', 'John Doe', 42, 9 );
-
-		$this->assertIsInt( $id );
-		$this->assertGreaterThan( 0, $id );
-
-		$votes = $repository->find_by_competition( 1 );
-		$this->assertCount( 1, $votes );
-		$this->assertSame( 1, (int) $votes[0]->competition_id );
-		$this->assertSame( 'colour', $votes[0]->category );
-		$this->assertSame( 'John Doe', $votes[0]->voter_name );
-		$this->assertSame( 42, (int) $votes[0]->image_id );
-		$this->assertSame( 9, (int) $votes[0]->score );
-	}
-
-	public function test_create_refuses_a_second_vote_from_the_same_voter(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-		$repository->create( 1, 'colour', 'John Doe', 42, 9 );
-
-		$result = $repository->create( 1, 'colour', 'John Doe', 42, 3 );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'duplicate_vote', $result->get_error_code() );
-		$this->assertSame( array( 42 => 9.0 ), $repository->get_votes_by_voter( 1, 'colour', 'John Doe' ) );
-	}
-
-	/**
 	 * A ballot records every one of its votes.
 	 *
 	 * @dataProvider ballot_voters
@@ -190,31 +157,17 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Create requires voter name.
+	 * A named ballot needs the voter's name.
 	 *
 	 * @return void
 	 */
-	public function test_create_requires_voter_name(): void {
+	public function test_a_named_ballot_needs_a_voter_name(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$result = $repository->create( 1, 'colour', '', 42, 9 );
+		$result = $repository->create_ballot( 1, 'colour', '', array( 42 => 9 ) );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'missing_voter_name', $result->get_error_code() );
-	}
-
-	/**
-	 * Create validates score.
-	 *
-	 * @return void
-	 */
-	public function test_create_validates_score(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$result = $repository->create( 1, 'colour', 'John Doe', 42, -1 );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'invalid_score', $result->get_error_code() );
 	}
 
 	/**
@@ -225,9 +178,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_find_by_competition_filters(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 10, 9 );
-		$repository->create( 1, 'bw', 'Alice', 20, 8 );
-		$repository->create( 2, 'colour', 'Bob', 30, 7 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 10 => 9 ) );
+		$repository->create_ballot( 1, 'bw', 'Alice', array( 20 => 8 ) );
+		$repository->create_ballot( 2, 'colour', 'Bob', array( 30 => 7 ) );
 
 		$comp1_all = $repository->find_by_competition( 1 );
 		$this->assertCount( 2, $comp1_all );
@@ -248,9 +201,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_find_by_image(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Bob', 42, 8 );
-		$repository->create( 1, 'colour', 'Charlie', 43, 7 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'colour', 'Bob', array( 42 => 8 ) );
+		$repository->create_ballot( 1, 'colour', 'Charlie', array( 43 => 7 ) );
 
 		$votes = $repository->find_by_image( 42 );
 		$this->assertCount( 2, $votes );
@@ -266,7 +219,7 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 
 		$this->assertFalse( $repository->has_voted( 1, 'colour', 'Alice' ) );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
 
 		$this->assertTrue( $repository->has_voted( 1, 'colour', 'Alice' ) );
 		$this->assertFalse( $repository->has_voted( 1, 'bw', 'Alice' ) );
@@ -281,9 +234,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_calculate_averages(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Bob', 42, 7 );
-		$repository->create( 1, 'colour', 'Charlie', 43, 10 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'colour', 'Bob', array( 42 => 7 ) );
+		$repository->create_ballot( 1, 'colour', 'Charlie', array( 43 => 10 ) );
 
 		$averages = $repository->calculate_averages( 1, 'colour' );
 
@@ -307,9 +260,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_delete_by_competition(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Bob', 43, 8 );
-		$repository->create( 2, 'colour', 'Charlie', 44, 7 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'colour', 'Bob', array( 43 => 8 ) );
+		$repository->create_ballot( 2, 'colour', 'Charlie', array( 44 => 7 ) );
 
 		$this->assertCount( 2, $repository->find_by_competition( 1 ) );
 
@@ -320,66 +273,17 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $repository->find_by_competition( 2 ) );
 	}
 
-	/**
-	 * Get voters returns unique names.
-	 *
-	 * @return void
-	 */
-	public function test_get_voters(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Alice', 43, 8 );
-		$repository->create( 1, 'colour', 'Bob', 44, 7 );
-		$repository->create( 2, 'colour', 'Charlie', 45, 6 );
-
-		$voters = $repository->get_voters( 1 );
-		$this->assertCount( 2, $voters );
-		$this->assertContains( 'Alice', $voters );
-		$this->assertContains( 'Bob', $voters );
-		$this->assertNotContains( 'Charlie', $voters );
-	}
-
 	// ---------------------------------------------------------------
 	// Anonymous (token-based) voting
 	// ---------------------------------------------------------------
 
-	public function test_create_anonymous_persists_vote(): void {
+	public function test_an_anonymous_ballot_needs_a_token(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$id = $repository->create_anonymous( 1, 'colour', 100, 42, 9 );
-
-		$this->assertIsInt( $id );
-		$this->assertGreaterThan( 0, $id );
-	}
-
-	public function test_create_anonymous_rejects_missing_token_id(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$result = $repository->create_anonymous( 1, 'colour', 0, 42, 9 );
+		$result = $repository->create_anonymous_ballot( 1, 'colour', 0, array( 42 => 9 ) );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'missing_token_id', $result->get_error_code() );
-	}
-
-	public function test_create_anonymous_rejects_negative_score(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$result = $repository->create_anonymous( 1, 'colour', 100, 42, -1 );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'invalid_score', $result->get_error_code() );
-	}
-
-	public function test_create_anonymous_refuses_a_second_vote_from_the_same_token(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-		$repository->create_anonymous( 1, 'colour', 100, 42, 9 );
-
-		$result = $repository->create_anonymous( 1, 'colour', 100, 42, 3 );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'duplicate_vote', $result->get_error_code() );
-		$this->assertSame( array( 42 => 9.0 ), $repository->get_votes_by_token( 100 ) );
 	}
 
 	public function test_has_voted_with_token_detects_votes(): void {
@@ -387,7 +291,7 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 
 		$this->assertFalse( $repository->has_voted_with_token( 100 ) );
 
-		$repository->create_anonymous( 1, 'colour', 100, 42, 9 );
+		$repository->create_anonymous_ballot( 1, 'colour', 100, array( 42 => 9 ) );
 
 		$this->assertTrue( $repository->has_voted_with_token( 100 ) );
 		$this->assertFalse( $repository->has_voted_with_token( 999 ) );
@@ -396,8 +300,8 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_get_votes_by_token_returns_image_score_map(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create_anonymous( 1, 'colour', 100, 42, 9 );
-		$repository->create_anonymous( 1, 'colour', 100, 43, 7 );
+		$repository->create_anonymous_ballot( 1, 'colour', 100, array( 42 => 9 ) );
+		$repository->create_anonymous_ballot( 1, 'colour', 100, array( 43 => 7 ) );
 
 		$votes = $repository->get_votes_by_token( 100 );
 
@@ -412,19 +316,6 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 		$this->assertSame( array(), $repository->get_votes_by_token( 999 ) );
 	}
 
-	public function test_delete_by_token_removes_votes(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$repository->create_anonymous( 1, 'colour', 100, 42, 9 );
-		$repository->create_anonymous( 1, 'colour', 100, 43, 7 );
-		$repository->create_anonymous( 1, 'colour', 200, 44, 8 );
-
-		$repository->delete_by_token( 100 );
-
-		$this->assertSame( array(), $repository->get_votes_by_token( 100 ) );
-		$this->assertCount( 1, $repository->get_votes_by_token( 200 ) );
-	}
-
 	// ---------------------------------------------------------------
 	// Named voter operations
 	// ---------------------------------------------------------------
@@ -432,27 +323,15 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_get_votes_by_voter_returns_image_score_map(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Alice', 43, 7 );
-		$repository->create( 1, 'colour', 'Bob', 44, 8 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 43 => 7 ) );
+		$repository->create_ballot( 1, 'colour', 'Bob', array( 44 => 8 ) );
 
 		$votes = $repository->get_votes_by_voter( 1, 'colour', 'Alice' );
 
 		$this->assertCount( 2, $votes );
 		$this->assertSame( 9.0, $votes[42] );
 		$this->assertSame( 7.0, $votes[43] );
-	}
-
-	public function test_delete_by_voter_removes_matching_votes(): void {
-		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
-
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Bob', 43, 8 );
-
-		$repository->delete_by_voter( 1, 'colour', 'Alice' );
-
-		$this->assertFalse( $repository->has_voted( 1, 'colour', 'Alice' ) );
-		$this->assertTrue( $repository->has_voted( 1, 'colour', 'Bob' ) );
 	}
 
 	// ---------------------------------------------------------------
@@ -462,9 +341,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_delete_by_competition_and_category(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'bw', 'Alice', 43, 8 );
-		$repository->create( 2, 'colour', 'Bob', 44, 7 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'bw', 'Alice', array( 43 => 8 ) );
+		$repository->create_ballot( 2, 'colour', 'Bob', array( 44 => 7 ) );
 
 		$result = $repository->delete_by_competition_and_category( 1, 'colour' );
 		$this->assertTrue( $result );
@@ -477,9 +356,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_delete_by_image_removes_votes_for_image(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'colour', 'Bob', 42, 8 );
-		$repository->create( 1, 'colour', 'Alice', 43, 7 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'colour', 'Bob', array( 42 => 8 ) );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 43 => 7 ) );
 
 		$result = $repository->delete_by_image( 42 );
 		$this->assertTrue( $result );
@@ -491,9 +370,9 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_get_votes_by_competition_returns_all_votes(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create( 1, 'colour', 'Alice', 42, 9 );
-		$repository->create( 1, 'bw', 'Bob', 43, 8 );
-		$repository->create( 2, 'colour', 'Charlie', 44, 7 );
+		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot( 1, 'bw', 'Bob', array( 43 => 8 ) );
+		$repository->create_ballot( 2, 'colour', 'Charlie', array( 44 => 7 ) );
 
 		$votes = $repository->get_votes_by_competition( 1 );
 

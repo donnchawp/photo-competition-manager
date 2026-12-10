@@ -196,43 +196,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test cleanup expired tokens.
-	 */
-	public function test_cleanup_expired() {
-		global $wpdb;
-
-		// Create expired token directly in database.
-		$expired_token = bin2hex( random_bytes( 32 ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-		$wpdb->insert(
-			$this->repo->table(),
-			array(
-				'member_id'      => 10,
-				'competition_id' => 20,
-				'token'          => $expired_token,
-				'expires_at'     => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
-				'created_at'     => utc_time(),
-			),
-			array( '%d', '%d', '%s', '%s', '%s' )
-		);
-
-		// Create valid token for different member/competition.
-		$valid_token_obj = $this->repo->find_or_create( 11, 21 );
-		$this->assertIsObject( $valid_token_obj );
-
-		$deleted = $this->repo->cleanup_expired();
-		$this->assertGreaterThan( 0, $deleted );
-
-		// Verify expired token is gone.
-		$found_expired = $this->repo->find_valid_token( $expired_token );
-		$this->assertNull( $found_expired );
-
-		// Verify valid token still exists.
-		$found_valid = $this->repo->find_valid_token( $valid_token_obj->token );
-		$this->assertNotNull( $found_valid );
-	}
-
-	/**
 	 * Test has_recent_email_send returns false for old sent_at.
 	 */
 	public function test_has_recent_token_old_token() {

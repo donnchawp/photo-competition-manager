@@ -916,7 +916,7 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 	 * @param int $score    Score.
 	 */
 	private function late_vote( int $image_id, int $score ): void {
-		( new Votes_Repository() )->create( $this->competition_id, 'colour', 'Late Voter', $image_id, $score );
+		( new Votes_Repository() )->create_ballot( $this->competition_id, 'colour', 'Late Voter', array( $image_id => $score ) );
 	}
 
 	/**

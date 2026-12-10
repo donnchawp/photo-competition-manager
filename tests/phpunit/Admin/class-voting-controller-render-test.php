@@ -456,7 +456,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$this->assertStringNotContainsString( 'photo-comp-reset-toggle', (string) ob_get_clean() );
 
-		( new Votes_Repository() )->create( $comp_id, 'colour', 'A Voter', $image_id, 5 );
+		( new Votes_Repository() )->create_ballot( $comp_id, 'colour', 'A Voter', array( $image_id => 5 ) );
 
 		ob_start();
 		$this->controller->render();
