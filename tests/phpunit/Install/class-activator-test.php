@@ -1429,9 +1429,10 @@ class Activator_Test extends WP_UnitTestCase {
 	 * version 15 left them, where a member can have several types, once
 	 * upgrade 16 has added the members' type column. Adding it here means
 	 * the upgrade alters no table, which in MariaDB would commit the types
-	 * this makes, even on a temporary table. Member 3 has the People and More types, member 4
-	 * has More, member 6 has none, and member 7 has People and Clubs, whose
-	 * entrants are clubs.
+	 * this makes, even on a temporary table. So no test runs the step's
+	 * ALTER TABLE; the full upgrade test before each release does. Member 3
+	 * has the People and More types, member 4 has More, member 6 has none,
+	 * and member 7 has People and Clubs, whose entrants are clubs.
 	 *
 	 * @return array<string, int> Type IDs: people, more and clubs, in the order they were made.
 	 */
@@ -1654,8 +1655,11 @@ class Activator_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Insert a competition as version 2 stored it, with the workflow in its
-	 * settings. COMP in a voted_categories key stands for its ID.
+	 * Insert a competition with its workflow in its settings, as version 2
+	 * stored it. The row goes in today's table, which already has the
+	 * workflow column version 2 lacked, so no test runs the step's table
+	 * rebuild; the full upgrade test before each release does. COMP in a
+	 * voted_categories key stands for its ID.
 	 *
 	 * @param array<string, mixed> $settings Settings to store.
 	 * @return int Competition ID.
