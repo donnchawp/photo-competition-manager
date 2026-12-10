@@ -72,8 +72,8 @@ class Types_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string
 	 */
 	private function post( array $fields, string $nonce ): string {
-		$this->set_request( $fields );
-		$this->set_nonce( $nonce, 'photo_competition_type_nonce' );
+		$this->set_post( $fields );
+		$this->set_post_nonce( $nonce, 'photo_competition_type_nonce' );
 
 		return $this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 	}
@@ -179,7 +179,7 @@ class Types_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_add_type_needs_a_valid_nonce(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action'     => 'create_type',
 				'type_name'                    => 'Panel',
@@ -241,7 +241,7 @@ class Types_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertContains( 'type_updated', $this->settings_error_codes( self::GROUP ) );
 		$this->assertSame( array( 'beginner' ), $this->types->find( $this->individual )->unused_grades );
 
-		// Unticked boxes aren't posted, and set_request() only adds fields.
+		// Unticked boxes aren't posted, and set_post() only adds fields.
 		unset( $fields['used_grades'], $_POST['used_grades'], $_GET['used_grades'], $_REQUEST['used_grades'] );
 		$location = $this->post( $fields, 'photo_competition_type_update_' . $this->individual );
 
@@ -275,7 +275,7 @@ class Types_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	private function render_view( array $query ): string {
 		$this->reset_request();
-		$this->set_request( $query );
+		$this->set_query( $query );
 
 		ob_start();
 		$this->controller->render();
@@ -487,7 +487,7 @@ class Types_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_without_the_capability_nothing_happens(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'delete_type',
 				'type_id'                  => (string) $this->individual,

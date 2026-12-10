@@ -180,14 +180,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_handle_actions_noop_without_capability(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
 
@@ -201,14 +201,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_open_category_voting_success(): void {
 		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -228,14 +228,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_open_category_voting_refused_while_uploads_are_open(): void {
 		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $this->competition_id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -282,14 +282,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			}
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -418,14 +418,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function email_colour_voting_links(): string {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_voting_links',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_voting_links_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_email_voting_links_' . $this->competition_id . '_colour' );
 
 		return $this->capture_redirect(
 			function () {
@@ -477,7 +477,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			10,
 			2
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_voting_link',
 				'competition' => $this->competition_id,
@@ -485,7 +485,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 				'member'      => $ann,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_voting_link_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_send_voting_link_' . $this->competition_id . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -536,14 +536,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function open_colour_voting(): string {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		return $this->capture_redirect(
 			function () {
@@ -673,14 +673,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -711,14 +711,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		Workflow_Fixtures::set_stage( $other, 'colour', Competition_Workflow::STAGE_VOTING );
 		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $this->competition_id . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -735,14 +735,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_open_category_voting_competition_not_found(): void {
 		$missing = 999999;
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $missing,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_open_voting_' . $missing . '_colour' );
+		$this->set_query_nonce( 'photo_competition_open_voting_' . $missing . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -757,7 +757,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts via wp_die().
 	 */
 	public function test_open_category_voting_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'open_category_voting',
 				'competition' => $this->competition_id,
@@ -774,14 +774,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_close_category_voting_success(): void {
 		$this->colour_at( Competition_Workflow::STAGE_VOTING );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_category_voting',
 				'competition' => $this->competition_id,
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_close_voting_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_close_voting_' . $this->competition_id . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -802,7 +802,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_vote( $this->competition_id, 'colour' );
 		$this->seed_token( $this->competition_id, 'colour' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'reset_category',
 				'competition' => $this->competition_id,
@@ -810,7 +810,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 				'clear_votes' => 0,
 			)
 		);
-		$this->set_nonce( 'photo_competition_reset_category_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_reset_category_' . $this->competition_id . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -836,7 +836,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_vote( $this->competition_id, 'mono' );
 		$this->seed_token( $this->competition_id, 'mono' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'reset_category',
 				'competition' => $this->competition_id,
@@ -844,7 +844,7 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 				'clear_votes' => 1,
 			)
 		);
-		$this->set_nonce( 'photo_competition_reset_category_' . $this->competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_reset_category_' . $this->competition_id . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -865,13 +865,13 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_show_results_makes_visible(): void {
 		Workflow_Fixtures::close_uploads( $this->competition_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'show_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_show_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_show_results_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -888,13 +888,13 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_hide_results_makes_hidden(): void {
 		Workflow_Fixtures::publish_results( $this->competition_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'hide_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_hide_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_hide_results_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -910,14 +910,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 * The AJAX step handler moves the category on after its preview.
 	 */
 	public function test_advance_step_updates_step(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'competition_id' => $this->competition_id,
 				'category_slug'  => 'colour',
 				'step'           => 2,
 			)
 		);
-		$this->set_nonce( 'photo_comp_voting_step' );
+		$this->set_post_nonce( 'photo_comp_voting_step' );
 
 		$json = $this->capture_json(
 			function () {
@@ -934,14 +934,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_advance_step_refuses_to_skip_opening_voting(): void {
 		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'competition_id' => $this->competition_id,
 				'category_slug'  => 'colour',
 				'step'           => 3,
 			)
 		);
-		$this->set_nonce( 'photo_comp_voting_step' );
+		$this->set_post_nonce( 'photo_comp_voting_step' );
 
 		$json = $this->capture_json(
 			function () {
@@ -958,14 +958,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_advance_step_6_records_voted_category(): void {
 		$this->colour_at( Competition_Workflow::STAGE_CRITIQUE );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'competition_id' => $this->competition_id,
 				'category_slug'  => 'colour',
 				'step'           => 6,
 			)
 		);
-		$this->set_nonce( 'photo_comp_voting_step' );
+		$this->set_post_nonce( 'photo_comp_voting_step' );
 
 		$json = $this->capture_json(
 			function () {
@@ -981,14 +981,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	 * The AJAX step handler rejects out-of-range steps.
 	 */
 	public function test_advance_step_rejects_invalid_step(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'competition_id' => $this->competition_id,
 				'category_slug'  => 'colour',
 				'step'           => 7,
 			)
 		);
-		$this->set_nonce( 'photo_comp_voting_step' );
+		$this->set_post_nonce( 'photo_comp_voting_step' );
 
 		$json = $this->capture_json(
 			function () {
@@ -1052,8 +1052,8 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			$request['category'] = 'colour';
 		}
 
-		$this->set_request( $request );
-		$this->set_nonce( $nonce_prefix . $older_id . ( $has_category ? '_colour' : '' ) );
+		$this->set_query( $request );
+		$this->set_query_nonce( $nonce_prefix . $older_id . ( $has_category ? '_colour' : '' ) );
 
 		$this->capture_redirect(
 			function () {
@@ -1072,13 +1072,13 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$this->insert_older_open_competition();
 		Workflow_Fixtures::close_uploads( $this->competition_id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'show_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_show_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_show_results_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -1097,13 +1097,13 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		Workflow_Fixtures::close_uploads( $this->competition_id );
 		$this->competitions->update( $this->competition_id, array( 'close_date' => '2020-02-01 00:00:00' ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'show_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_show_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_show_results_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -1120,14 +1120,14 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_advance_step_refuses_competition_that_is_not_current(): void {
 		$older_id = $this->insert_older_open_competition();
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'competition_id' => $older_id,
 				'category_slug'  => 'colour',
 				'step'           => 3,
 			)
 		);
-		$this->set_nonce( 'photo_comp_voting_step' );
+		$this->set_post_nonce( 'photo_comp_voting_step' );
 
 		$json = $this->capture_json(
 			function () {

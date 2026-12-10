@@ -310,7 +310,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// selected filters." message plus the "Clear Filters" link.
 		$this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page' => 'photo-competition-manager-members',
 				's'    => 'nonexistent-search-term',
@@ -326,7 +326,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
 		$bob = $this->seed_member( 'Bob Baker', 'bob@example.com', array( 'grade' => 'beginner', 'active' => 0 ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'   => 'photo-competition-manager-members',
 				'status' => 'active',
@@ -345,7 +345,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$ada     = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1, 'committee' => 1 ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
 				'member_action' => 'edit',
@@ -358,7 +358,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_the_edit_form_offers_the_past_competitions_choice_only_while_they_are_on(): void {
 		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
 				'member_action' => 'edit',
@@ -382,7 +382,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_edit_member_not_found(): void {
 		// member_action=edit with an ID that doesn't resolve to a member:
 		// the "Member not found" notice + "Back to members" link branch.
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
 				'member_action' => 'edit',
@@ -416,10 +416,10 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ada  = $this->seed_member( 'Ada Lovelace', 'ada@example.com' );
 		$note = 'Club shows Advanced as Cup, and doesn&#039;t use Beginner or Intermediate.';
 
-		$this->set_request( array( 'page' => 'photo-competition-manager-members' ) );
+		$this->set_query( array( 'page' => 'photo-competition-manager-members' ) );
 		$list = $this->render_normalized();
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
 				'member_action' => 'edit',
@@ -440,7 +440,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$team       = Type_Fixtures::create( 'Team' );
 		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'type_id'  => $individual ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
 				'member_action' => 'edit',

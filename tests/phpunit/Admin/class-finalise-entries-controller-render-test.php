@@ -71,7 +71,7 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		( new Entrants_Repository() )->add( $this->competition_id, $this->member_id, Entrants_Repository::SOURCE_ADMIN, false );
 		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', $this->member_id, array() );
 		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', $this->member_id, array() );
-		$this->set_request( array( 'competition' => $this->competition_id ) );
+		$this->set_query( array( 'competition' => $this->competition_id ) );
 	}
 
 	public function test_render_while_uploads_are_open(): void {

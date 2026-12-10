@@ -130,7 +130,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_handle_actions_noop_without_capability(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_member',
 				'member_name'              => 'Nope',
@@ -138,7 +138,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_grade'             => 'beginner',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
 
 		$this->controller->handle_actions();
 
@@ -156,7 +156,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * A valid submission creates the member and redirects to the members list.
 	 */
 	public function test_create_member_success(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_member',
 				'member_name'              => 'Grace Hopper',
@@ -165,7 +165,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_active'            => '1',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -191,7 +191,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param string $grade Posted grade.
 	 */
 	public function test_create_member_rejects_grade_not_in_club_list( string $grade ): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_member',
 				'member_name'              => 'No Grade',
@@ -199,7 +199,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_grade'             => $grade,
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -215,7 +215,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing name surfaces the repository's invalid_name error and creates nothing.
 	 */
 	public function test_create_member_validation_error_missing_name(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_member',
 				'member_name'              => '',
@@ -223,7 +223,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_grade'             => 'beginner',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -239,7 +239,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts create via wp_die().
 	 */
 	public function test_create_member_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_member',
 				'member_name'              => 'Grace Hopper',
@@ -264,7 +264,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_member_success(): void {
 		$id = $this->create_member( array( 'name' => 'Old Name' ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => $id,
@@ -274,7 +274,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_active'            => '1',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -296,7 +296,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	private function save_images_public( int $id, bool $images_public ): void {
 		$_POST = array();
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => $id,
@@ -306,7 +306,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_active'            => '1',
 			) + ( $images_public ? array( 'member_images_public' => '1' ) : array() )
 		);
-		$this->set_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -353,7 +353,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => $id,
@@ -362,7 +362,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_grade'             => 'expert',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -389,7 +389,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => $id,
@@ -398,7 +398,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_grade'             => 'beginner',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -419,7 +419,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_member_bad_nonce_dies(): void {
 		$id = $this->create_member();
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => $id,
@@ -445,13 +445,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_member_success(): void {
 		$id = $this->create_member();
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action' => 'delete_member',
 				'member' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_member_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_member_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -478,13 +478,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		};
 		$this->controller = new Members_Controller( $this->competitions, $this->members, new Entries( $this->competitions, $failing_repo, $this->members ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action' => 'delete_member',
 				'member' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_member_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_member_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -501,7 +501,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * an invalid_member error.
 	 */
 	public function test_delete_member_invalid_id(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action' => 'delete_member',
 				'member' => 0,
@@ -523,13 +523,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_member_not_found(): void {
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action' => 'delete_member',
 				'member' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_member_' . $missing );
+		$this->set_query_nonce( 'photo_competition_delete_member_' . $missing );
 
 		$this->capture_redirect(
 			function () {
@@ -546,7 +546,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_member_bad_nonce_dies(): void {
 		$id = $this->create_member();
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action' => 'delete_member',
 				'member' => $id,
@@ -586,14 +586,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			2
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => $member_id,
 				'competition' => $competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
+		$this->set_query_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -659,7 +659,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			10,
 			2
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_voting_link',
 				'member'      => $member_id,
@@ -667,7 +667,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'category'    => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id . '_colour' );
 
 		$this->capture_redirect(
 			function () {
@@ -711,14 +711,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			}
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => $member_id,
 				'competition' => $competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
+		$this->set_query_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -735,7 +735,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * check) with invalid_params.
 	 */
 	public function test_send_member_upload_email_invalid_params(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => 0,
@@ -759,14 +759,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$missing_competition = 999999;
 		$member_id           = $this->create_member();
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => $member_id,
 				'competition' => $missing_competition,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $missing_competition );
+		$this->set_query_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $missing_competition );
 
 		$this->capture_redirect(
 			function () {
@@ -789,14 +789,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => $member_id,
 				'competition' => $competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
+		$this->set_query_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -826,14 +826,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$member_id      = $this->create_member( array( 'type_id'  => $team ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => $member_id,
 				'competition' => $competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
+		$this->set_query_nonce( 'photo_competition_send_member_email_' . $member_id . '_' . $competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -884,7 +884,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$competition_id = $this->create_open_competition();
 		$member_id      = $this->create_member();
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_member_upload_email',
 				'member'      => $member_id,
@@ -942,8 +942,8 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param array<string, mixed> $file The csv_file entry, as $_FILES holds it.
 	 */
 	private function post_csv_import( array $file ): void {
-		$this->set_request( array( 'photo_competition_action' => 'import_members_csv' ) );
-		$this->set_nonce( 'photo_competition_import_members', 'photo_competition_import_nonce' );
+		$this->set_post( array( 'photo_competition_action' => 'import_members_csv' ) );
+		$this->set_post_nonce( 'photo_competition_import_members', 'photo_competition_import_nonce' );
 		$_FILES = array( 'csv_file' => $file );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
@@ -953,7 +953,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts import via wp_die().
 	 */
 	public function test_import_members_csv_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'import_members_csv',
 			)
@@ -977,7 +977,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts the sample download via wp_die().
 	 */
 	public function test_download_sample_csv_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action' => 'download_sample_csv',
 			)
@@ -1010,13 +1010,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_activate',
 				'member_ids' => array( $a, $b ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1040,13 +1040,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_deactivate',
 				'member_ids' => array( $a ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1069,14 +1069,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_update_grade',
 				'member_ids' => array( $a ),
 				'bulk_grade' => 'advanced',
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1094,14 +1094,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_bulk_update_grade_no_grade_selected(): void {
 		$a = $this->create_member();
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_update_grade',
 				'member_ids' => array( $a ),
 				'bulk_grade' => '',
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1124,14 +1124,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_update_grade',
 				'member_ids' => array( $a ),
 				'bulk_grade' => 'expert',
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1147,13 +1147,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	 * Bulk action with no members selected reports no_members_selected.
 	 */
 	public function test_bulk_no_members_selected(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_activate',
 				'member_ids' => array(),
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1172,13 +1172,13 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$a       = $this->create_member( array( 'active' => 0 ) );
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_activate',
 				'member_ids' => array( $a, $missing ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 
 		$this->capture_redirect(
 			function () {
@@ -1198,7 +1198,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_bulk_bad_nonce_dies(): void {
 		$a = $this->create_member();
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_activate',
 				'member_ids' => array( $a ),
@@ -1246,7 +1246,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 1, preg_match( '/href="([^"]*type=none[^"]*)"/', $this->render_admin_notices(), $link ) );
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $link[1] ), PHP_URL_QUERY ), $query );
-		$this->set_request( $query );
+		$this->set_query( $query );
 		$html = $this->render_screen();
 
 		$this->assertStringContainsString( 'Ada Active', $html );
@@ -1302,12 +1302,12 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$this->create_member( array( 'name' => 'Tagged Tina', 'email' => 'tina@example.com', 'type_id' => $individual ) );
 		$this->create_member( array( 'name' => 'Bare Bob', 'email' => 'bob@example.com' ) );
 
-		$this->set_request( array( 'type' => (string) $individual ) );
+		$this->set_query( array( 'type' => (string) $individual ) );
 		$html = $this->render_screen();
 		$this->assertStringContainsString( 'Tagged Tina', $html );
 		$this->assertStringNotContainsString( 'Bare Bob', $html );
 
-		$this->set_request( array( 'type' => 'none' ) );
+		$this->set_query( array( 'type' => 'none' ) );
 		$html = $this->render_screen();
 		$this->assertStringNotContainsString( 'Tagged Tina', $html );
 		$this->assertStringContainsString( 'Bare Bob', $html );
@@ -1318,7 +1318,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		Types::create( 'Individual' );
 		$team = Types::create( 'Team' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_member',
 				'member_name'              => 'Grace Hopper',
@@ -1327,7 +1327,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_type'              => (string) $team,
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_create', 'photo_competition_member_nonce' );
 		$this->capture_redirect( fn() => $this->controller->handle_actions() );
 
 		$this->assertSame( $team, (int) $this->members->find_by_email( 'grace@example.com' )->type_id );
@@ -1339,7 +1339,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$team       = Types::create( 'Team' );
 		$id         = $this->create_member( array( 'type_id' => $individual ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => (string) $id,
@@ -1350,7 +1350,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_type'              => (string) $team,
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
 		$this->capture_redirect( fn() => $this->controller->handle_actions() );
 
 		$this->assertSame( $team, (int) $this->members->find( $id )->type_id );
@@ -1361,7 +1361,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$only = Types::create( 'Individual' );
 		$id   = $this->create_member();
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_member',
 				'member_id'                => (string) $id,
@@ -1371,7 +1371,7 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'member_active'            => '1',
 			)
 		);
-		$this->set_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
+		$this->set_post_nonce( 'photo_competition_member_update_' . $id, 'photo_competition_member_nonce' );
 		$this->capture_redirect( fn() => $this->controller->handle_actions() );
 
 		$this->assertSame( $only, (int) $this->members->find( $id )->type_id );
@@ -1385,14 +1385,14 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		$b          = $this->create_member( array( 'email' => 'b@example.com' ) );
 		$c          = $this->create_member( array( 'email' => 'c@example.com', 'type_id' => $individual ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'     => 'bulk_set_type',
 				'member_ids' => array( (string) $a, (string) $b ),
 				'bulk_type'  => (string) $team,
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_members' );
+		$this->set_post_nonce( 'photo_competition_bulk_members' );
 		$this->capture_redirect( fn() => $this->controller->handle_actions() );
 
 		$this->assertSame( $team, (int) $this->members->find( $a )->type_id );

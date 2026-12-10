@@ -80,26 +80,51 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Set request variables across GET, POST, and REQUEST.
+	 * Set query arguments, as a link or a form's action URL sends them.
 	 *
-	 * @param array<string, mixed> $vars Variables to set.
+	 * Values are slashed, as WordPress slashes every request.
+	 *
+	 * @param array<string, mixed> $vars Query arguments.
 	 */
-	protected function set_request( array $vars ): void {
-		foreach ( $vars as $key => $value ) {
+	protected function set_query( array $vars ): void {
+		foreach ( wp_slash( $vars ) as $key => $value ) {
 			$_GET[ $key ]     = $value;
+			$_REQUEST[ $key ] = $value;
+		}
+	}
+
+	/**
+	 * Set posted fields, as a form's body sends them.
+	 *
+	 * Values are slashed, as WordPress slashes every request.
+	 *
+	 * @param array<string, mixed> $vars Posted fields.
+	 */
+	protected function set_post( array $vars ): void {
+		foreach ( wp_slash( $vars ) as $key => $value ) {
 			$_POST[ $key ]    = $value;
 			$_REQUEST[ $key ] = $value;
 		}
 	}
 
 	/**
-	 * Seed a valid nonce for an action into the request.
+	 * Seed a valid nonce into the query, as wp_nonce_url() does.
 	 *
 	 * @param string $action Nonce action.
 	 * @param string $field  Nonce field name.
 	 */
-	protected function set_nonce( string $action, string $field = '_wpnonce' ): void {
-		$this->set_request( array( $field => wp_create_nonce( $action ) ) );
+	protected function set_query_nonce( string $action, string $field = '_wpnonce' ): void {
+		$this->set_query( array( $field => wp_create_nonce( $action ) ) );
+	}
+
+	/**
+	 * Seed a valid nonce into the posted fields, as wp_nonce_field() does.
+	 *
+	 * @param string $action Nonce action.
+	 * @param string $field  Nonce field name.
+	 */
+	protected function set_post_nonce( string $action, string $field = '_wpnonce' ): void {
+		$this->set_post( array( $field => wp_create_nonce( $action ) ) );
 	}
 
 	/**
