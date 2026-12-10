@@ -41,6 +41,11 @@ use function PhotoCompetitionManager\Support\utc_time;
 class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 	/**
+	 * A voting password hashed the way old versions stored it.
+	 */
+	private const OLD_HASH = '$P$B1234567890abcdefghijklmnopqrstuv0';
+
+	/**
 	 * Competitions repository.
 	 *
 	 * @var Competitions_Repository
@@ -1570,6 +1575,83 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertFalse( $settings['email_reminders']['enabled'] );
 		$this->assertTrue( $settings['leave_out_unpaid'] );
 		$this->assertArrayNotHasKey( 'grades', $settings );
+	}
+
+	/**
+	 * An old hashed voting password isn't shown in the form, so saving with
+	 * the field blank keeps it.
+	 */
+	public function test_saving_with_a_blank_password_keeps_an_old_hashed_password(): void {
+		$id = $this->competition_with_an_old_hashed_password();
+
+		$this->save_voting_password( $id, array( 'voting_password' => '' ) );
+
+		$this->assertSame( self::OLD_HASH, $this->stored_settings( $id )['voting']['password'] );
+	}
+
+	/**
+	 * Ticking "Remove password protection" clears an old hashed password.
+	 */
+	public function test_removing_password_protection_clears_an_old_hashed_password(): void {
+		$id = $this->competition_with_an_old_hashed_password();
+
+		$this->save_voting_password(
+			$id,
+			array(
+				'voting_password'       => '',
+				'voting_password_clear' => '1',
+			)
+		);
+
+		$this->assertSame( '', $this->stored_settings( $id )['voting']['password'] );
+	}
+
+	/**
+	 * A competition whose voting password was stored as a phpass hash by an old version.
+	 *
+	 * @return int
+	 */
+	private function competition_with_an_old_hashed_password(): int {
+		$id = $this->create_competition( 'Settings Comp', 'settings-comp' );
+		$this->competitions->update(
+			$id,
+			array(
+				'settings' => array(
+					'categories' => array( array( 'label' => 'Colour', 'slug' => 'colour', 'quota' => 1 ) ),
+					'voting'     => array( 'password' => self::OLD_HASH ),
+				),
+			)
+		);
+
+		return $id;
+	}
+
+	/**
+	 * Save a competition's settings form with the given password fields.
+	 *
+	 * @param int                   $id     Competition ID.
+	 * @param array<string, string> $fields Password fields as posted.
+	 */
+	private function save_voting_password( int $id, array $fields ): void {
+		$this->set_request(
+			array_merge(
+				array(
+					'photo_competition_action' => 'update_competition_settings',
+					'competition_id'           => $id,
+					'categories'               => array( array( 'label' => 'Colour', 'slug' => 'colour', 'quota' => '1' ) ),
+					'score_matrix'             => '9, 8, 7',
+					'voting_auth_mode'         => 'password',
+				),
+				$fields
+			)
+		);
+		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
 	}
 
 	/**

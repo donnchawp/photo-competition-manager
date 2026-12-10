@@ -1494,6 +1494,9 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
+		$html = $this->render_normalized( array( $comp_id ) );
+		$this->assertStringNotContainsString( '$P$', $html );
+		$this->assertStringContainsString( 'name="voting_password_clear"', $html );
 		$this->assert_matches_snapshot( 'edit-settings-tab-legacy-password', array( $comp_id ) );
 	}
 }

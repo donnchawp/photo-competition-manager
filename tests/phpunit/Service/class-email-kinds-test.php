@@ -38,7 +38,7 @@ class Email_Kinds_Test extends WP_UnitTestCase {
 	 */
 	public function kinds(): array {
 		$kinds = array();
-		foreach ( array( 'upload_reminder', 'voting_opened', 'voting_link', 'results_published', 'results_detailed', 'submission_confirmed', 'judge_link' ) as $kind ) {
+		foreach ( array_keys( Email_Kinds::all() ) as $kind ) {
 			$kinds[ $kind ] = array( $kind );
 		}
 		return $kinds;

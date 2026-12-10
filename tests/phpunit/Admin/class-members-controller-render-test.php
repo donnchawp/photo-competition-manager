@@ -245,9 +245,10 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$jobs = ( new Dependencies() )->email_job_manager;
 		$jobs->process_batch( ( new Upload_Link_Service() )->queue_reminders( $comp_id, $jobs ) );
 
-		$this->assertMatchesRegularExpression( '#<a href="https://example.com/club-upload/\?[^"]+" target="_blank"#', $html );
+		$this->assertSame( 1, preg_match( '#<a href="(https://example.com/club-upload/\?[^"]+)" target="_blank"#', $html, $on_page ) );
 		$this->assertCount( 1, $bodies );
-		$this->assertMatchesRegularExpression( '#href="https://example.com/club-upload/\?[^"]+"#', $bodies[0] );
+		$this->assertSame( 1, preg_match( '#href="(https://example.com/club-upload/\?[^"]+)"#', $bodies[0], $in_email ) );
+		$this->assertSame( html_entity_decode( $on_page[1] ), html_entity_decode( $in_email[1] ) );
 	}
 
 	public function test_render_list_uploads_closed(): void {
