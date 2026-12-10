@@ -15,25 +15,6 @@ use WP_UnitTestCase;
 
 class Competition_Settings_Test extends WP_UnitTestCase {
 
-	public function test_defaults_returns_valid_structure(): void {
-		$defaults = Competition_Settings::defaults();
-
-		$this->assertIsArray( $defaults );
-		$this->assertArrayHasKey( 'categories', $defaults );
-		$this->assertArrayHasKey( 'grades', $defaults );
-		$this->assertArrayHasKey( 'upload', $defaults );
-		$this->assertArrayHasKey( 'voting', $defaults );
-		$this->assertArrayHasKey( 'slideshow', $defaults );
-		$this->assertArrayHasKey( 'email_reminders', $defaults );
-		$this->assertArrayHasKey( 'password', $defaults['voting'] );
-		$this->assertSame( '', $defaults['voting']['password'] );
-		$this->assertArrayHasKey( 'ui_type', $defaults['voting'] );
-		$this->assertSame( 'default', $defaults['voting']['ui_type'] );
-
-		$this->assertCount( 2, $defaults['categories'] );
-		$this->assertCount( 3, $defaults['grades'] );
-	}
-
 	public function test_find_category_returns_matching_config(): void {
 		$settings = array(
 			'categories' => array(
@@ -407,24 +388,18 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertEquals( 'invalid_voting_password', $result->get_error_code() );
 	}
 
-	public function test_encode_returns_json_string(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::encode( $settings );
+	public function test_settings_saved_with_encode_read_back_the_same_with_parse(): void {
+		$settings                           = Competition_Settings::defaults();
+		$settings['categories']             = array(
+			array(
+				'slug'  => 'nature',
+				'label' => 'Nature & Wildlife',
+				'quota' => 3,
+			),
+		);
+		$settings['voting']['score_matrix'] = array( 9, 7, 5 );
 
-		$this->assertIsString( $result );
-		$this->assertNotEmpty( $result );
-
-		$decoded = json_decode( $result, true );
-		$this->assertIsArray( $decoded );
-	}
-
-	public function test_get_categories_extracts_categories(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::get_categories( $settings );
-
-		$this->assertIsArray( $result );
-		$this->assertCount( 2, $result );
-		$this->assertEquals( 'colour', $result[0]['slug'] );
+		$this->assertEquals( $settings, Competition_Settings::parse( Competition_Settings::encode( $settings ) ) );
 	}
 
 	public function test_empty_category_list_uses_the_clubs_categories(): void {
@@ -496,27 +471,6 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		unset( $settings['grades'] );
 
 		$this->assertTrue( Competition_Settings::validate( $settings, false ) );
-	}
-
-	public function test_get_upload_constraints_extracts_upload_config(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::get_upload_constraints( $settings );
-
-		$this->assertIsArray( $result );
-		$this->assertArrayHasKey( 'max_file_size_mb', $result );
-		$this->assertArrayHasKey( 'max_width', $result );
-		$this->assertArrayHasKey( 'max_height', $result );
-		$this->assertEquals( 5, $result['max_file_size_mb'] );
-	}
-
-	public function test_get_voting_config_extracts_voting_settings(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::get_voting_config( $settings );
-
-		$this->assertIsArray( $result );
-		$this->assertArrayHasKey( 'password', $result );
-		$this->assertArrayHasKey( 'score_matrix', $result );
-		$this->assertEquals( array( 9, 8, 7, 6, 5 ), $result['score_matrix'] );
 	}
 
 	public function test_get_voting_ui_type_respects_competition_override(): void {

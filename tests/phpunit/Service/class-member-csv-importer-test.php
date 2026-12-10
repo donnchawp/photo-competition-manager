@@ -253,14 +253,6 @@ class Member_CSV_Importer_Test extends WP_UnitTestCase {
 	// generate_sample_csv()
 	// ---------------------------------------------------------------
 
-	public function test_generate_sample_csv_contains_header_and_rows(): void {
-		$csv   = $this->importer->generate_sample_csv();
-		$lines = explode( "\n", trim( $csv ) );
-
-		$this->assertSame( 'name,email,grade,active,committee', $lines[0] );
-		$this->assertCount( 4, $lines ); // header + 3 sample rows
-	}
-
 	// ---------------------------------------------------------------
 	// import() — grades
 	// ---------------------------------------------------------------

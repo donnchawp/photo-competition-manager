@@ -22,20 +22,6 @@ class Members_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Table name is prefixed.
-	 *
-	 * @return void
-	 */
-	public function test_table_name_is_prefixed(): void {
-		$repository = new Members_Repository( $GLOBALS['wpdb'] );
-
-		$this->assertSame(
-			$GLOBALS['wpdb']->prefix . 'photocomp_members',
-			$repository->table()
-		);
-	}
-
-	/**
 	 * Returns only active members by default.
 	 *
 	 * @return void

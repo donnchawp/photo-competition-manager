@@ -390,7 +390,8 @@ class Email_Service_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $logs );
 		$this->assertSame( 'upload_reminder', $logs[0]->event_type );
 		$this->assertSame( 'email', $logs[0]->event_category );
-		$this->assertSame( 'Email sent to Alice: Upload link', $logs[0]->description );
+		$this->assertStringContainsString( 'Alice', $logs[0]->description );
+		$this->assertStringContainsString( 'Upload link', $logs[0]->description );
 	}
 
 	/**

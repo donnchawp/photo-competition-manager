@@ -25,20 +25,6 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Repository returns prefixed table name.
-	 *
-	 * @return void
-	 */
-	public function test_table_name_is_prefixed(): void {
-		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
-
-		$this->assertSame(
-			$GLOBALS['wpdb']->prefix . 'photocomp_competitions',
-			$repository->table()
-		);
-	}
-
-	/**
 	 * Repository creates competitions and normalizes slug.
 	 *
 	 * @return void

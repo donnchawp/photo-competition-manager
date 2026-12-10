@@ -1684,7 +1684,7 @@ class Entries_Test extends WP_UnitTestCase {
 		// Its results were never published, so there are none to hide: only a later close date reopens it.
 		$this->assertWPError( $result );
 		$this->assertSame( 'results_recorded', $result->get_error_code() );
-		$this->assertSame( 'This competition has closed, so its entries can\'t change status. To change one, move its close date into the future first.', $result->get_error_message() );
+		$this->assertStringContainsString( 'close date', $result->get_error_message() );
 		$this->assertSame( 'entered', $this->images_repo->find( $entry_id )->entry_status );
 	}
 

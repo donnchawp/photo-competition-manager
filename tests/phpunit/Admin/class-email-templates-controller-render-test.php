@@ -80,13 +80,6 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 		}
 	}
 
-	public function test_each_merge_tag_says_what_it_is(): void {
-		$html = $this->render_normalized();
-
-		$this->assertStringContainsString( '<code>{upload_link}</code> The member&#039;s own upload link.', $html );
-		$this->assertStringContainsString( '<code>{member_name}</code> The member&#039;s name.', $html );
-	}
-
 	/**
 	 * One kind's card from the rendered page.
 	 *

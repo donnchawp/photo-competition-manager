@@ -11,6 +11,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Archive;
+use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -147,7 +148,7 @@ class Competition_Archive_Test extends WP_UnitTestCase {
 		$images->update_entry_status( $disqualified, 'disqualified' );
 		Workflow_Fixtures::publish_results( $january );
 
-		$ballot = array_column( $images->shuffle_deterministic( $images->find_entered( $january, 'colour' ), $january, 'colour' ), 'id' );
+		$ballot = array_column( ( new Competition_Workflow() )->in_run( $this->competitions->find( $january ), 'colour' ), 'id' );
 
 		$this->assertSame( array_map( 'intval', $ballot ), $this->shown( $january )['Colour'] );
 		$this->assertEqualsCanonicalizing( $colour, $this->shown( $january )['Colour'], 'only entered images' );
