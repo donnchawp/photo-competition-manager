@@ -297,13 +297,34 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		return json_decode( $matches[1] ?? 'null', true ) ?? array();
 	}
 
+	/**
+	 * An attribute of the first form field with a given name.
+	 *
+	 * @param string $html      Rendered output.
+	 * @param string $name      Field name.
+	 * @param string $attribute Attribute to read.
+	 * @return string|null Null when there's no such field or attribute.
+	 */
+	private function field_attribute( string $html, string $name, string $attribute ): ?string {
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		while ( $tags->next_tag( 'input' ) ) {
+			if ( $name === $tags->get_attribute( 'name' ) ) {
+				$value = $tags->get_attribute( $attribute );
+				return is_string( $value ) ? $value : null;
+			}
+		}
+		return null;
+	}
+
 	public function test_the_upload_page_has_a_live_region_for_the_drag_and_drop_results(): void {
 		$_GET['token'] = $this->issue_token( true );
 
 		$output = $this->shortcode->render( array() );
 
 		// Screen readers announce only what's written into a live region already on the page.
-		$this->assertStringContainsString( '<div class="photo-comp-upload-status" role="status" aria-atomic="false"></div>', $output );
+		$tags = new \WP_HTML_Tag_Processor( $output );
+		$this->assertTrue( $tags->next_tag( array( 'class_name' => 'photo-comp-upload-status' ) ), 'No status region' );
+		$this->assertSame( 'status', $tags->get_attribute( 'role' ) );
 	}
 
 	public function test_submission_delete_form_uses_two_tap_confirmation(): void {
@@ -321,7 +342,8 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$output = $this->shortcode->render( array() );
 
 		// The delete flag is a hidden field so disabling the button on submit cannot drop it.
-		$this->assertStringContainsString( '<input type="hidden" name="photo_competition_delete" value="1" />', $output );
+		$this->assertSame( 'hidden', $this->field_attribute( $output, 'photo_competition_delete', 'type' ) );
+		$this->assertSame( '1', $this->field_attribute( $output, 'photo_competition_delete', 'value' ) );
 		$this->assertStringContainsString( 'photo-comp-delete-button', $output );
 		$this->assertStringContainsString( 'data-confirm-label="Tap again to delete"', $output );
 		$this->assertTrue( wp_script_is( 'photo-comp-delete-confirm', 'enqueued' ) );

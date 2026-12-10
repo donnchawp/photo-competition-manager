@@ -66,7 +66,7 @@ describe( 'voting validation', () => {
 		voteFor( 1 );
 
 		expect( counter().textContent ).toBe( 'You have voted for 1 of 3 images. Please vote for all images before submitting.' );
-		expect( counter().querySelector( 'p' ).className ).toBe( 'vote-counter-incomplete' );
+		expect( counter().querySelector( 'p' ).classList.contains( 'vote-counter-incomplete' ) ).toBe( true );
 	} );
 
 	it( 'says when every image has a vote', () => {
@@ -74,7 +74,7 @@ describe( 'voting validation', () => {
 		voteFor( 2 );
 
 		expect( counter().textContent ).toBe( '✓ All 2 images have been voted for.' );
-		expect( counter().querySelector( 'p' ).className ).toBe( 'vote-counter-complete' );
+		expect( counter().querySelector( 'p' ).classList.contains( 'vote-counter-complete' ) ).toBe( true );
 	} );
 
 	it( 'says how many votes are missing, in the plural', () => {

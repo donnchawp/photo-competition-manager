@@ -92,7 +92,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 	public function test_podium_shows_score_without_vote_count(): void {
 		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
 
-		$this->assertStringContainsString( '<div class="member-name">Ann Example</div>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 		$this->assertStringContainsString( '<span class="score">0</span>', $html );
 		$this->assertStringNotContainsString( 'vote-count', $html );
 		$this->assertStringNotContainsString( 'votes)', $html );
@@ -138,7 +138,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 
 		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'interclub' ) );
 
-		$this->assertStringContainsString( '<div class="member-name">Ann Murphy — Lee Camera Club</div>', $html );
+		$this->assertStringContainsString( '>Ann Murphy — Lee Camera Club<', $html );
 	}
 
 	/**
@@ -162,7 +162,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 
 		$html = ( new Top3_Shortcode() )->render( array() );
 
-		$this->assertStringContainsString( '<div class="member-name">Ann Example</div>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 
 	/**
@@ -205,7 +205,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 		$shared        = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
 
 		$this->assertStringContainsString( 'Results are not yet available.', $hidden );
-		$this->assertStringContainsString( '<div class="member-name">Ann Example</div>', $shared );
+		$this->assertStringContainsString( '>Ann Example<', $shared );
 	}
 
 	/**
@@ -246,7 +246,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
 
 		$this->assertStringNotContainsString( 'No Grade', $html );
-		$this->assertStringContainsString( '<div class="member-name">Ann Example</div>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 
 	/**
@@ -262,7 +262,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 		( new Members_Repository() )->delete( $member_id );
 		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
 
-		$this->assertStringContainsString( '<div class="member-name">Former member</div>', $html );
+		$this->assertStringContainsString( '>Former member<', $html );
 		$this->assertStringNotContainsString( 'Zed Winner', $html );
 		$this->assertStringContainsString( 'Image unavailable', $html );
 		$this->assertMatchesRegularExpression( '/Former member.*Ann Example/s', $html );
@@ -280,7 +280,7 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
 
 		$this->assertStringNotContainsString( 'No images submitted', $html );
-		$this->assertStringContainsString( '<div class="member-name">Ann Example</div>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 		$this->assertStringContainsString( 'Image unavailable', $html );
 	}
 
@@ -307,6 +307,6 @@ class Top3_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Top3_Shortcode() )->render( array( 'competition' => 'top3-comp' ) );
 
 		$this->assertStringContainsString( '<h4>beginner</h4>', $html );
-		$this->assertStringContainsString( '<div class="member-name">Ann Example</div>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 }

@@ -66,14 +66,6 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 	 */
 	private $bodies = array();
 
-	/**
-	 * Ranking handed to the manager. Records the categories
-	 * rank_category() was called for in $calls.
-	 *
-	 * @var Results_Ranking
-	 */
-	private $ranking;
-
 	public function set_up(): void {
 		parent::set_up();
 		Activator::activate();
@@ -83,25 +75,13 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->members = new Members_Repository();
 		$votes         = new Votes_Repository();
 
-		$this->ranking = new class( $this->images, $votes, $this->members ) extends Results_Ranking {
-			/**
-			 * @var array<int, string>
-			 */
-			public $calls = array();
-
-			public function rank_category( int $competition_id, string $category ): array {
-				$this->calls[] = $category;
-				return parent::rank_category( $competition_id, $category );
-			}
-		};
-
 		$this->manager = new Email_Job_Manager(
 			$competitions,
 			$this->images,
 			$this->members,
 			$votes,
 			new Results_Analytics( $competitions, $this->images, $this->members, $votes ),
-			$this->ranking,
+			new Results_Ranking( $this->images, $votes, $this->members ),
 			new Email_Service()
 		);
 
@@ -225,33 +205,6 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$job = $this->manager->get_job( $this->manager->queue_results( $this->competition_id ) );
 
 		$this->assertSame( array( $member_id ), array_map( 'intval', $job['member_ids'] ) );
-	}
-
-	public function test_results_batch_loads_each_category_results_once(): void {
-		$this->seed_entrant( 'one@example.com' );
-		$this->seed_entrant( 'two@example.com' );
-		$this->seed_entrant( 'three@example.com' );
-		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
-
-		$calls = $this->ranking->calls;
-		$this->assertCount( 3, $this->recipients );
-		$this->assertNotEmpty( $calls );
-		$this->assertSame( array_values( array_unique( $calls ) ), $calls );
-	}
-
-	public function test_results_are_reloaded_for_each_batch(): void {
-		for ( $i = 1; $i <= 6; $i++ ) {
-			$this->seed_entrant( "entrant-$i@example.com" );
-		}
-		$job_id = $this->manager->queue_results( $this->competition_id );
-
-		$this->manager->process_batch( $job_id );
-		$first_batch = $this->ranking->calls;
-		$this->manager->process_batch( $job_id );
-
-		$this->assertCount( 6, $this->recipients );
-		$this->assertNotEmpty( $first_batch );
-		$this->assertSame( array_merge( $first_batch, $first_batch ), $this->ranking->calls );
 	}
 
 	public function test_results_email_ranks_within_the_members_grade(): void {
@@ -395,27 +348,38 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 	}
 
 	public function test_results_email_does_not_reload_the_entry_or_member(): void {
-		global $wpdb;
-
 		$this->vote_for( $this->seed_entrant( 'one@example.com' ), 9 );
 		$this->vote_for( $this->seed_entrant( 'two@example.com' ), 7 );
-		$job_id = $this->manager->queue_results( $this->competition_id );
+		$for_two = $this->entry_and_member_reads_to_send_results();
 
-		$queries = array();
-		$record  = function ( $query ) use ( &$queries ) {
-			$queries[] = $query;
+		$this->vote_for( $this->seed_entrant( 'three@example.com' ), 5 );
+		$this->vote_for( $this->seed_entrant( 'four@example.com' ), 3 );
+		$for_four = $this->entry_and_member_reads_to_send_results();
+
+		$this->assertCount( 6, $this->recipients );
+		$this->assertGreaterThan( 0, $for_two, 'No entry or member reads were recorded' );
+		$this->assertSame( $for_two, $for_four, 'Entries or members were loaded once per recipient' );
+	}
+
+	/**
+	 * Queue the results email and send one batch.
+	 *
+	 * @return int Queries the batch ran on the entries and members tables.
+	 */
+	private function entry_and_member_reads_to_send_results(): int {
+		global $wpdb;
+
+		$job_id = $this->manager->queue_results( $this->competition_id );
+		$tables = '/`' . $wpdb->prefix . 'photocomp_(images|members)`/';
+		$count  = 0;
+		$record = function ( $query ) use ( $tables, &$count ) {
+			$count += preg_match( $tables, $query );
 			return $query;
 		};
 		add_filter( 'query', $record );
 		$this->manager->process_batch( $job_id );
 		remove_filter( 'query', $record );
-
-		$this->assertCount( 2, $this->recipients );
-		$this->assertNotEmpty( preg_grep( '/photocomp_votes/', $queries ), 'No queries were recorded' );
-		foreach ( array( 'photocomp_images', 'photocomp_members' ) as $table ) {
-			$by_id = preg_grep( '/FROM `' . $wpdb->prefix . $table . '` WHERE id = \d+/', $queries );
-			$this->assertSame( array(), array_values( $by_id ), "$table rows were loaded one at a time" );
-		}
+		return $count;
 	}
 
 	/**

@@ -398,7 +398,7 @@ describe( 'drag-and-drop upload', () => {
 		await sendTwoWithFirstUploaded();
 		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, uploaded ) );
 
-		expect( summary().className ).toBe( 'success' );
+		expect( summary().classList.contains( 'success' ) ).toBe( true );
 		expect( summary().textContent ).toBe( 'Successfully uploaded 2 images.' );
 	} );
 

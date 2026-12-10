@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Public_Results;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
@@ -411,8 +412,7 @@ class Activator_Test extends WP_UnitTestCase {
 
 		// The plain key has the unique key's name, so it goes in the same
 		// statement: dbDelta would try to add a second key with that name.
-		$replaced = preg_grep( '/^ALTER TABLE `?\w*photocomp_voting_tokens`? DROP INDEX `?member_competition_category`?, ADD UNIQUE KEY `?member_competition_category`? \(`?member_id`?, `?competition_id`?, `?category`?\)$/i', $this->ddl );
-		$this->assertCount( 1, $replaced, implode( "\n", $this->ddl ) );
+		$this->assertCount( 1, $this->alters( 'photocomp_voting_tokens', 'DROP INDEX', 'UNIQUE', 'member_competition_category' ), implode( "\n", $this->ddl ) );
 		// The swallowed ALTER means the key never appears, so the upgrade
 		// stops there and runs again on the next request.
 		$this->assertSame( 5, (int) get_option( 'photo_comp_db_version' ) );
@@ -428,8 +428,7 @@ class Activator_Test extends WP_UnitTestCase {
 		// Dropping a key that isn't there would fail every time, so the
 		// upgrade would never finish.
 		$this->assertSame( array(), preg_grep( '/DROP INDEX/i', $this->ddl ), implode( "\n", $this->ddl ) );
-		$added = preg_grep( '/^ALTER TABLE `?\w*photocomp_voting_tokens`? ADD UNIQUE KEY `?member_competition_category`? \(`?member_id`?, `?competition_id`?, `?category`?\)$/i', $this->ddl );
-		$this->assertCount( 1, $added, implode( "\n", $this->ddl ) );
+		$this->assertCount( 1, $this->alters( 'photocomp_voting_tokens', 'UNIQUE', 'member_competition_category' ), implode( "\n", $this->ddl ) );
 	}
 
 	public function test_upgrade_to_6_leaves_voting_tokens_with_the_unique_key_alone(): void {
@@ -581,32 +580,32 @@ class Activator_Test extends WP_UnitTestCase {
 
 		Activator::maybe_upgrade();
 
-		$this->assertCount( 1, preg_grep( '/^ALTER TABLE `?\w*photocomp_images`? DROP COLUMN `?score`?$/i', $this->ddl ), implode( "\n", $this->ddl ) );
+		$this->assertCount( 1, $this->alters( 'photocomp_images', 'DROP COLUMN', 'score' ), implode( "\n", $this->ddl ) );
 		// The swallowed ALTER leaves the column, so the step runs again on the next request.
 		$this->assertSame( 6, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
 	public function test_upgrade_to_9_creates_a_missing_judge_table(): void {
-		global $wpdb;
-		$this->record_ddl();
-		$judges = "{$wpdb->prefix}photocomp_judges";
+		// A 0.3.0 site has no judges table. Dropping the real one would end
+		// the test's transaction, so every query is pointed at a table that
+		// doesn't exist yet. The test suite makes the table it creates temporary.
+		$table          = ( new Judges_Repository() )->table();
+		$this->shadowed = $table . '_missing';
 		add_filter(
 			'query',
-			function ( $query ) use ( $judges ) {
-				// Make the judges table look missing to SHOW TABLES.
-				return false !== strpos( $query, 'SHOW TABLES LIKE' ) && false !== strpos( $query, $judges ) ? 'SELECT NULL WHERE 1 = 0' : $query;
-			},
-			20
+			function ( $query ) use ( $table ) {
+				return preg_replace( '/\b' . $table . '\b/', $this->shadowed, $query );
+			}
 		);
+		$this->record_ddl();
 		update_option( 'photo_comp_db_version', 8 );
 
 		Activator::maybe_upgrade();
 
-		// dbDelta compares each table against its schema, so it describes both judge tables.
-		$this->assertCount( 1, preg_grep( '/^DESCRIBE `?\w*photocomp_judges`?;?$/i', $this->ddl ), implode( "\n", $this->ddl ) );
-		$this->assertCount( 1, preg_grep( '/^DESCRIBE `?\w*photocomp_competition_judges`?;?$/i', $this->ddl ) );
-		// The table still looks missing, so the step runs again on the next request.
-		$this->assertSame( 8, (int) get_option( 'photo_comp_db_version' ) );
+		$judges   = new Judges_Repository();
+		$judge_id = $judges->create( 'Ann Judge', 'ann@example.com' );
+		$this->assertIsInt( $judge_id );
+		$this->assertSame( 'Ann Judge', $judges->find( $judge_id )->name );
 	}
 
 	public function test_upgrade_to_9_leaves_existing_judge_tables_alone(): void {
@@ -936,9 +935,7 @@ class Activator_Test extends WP_UnitTestCase {
 		global $wpdb;
 		$this->shadow_v15_members_and_types();
 		update_option( 'photo_comp_db_version', 15 );
-		$broken = function ( $query ) {
-			return str_starts_with( $query, 'SELECT t.member_id' ) ? 'SELECT * FROM no_such_table_pcm' : $query;
-		};
+		$broken = $this->break_reads_of( $wpdb->prefix . 'photocomp_member_types' );
 		add_filter( 'query', $broken );
 		$suppress = $wpdb->suppress_errors( true );
 
@@ -957,10 +954,7 @@ class Activator_Test extends WP_UnitTestCase {
 		global $wpdb;
 		$this->shadow_v15_members_and_types();
 		update_option( 'photo_comp_db_version', 15 );
-		$types_table = $wpdb->prefix . 'photocomp_competition_types';
-		$broken      = function ( $query ) use ( $types_table ) {
-			return str_starts_with( $query, "SELECT * FROM `{$types_table}` ORDER BY name" ) ? 'SELECT * FROM no_such_table_pcm' : $query;
-		};
+		$broken = $this->break_reads_of( $wpdb->prefix . 'photocomp_competition_types' );
 		add_filter( 'query', $broken );
 		$suppress = $wpdb->suppress_errors( true );
 
@@ -1216,7 +1210,7 @@ class Activator_Test extends WP_UnitTestCase {
 
 		Activator::maybe_upgrade();
 
-		$replaced = preg_grep( '/^ALTER TABLE `?\w*photocomp_upload_tokens`? DROP INDEX `?member_competition`?, ADD UNIQUE KEY `?member_competition`? \(`?member_id`?, `?competition_id`?\)$/i', $this->ddl );
+		$replaced = $this->alters( 'photocomp_upload_tokens', 'DROP INDEX', 'UNIQUE', 'member_competition' );
 		$this->assertCount( 1, $replaced, implode( "\n", $this->ddl ) );
 		$this->assertSame( $tokens, array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id', $this->shadowed ) ) ) );
 		// The swallowed ALTER means the key never appears, so the upgrade
@@ -1234,7 +1228,7 @@ class Activator_Test extends WP_UnitTestCase {
 		// Dropping a key that isn't there would fail every time, so the
 		// upgrade would never finish.
 		$this->assertSame( array(), preg_grep( '/DROP INDEX/i', $this->ddl ), implode( "\n", $this->ddl ) );
-		$added = preg_grep( '/^ALTER TABLE `?\w*photocomp_upload_tokens`? ADD UNIQUE KEY `?member_competition`? \(`?member_id`?, `?competition_id`?\)$/i', $this->ddl );
+		$added = $this->alters( 'photocomp_upload_tokens', 'UNIQUE', 'member_competition' );
 		$this->assertCount( 1, $added, implode( "\n", $this->ddl ) );
 	}
 
@@ -1500,6 +1494,43 @@ class Activator_Test extends WP_UnitTestCase {
 				}
 
 				return 0 === stripos( ltrim( $query ), 'ALTER TABLE' ) ? 'SELECT 1' : $query;
+			}
+		);
+	}
+
+	/**
+	 * A query filter that makes every SELECT from a table fail.
+	 *
+	 * @param string $table Table name.
+	 * @return callable
+	 */
+	private function break_reads_of( string $table ): callable {
+		return function ( $query ) use ( $table ) {
+			return preg_match( '/^\s*SELECT\b.*`' . $table . '`/is', $query ) ? 'SELECT * FROM no_such_table_pcm' : $query;
+		};
+	}
+
+	/**
+	 * The ALTER TABLE statements the upgrade tried on a table that hold
+	 * every one of the parts given, ignoring case.
+	 *
+	 * @param string $table Table name without the prefix.
+	 * @param string ...$parts Text each statement must hold.
+	 * @return array<string>
+	 */
+	private function alters( string $table, string ...$parts ): array {
+		return array_filter(
+			$this->ddl,
+			function ( $query ) use ( $table, $parts ) {
+				if ( ! preg_match( '/^ALTER TABLE `?\w*' . $table . '\b/i', $query ) ) {
+					return false;
+				}
+				foreach ( $parts as $part ) {
+					if ( false === stripos( $query, $part ) ) {
+						return false;
+					}
+				}
+				return true;
 			}
 		);
 	}

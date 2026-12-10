@@ -19,6 +19,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
@@ -29,6 +30,7 @@ use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
+use WP_Error;
 
 use function PhotoCompetitionManager\Support\utc_time;
 
@@ -1242,15 +1244,31 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_grades_panel_says_when_the_results_could_not_be_recorded(): void {
 		$this->seed_member_with_image( $this->competition_id, 'colour' );
-		$fail_record = static function ( $query ) {
-			return 0 === strpos( $query, 'DELETE' ) && false !== strpos( $query, 'photocomp_recorded_results' ) ? '' : $query;
+		$votes   = new Votes_Repository();
+		$record  = new class() extends Recorded_Results_Repository {
+			/**
+			 * Refuse to record.
+			 *
+			 * @param array $rows Rows to record.
+			 * @return WP_Error
+			 */
+			public function insert( array $rows ) {
+				return new WP_Error( 'record_failed', 'The disk is full.' );
+			}
 		};
-		add_filter( 'query', $fail_record );
+		$ranking = new Results_Ranking( $this->images, $votes, $this->members, null, null, $record );
+		$analytics        = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
+		$this->controller = new Results_Controller(
+			$this->competitions,
+			$this->images,
+			$this->members,
+			$votes,
+			$analytics,
+			$ranking,
+			new Email_Job_Manager( $this->competitions, $this->images, $this->members, $votes, $analytics, $ranking, new Email_Service() )
+		);
 
-		$html = $this->render_screen( $this->competition_id );
-		remove_filter( 'query', $fail_record );
-
-		$this->assertStringContainsString( 'Could not record the results.', $html );
+		$this->assertStringContainsString( 'The disk is full.', $this->render_screen( $this->competition_id ) );
 	}
 
 	/**

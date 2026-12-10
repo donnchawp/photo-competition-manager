@@ -109,7 +109,10 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_list_with_one_type_has_no_delete(): void {
 		$id = $this->types->create( 'Individual', $this->settings( 'colour' ) );
 
-		$this->assert_matches_snapshot( 'list-one-type', array( $id ) );
+		$html = $this->render_normalized( array( $id ) );
+
+		$this->assertStringContainsString( 'type_action=edit', $html );
+		$this->assertStringNotContainsString( 'type_action=delete', $html );
 	}
 
 	public function test_render_list_with_types(): void {

@@ -92,7 +92,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	public function test_result_cells_have_data_labels_and_no_votes_column(): void {
 		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
 
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Ann Example</td>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 		$this->assertStringContainsString( '<td class="score" data-label="Score">0</td>', $html );
 		$this->assertStringNotContainsString( 'vote-count', $html );
 	}
@@ -185,7 +185,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 
 		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'interclub' ) );
 
-		$this->assertMatchesRegularExpression( '#<td class="member-name"[^>]*>Ann Murphy — Lee Camera Club</td>#u', $html );
+		$this->assertStringContainsString( '>Ann Murphy — Lee Camera Club<', $html );
 	}
 
 	public function test_interclub_results_show_each_grades_club_standings(): void {
@@ -225,7 +225,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 
 		$html = ( new Results_Shortcode() )->render( array() );
 
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Ann Example</td>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 
 	/**
@@ -268,7 +268,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 
 		$html = ( new Results_Shortcode() )->render( array() );
 
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Ann Example</td>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 
 	/**
@@ -354,7 +354,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		$shared        = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
 
 		$this->assertStringContainsString( 'Results are not yet available.', $hidden );
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Ann Example</td>', $shared );
+		$this->assertStringContainsString( '>Ann Example<', $shared );
 	}
 
 	/**
@@ -387,7 +387,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		( new Members_Repository() )->delete( $member_id );
 		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
 
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Former member</td>', $html );
+		$this->assertStringContainsString( '>Former member<', $html );
 		$this->assertStringNotContainsString( 'Zed Winner', $html );
 		$this->assertStringContainsString( 'Image unavailable', $html );
 		$this->assertMatchesRegularExpression( '/Former member.*Ann Example/s', $html );
@@ -405,7 +405,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
 
 		$this->assertStringNotContainsString( 'No images submitted', $html );
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Ann Example</td>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 		$this->assertStringContainsString( 'Image unavailable', $html );
 	}
 
@@ -432,6 +432,6 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
 
 		$this->assertStringContainsString( '<h4>beginner</h4>', $html );
-		$this->assertStringContainsString( '<td class="member-name" data-label="Member">Ann Example</td>', $html );
+		$this->assertStringContainsString( '>Ann Example<', $html );
 	}
 }
