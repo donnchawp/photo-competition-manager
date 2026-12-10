@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Tests\Install;
 
 use PhotoCompetitionManager\Install\Activator;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Public_Results;
@@ -38,6 +39,13 @@ class Activator_Test extends WP_UnitTestCase {
 	private $shadowed = '';
 
 	/**
+	 * Further tables hidden behind temporary ones, for tests that hide two.
+	 *
+	 * @var array<string>
+	 */
+	private $also_shadowed = array();
+
+	/**
 	 * Schema queries the upgrade ran, or tried to: ALTER TABLE is swallowed.
 	 *
 	 * @var array<string>
@@ -54,6 +62,9 @@ class Activator_Test extends WP_UnitTestCase {
 
 		if ( '' !== $this->shadowed ) {
 			$wpdb->query( "DROP TEMPORARY TABLE {$this->shadowed}" );
+		}
+		foreach ( $this->also_shadowed as $table ) {
+			$wpdb->query( "DROP TEMPORARY TABLE {$table}" );
 		}
 
 		parent::tearDown();
@@ -585,16 +596,24 @@ class Activator_Test extends WP_UnitTestCase {
 		$this->assertSame( 6, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
-	public function test_upgrade_to_9_creates_a_missing_judge_table(): void {
-		// A 0.3.0 site has no judges table. Dropping the real one would end
-		// the test's transaction, so every query is pointed at a table that
-		// doesn't exist yet. The test suite makes the table it creates temporary.
-		$table          = ( new Judges_Repository() )->table();
-		$this->shadowed = $table . '_missing';
+	public function test_upgrade_to_9_creates_the_missing_judge_tables(): void {
+		$competition_id = $this->competition_with_an_entry( 'Judged', -8, -7 );
+		// A 0.3.0 site has neither judge table. Dropping the real ones would
+		// end the test's transaction, so every query is pointed at tables
+		// that don't exist yet. The test suite makes the tables it creates
+		// temporary.
+		$judges_table        = ( new Judges_Repository() )->table();
+		$assignments_table   = ( new Competition_Judges_Repository() )->table();
+		$this->shadowed      = $judges_table . '_missing';
+		$this->also_shadowed = array( $assignments_table . '_missing' );
 		add_filter(
 			'query',
-			function ( $query ) use ( $table ) {
-				return preg_replace( '/\b' . $table . '\b/', $this->shadowed, $query );
+			function ( $query ) use ( $judges_table, $assignments_table ) {
+				return preg_replace(
+					array( '/\b' . $judges_table . '\b/', '/\b' . $assignments_table . '\b/' ),
+					array( $this->shadowed, $this->also_shadowed[0] ),
+					$query
+				);
 			}
 		);
 		$this->record_ddl();
@@ -602,10 +621,14 @@ class Activator_Test extends WP_UnitTestCase {
 
 		Activator::maybe_upgrade();
 
-		$judges   = new Judges_Repository();
-		$judge_id = $judges->create( 'Ann Judge', 'ann@example.com' );
+		$judge_id = ( new Judges_Repository() )->create( 'Ann Judge', 'ann@example.com' );
 		$this->assertIsInt( $judge_id );
-		$this->assertSame( 'Ann Judge', $judges->find( $judge_id )->name );
+		$assignments = new Competition_Judges_Repository();
+		$this->assertIsString( $assignments->assign( $competition_id, $judge_id ) );
+		$this->assertSame( array( 'Ann Judge' ), wp_list_pluck( $assignments->judges_for( $competition_id ), 'name' ) );
+		// Temporary tables don't show up in SHOW TABLES, so the tables still
+		// look missing and the step runs again on the next request.
+		$this->assertSame( 8, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
 	public function test_upgrade_to_9_leaves_existing_judge_tables_alone(): void {

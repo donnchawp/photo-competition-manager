@@ -441,26 +441,35 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Share links that a named competition with hidden results is given.
+	 *
+	 * @return array<string, array{string, bool}>
+	 */
+	public static function share_link_cases(): array {
+		return array(
+			'no share link'          => array( '', false ),
+			'another share link'     => array( 'wrong-hash', false ),
+			'share link in capitals' => array( 'SHARE-HASH', false ),
+			'its own share link'     => array( 'share-hash', true ),
+		);
+	}
+
+	/**
 	 * A named competition with hidden results shows them only with its
 	 * share link.
+	 *
+	 * @dataProvider share_link_cases
+	 *
+	 * @param string $share Share link hash in the request.
+	 * @param bool   $shown Whether the results are shown.
 	 */
-	public function test_named_competition_shows_hidden_results_only_with_its_share_link(): void {
+	public function test_named_competition_shows_hidden_results_only_with_its_share_link( string $share, bool $shown ): void {
 		$this->hide_results( 'share-hash' );
-		$shown = array();
-		foreach ( array( '', 'wrong-hash', 'SHARE-HASH', 'share-hash' ) as $hash ) {
-			$_GET['share']  = $hash;
-			$shown[ $hash ] = str_contains( ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) ), '>Ann Example<' );
-		}
+		$_GET['share'] = $share;
 
-		$this->assertSame(
-			array(
-				''           => false,
-				'wrong-hash' => false,
-				'SHARE-HASH' => false,
-				'share-hash' => true,
-			),
-			$shown
-		);
+		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
+
+		$this->assertSame( $shown, str_contains( $html, '>Ann Example<' ) );
 	}
 
 	/**
