@@ -8,9 +8,11 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Member_Entries;
+use PhotoCompetitionManager\Support\Image_Processor;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -37,6 +39,20 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private $bob;
+
+	/**
+	 * Thumbnail the test wrote, if any.
+	 *
+	 * @var string
+	 */
+	private $written_file = '';
+
+	public function tearDown(): void {
+		if ( '' !== $this->written_file && file_exists( $this->written_file ) ) {
+			unlink( $this->written_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+		parent::tearDown();
+	}
 
 	public function setUp(): void {
 		parent::setUp();
@@ -170,6 +186,7 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	public function test_entries_in_an_archived_competition_are_listed_without_their_image(): void {
 		$archived = $this->competition( 'archived', '2026-01-01 00:00:00' );
 		$entry    = Entry_Fixtures::insert_entry( $archived, 'colour', $this->ann, array( 9 ) );
+		$this->write_thumbnail( 'archived', $entry );
 		Workflow_Fixtures::publish_results( $archived );
 		$this->competitions->archive( $archived );
 
@@ -178,5 +195,19 @@ class Member_Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $entry ), $this->listed( $this->ann ) );
 		$this->assertSame( 1, $entries[0]->position );
 		$this->assertSame( '', $entries[0]->thumb );
+	}
+
+	/**
+	 * Write an entry's thumbnail, so only the archived rule can leave it out.
+	 *
+	 * @param string $slug     Competition slug.
+	 * @param int    $entry_id Entry ID.
+	 */
+	private function write_thumbnail( string $slug, int $entry_id ): void {
+		$entry  = ( new Images_Repository() )->find( $entry_id );
+		$folder = trailingslashit( wp_upload_dir()['basedir'] ) . 'competitions/' . $slug . '/' . $entry->category;
+		wp_mkdir_p( $folder );
+		$this->written_file = $folder . '/' . Image_Processor::get_thumbnail_filename( $entry->filename );
+		file_put_contents( $this->written_file, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 }
