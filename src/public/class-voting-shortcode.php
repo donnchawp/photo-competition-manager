@@ -450,9 +450,39 @@ class Voting_Shortcode {
 		);
 
 		ob_start();
-		$this->render_voting_interface( $competition, $this->refused_notice(), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
+		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $competition, $settings, $open_categories, $category, $voter ), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
 		$output = ob_get_clean();
 		return $output ? $output : '';
+	}
+
+	/**
+	 * Tell a judge which other open categories wait for their scores, so
+	 * one shown at a time doesn't read as the only one open.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object   $competition     Competition object.
+	 * @param array    $settings        Competition settings.
+	 * @param string[] $open_categories Slugs of the categories taking votes.
+	 * @param string   $category        Slug of the category shown.
+	 * @param Voter    $voter           The judge.
+	 * @return string The notice, or '' when nothing else waits.
+	 */
+	private function judge_next_notice( object $competition, array $settings, array $open_categories, string $category, Voter $voter ): string {
+		$labels = wp_list_pluck( Competition_Settings::get_categories( $settings ), 'label', 'slug' );
+		$next   = array();
+		foreach ( $open_categories as $open ) {
+			if ( $open !== $category && ! $this->ballots->has_cast( $competition, $open, $voter ) ) {
+				$next[] = $labels[ $open ] ?? $open;
+			}
+		}
+
+		if ( ! $next ) {
+			return '';
+		}
+
+		/* translators: 1: Category shown, 2: List of categories still to score */
+		return '<p class="notice">' . esc_html( sprintf( __( 'After %1$s, you\'ll score %2$s on this same link.', 'photo-competition-manager' ), $labels[ $category ] ?? $category, wp_sprintf( '%l', $next ) ) ) . '</p>';
 	}
 
 	/**

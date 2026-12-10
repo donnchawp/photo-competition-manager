@@ -832,6 +832,24 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( 2, $this->vote_count() );
 	}
 
+	public function test_a_judge_is_told_which_open_categories_wait_after_this_one(): void {
+		$token    = $this->make_judged_with_judge();
+		$repo     = new Competitions_Repository();
+		$settings = json_decode( $this->competition->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$repo->update( (int) $this->competition->id, array( 'settings' => $settings ) );
+		$this->set_open_categories( array( 'colour', 'mono' ) );
+		$this->view_page();
+		$_GET['judge'] = $token;
+
+		$this->assertStringContainsString( 'Mono', $this->shortcode->render() );
+
+		$this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 5 ) );
+		$_POST = array();
+		$this->assertStringNotContainsString( 'Colour', $this->shortcode->render() );
+	}
+
 	public function test_judge_page_uses_scoring_wording_and_member_page_keeps_voting_wording(): void {
 		$token = $this->make_judged_with_judge();
 		$this->view_page();
