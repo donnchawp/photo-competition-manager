@@ -10,6 +10,9 @@
  * Uses the competition's real results (top 10 per category and grade).
  * Picks live in the browser only; nothing is saved. Loaded only with WP_DEBUG.
  *
+ * Verdict (2026-12-10, maintainer): variant A, award slots above a grid of
+ * the top-scoring images. B and C stay here for reference only.
+ *
  * @package PhotoCompetitionManager
  */
 
