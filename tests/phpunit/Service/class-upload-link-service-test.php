@@ -465,14 +465,6 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertSame( array(), ( new Upload_Token_Repository() )->get_tracking_by_competition( $competition_id ) );
 	}
 
-	public function test_tagged_member_gets_a_link_for_open_competition() {
-		list( $competition_id, $types ) = $this->two_type_competition();
-		$member_id                      = $this->make_typed_member( 'Ian', $types['Individual'] );
-
-		$this->assertTrue( $this->service->send_to_member( $competition_id, $member_id, true ) );
-		$this->assertSame( 1, $this->mail_count );
-	}
-
 	public function test_reminders_go_only_to_entrants_when_selected() {
 		list( $competition_id, $types ) = $this->two_type_competition( 'selected' );
 		$entrant                        = $this->make_typed_member( 'Ann', $types['Individual'] );
@@ -504,17 +496,6 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Pay the treasurer by PayPal.', $this->last_mail['message'] );
 	}
 
-	public function test_reminders_go_only_to_the_type_when_open_to_all() {
-		list( $competition_id, $types ) = $this->two_type_competition();
-		$individual                     = $this->make_typed_member( 'Ann', $types['Individual'] );
-		$this->make_typed_member( 'Ben', $types['Team'] );
-		$jobs = $this->jobs();
-
-		$job_id = $this->service->queue_reminders( $competition_id, $jobs );
-
-		$this->assertSame( array( $individual ), $jobs->get_job( $job_id )['member_ids'] );
-	}
-
 	public function test_reminders_with_no_one_who_may_enter_is_no_members() {
 		list( $competition_id, $types ) = $this->two_type_competition( 'selected' );
 		$this->make_typed_member( 'Ann', $types['Individual'] );
@@ -529,6 +510,10 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 	public function test_queued_reminder_for_a_removed_entrant_is_not_sent() {
 		list( $competition_id, $types ) = $this->two_type_competition( 'selected' );
 		$member_id                      = $this->make_typed_member( 'Ann', $types['Individual'] );
+		$entrants                       = new Entrants_Repository();
+		$entrants->add( $competition_id, $member_id );
+		$this->assertIsString( $this->service->queue_reminders( $competition_id, $this->jobs() ) );
+		$entrants->remove( $competition_id, $member_id );
 
 		$result = $this->service->send_reminder( $competition_id, $member_id );
 

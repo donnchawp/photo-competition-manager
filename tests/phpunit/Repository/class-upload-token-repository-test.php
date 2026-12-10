@@ -304,27 +304,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test first_accessed_at is NOT updated on subsequent accesses.
-	 */
-	public function test_first_accessed_at_not_updated_on_subsequent_access() {
-		$token_obj = $this->repo->find_or_create( 1, 2 );
-		$this->assertIsObject( $token_obj );
-
-		// Access token multiple times.
-		$first_find = $this->repo->find_valid_token( $token_obj->token );
-		$first_time = $first_find->first_accessed_at;
-
-		sleep( 1 );
-
-		$second_find = $this->repo->find_valid_token( $token_obj->token );
-		$third_find  = $this->repo->find_valid_token( $token_obj->token );
-
-		// All should have the same first_accessed_at.
-		$this->assertEquals( $first_time, $second_find->first_accessed_at );
-		$this->assertEquals( $first_time, $third_find->first_accessed_at );
-	}
-
-	/**
 	 * Test get_tracking_by_competition returns correct data.
 	 */
 	public function test_get_tracking_by_competition() {

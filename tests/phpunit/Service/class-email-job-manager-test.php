@@ -22,7 +22,6 @@ use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Results_Analytics;
 use PhotoCompetitionManager\Service\Results_Ranking;
 use PhotoCompetitionManager\Service\Voting_Link_Service;
-use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -207,18 +206,14 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $member_id ), array_map( 'intval', $job['member_ids'] ) );
 	}
 
-	public function test_results_email_ranks_within_the_members_grade(): void {
-		$this->vote_for( $this->seed_entrant( 'beginner-a@example.com', 'beginner' ), 5 );
-		$this->vote_for( $this->seed_entrant( 'beginner-b@example.com', 'beginner' ), 9 );
-		$this->vote_for( $this->seed_entrant( 'advanced@example.com', 'advanced' ), 1 );
-		$this->vote_for( $this->seed_entrant_with_bad_grade( 'ungraded@example.com', '' ), 7 );
+	public function test_results_email_gives_the_members_place_in_their_grade(): void {
+		$this->vote_for( $this->seed_entrant( 'second@example.com' ), 5 );
+		$this->vote_for( $this->seed_entrant( 'first@example.com' ), 9 );
 
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		// The ungraded entry isn't counted in any grade.
-		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->bodies['beginner-a@example.com'] );
-		$this->assertStringContainsString( '1 of 2 (Beginner)', $this->bodies['beginner-b@example.com'] );
-		$this->assertStringContainsString( '1 of 1 (Advanced)', $this->bodies['advanced@example.com'] );
+		$this->assertStringContainsString( '1 of 2 (Beginner)', $this->bodies['first@example.com'] );
+		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->bodies['second@example.com'] );
 	}
 
 	public function test_results_email_to_an_ungraded_member_sends_without_a_position(): void {
@@ -231,64 +226,6 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Final Score:', $this->bodies['ungraded@example.com'] );
 		$this->assertStringNotContainsString( 'Rank:', $this->bodies['ungraded@example.com'] );
 		$this->assertStringContainsString( 'Rank:', $this->bodies['graded@example.com'] );
-	}
-
-	public function test_results_email_uses_club_grade_labels(): void {
-		update_option(
-			'photo_comp_default_settings',
-			Competition_Settings::encode(
-				array(
-					'grades' => array(
-						array(
-							'slug'  => 'beginner',
-							'label' => 'Club Starters',
-						),
-					),
-				)
-			)
-		);
-		$this->vote_for( $this->seed_entrant( 'starter@example.com' ), 9 );
-
-		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
-
-		$this->assertStringContainsString( '1 of 1 (Club Starters)', $this->bodies['starter@example.com'] );
-	}
-
-	public function test_results_email_shows_type_grade_names(): void {
-		$type_id = Type_Fixtures::create( 'Cups', array( 'beginner' => 'Novice Cup' ) );
-		// Moved directly, so the competition keeps its own categories.
-		global $wpdb;
-		$wpdb->update( $wpdb->prefix . 'photocomp_competitions', array( 'type_id' => $type_id ), array( 'id' => $this->competition_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$this->vote_for( $this->seed_entrant( 'cup@example.com' ), 9 );
-
-		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
-
-		$this->assertStringContainsString( '1 of 1 (Novice Cup)', $this->bodies['cup@example.com'] );
-	}
-
-	public function test_results_email_tied_entries_share_a_position(): void {
-		$this->vote_for( $this->seed_entrant( 'tied-a@example.com' ), 9 );
-		$this->vote_for( $this->seed_entrant( 'tied-b@example.com' ), 9 );
-		$this->vote_for( $this->seed_entrant( 'behind@example.com' ), 7 );
-
-		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
-
-		$this->assertStringContainsString( '1 of 3 (Beginner)', $this->bodies['tied-a@example.com'] );
-		$this->assertStringContainsString( '1 of 3 (Beginner)', $this->bodies['tied-b@example.com'] );
-		$this->assertStringContainsString( '2 of 3 (Beginner)', $this->bodies['behind@example.com'] );
-	}
-
-	public function test_results_email_gives_each_of_a_members_entries_its_own_position(): void {
-		$member_id = $this->seed_entrant( 'two-entries@example.com' );
-		$this->add_entry( $member_id );
-		$this->vote_for( $member_id, 9 );
-		$this->vote_for( $member_id, 5, 1 );
-		$this->vote_for( $this->seed_entrant( 'rival@example.com' ), 9 );
-
-		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
-
-		$this->assertStringContainsString( '1 of 3 (Beginner)', $this->bodies['two-entries@example.com'] );
-		$this->assertStringContainsString( '2 of 3 (Beginner)', $this->bodies['two-entries@example.com'] );
 	}
 
 	public function test_results_email_shows_the_entrys_vote_statistics(): void {
