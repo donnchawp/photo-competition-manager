@@ -61,10 +61,10 @@ class Activator_Test extends WP_UnitTestCase {
 		global $wpdb;
 
 		if ( '' !== $this->shadowed ) {
-			$wpdb->query( "DROP TEMPORARY TABLE {$this->shadowed}" );
+			$wpdb->query( "DROP TEMPORARY TABLE IF EXISTS {$this->shadowed}" );
 		}
 		foreach ( $this->also_shadowed as $table ) {
-			$wpdb->query( "DROP TEMPORARY TABLE {$table}" );
+			$wpdb->query( "DROP TEMPORARY TABLE IF EXISTS {$table}" );
 		}
 
 		parent::tearDown();
@@ -423,7 +423,7 @@ class Activator_Test extends WP_UnitTestCase {
 
 		// The plain key has the unique key's name, so it goes in the same
 		// statement: dbDelta would try to add a second key with that name.
-		$this->assertCount( 1, $this->alters( 'photocomp_voting_tokens', 'DROP INDEX', 'UNIQUE', 'member_competition_category' ), implode( "\n", $this->ddl ) );
+		$this->assertCount( 1, $this->alters( 'photocomp_voting_tokens', 'DROP INDEX', 'UNIQUE KEY member_competition_category (member_id, competition_id, category)' ), implode( "\n", $this->ddl ) );
 		// The swallowed ALTER means the key never appears, so the upgrade
 		// stops there and runs again on the next request.
 		$this->assertSame( 5, (int) get_option( 'photo_comp_db_version' ) );
@@ -439,7 +439,7 @@ class Activator_Test extends WP_UnitTestCase {
 		// Dropping a key that isn't there would fail every time, so the
 		// upgrade would never finish.
 		$this->assertSame( array(), preg_grep( '/DROP INDEX/i', $this->ddl ), implode( "\n", $this->ddl ) );
-		$this->assertCount( 1, $this->alters( 'photocomp_voting_tokens', 'UNIQUE', 'member_competition_category' ), implode( "\n", $this->ddl ) );
+		$this->assertCount( 1, $this->alters( 'photocomp_voting_tokens', 'UNIQUE KEY member_competition_category (member_id, competition_id, category)' ), implode( "\n", $this->ddl ) );
 	}
 
 	public function test_upgrade_to_6_leaves_voting_tokens_with_the_unique_key_alone(): void {
@@ -1233,7 +1233,7 @@ class Activator_Test extends WP_UnitTestCase {
 
 		Activator::maybe_upgrade();
 
-		$replaced = $this->alters( 'photocomp_upload_tokens', 'DROP INDEX', 'UNIQUE', 'member_competition' );
+		$replaced = $this->alters( 'photocomp_upload_tokens', 'DROP INDEX', 'UNIQUE KEY member_competition (member_id, competition_id)' );
 		$this->assertCount( 1, $replaced, implode( "\n", $this->ddl ) );
 		$this->assertSame( $tokens, array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id', $this->shadowed ) ) ) );
 		// The swallowed ALTER means the key never appears, so the upgrade
@@ -1251,7 +1251,7 @@ class Activator_Test extends WP_UnitTestCase {
 		// Dropping a key that isn't there would fail every time, so the
 		// upgrade would never finish.
 		$this->assertSame( array(), preg_grep( '/DROP INDEX/i', $this->ddl ), implode( "\n", $this->ddl ) );
-		$added = $this->alters( 'photocomp_upload_tokens', 'UNIQUE', 'member_competition' );
+		$added = $this->alters( 'photocomp_upload_tokens', 'UNIQUE KEY member_competition (member_id, competition_id)' );
 		$this->assertCount( 1, $added, implode( "\n", $this->ddl ) );
 	}
 

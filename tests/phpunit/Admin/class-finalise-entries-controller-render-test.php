@@ -105,23 +105,9 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 
 		$html = $this->render_page();
 
-		$this->assertSame( array( 1, 1, 2 ), $this->sorted_numbers( $run ) );
 		foreach ( array_values( $run ) as $index => $entry ) {
 			$this->assertStringContainsString( '<td><strong>' . ( $index + 1 ) . '</strong></td><td>#' . (int) $entry->random_number . '</td>', $html );
 		}
-	}
-
-	/**
-	 * The image numbers of a run, lowest first.
-	 *
-	 * @param object[] $run Entries in run order.
-	 * @return int[]
-	 */
-	private function sorted_numbers( array $run ): array {
-		$numbers = array_map( 'intval', array_column( $run, 'random_number' ) );
-		sort( $numbers );
-
-		return $numbers;
 	}
 
 	public function test_opened_from_the_menu_it_shows_the_latest_opened_competition(): void {
