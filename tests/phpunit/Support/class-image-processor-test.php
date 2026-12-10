@@ -378,6 +378,36 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * PHP names an uploaded file like /tmp/phpAbC123, with no extension, and
+	 * the processor is given that path as it is.
+	 */
+	public function test_an_upload_whose_temp_file_has_no_extension_is_processed(): void {
+		$tmp_file = trailingslashit( get_temp_dir() ) . uniqid( 'php' );
+		copy( dirname( __DIR__ ) . '/fixtures/images/with-author.jpg', $tmp_file );
+		$directory = trailingslashit( get_temp_dir() ) . uniqid( 'image-processor-test-' );
+		wp_mkdir_p( $directory );
+		$this->directories[] = $directory;
+
+		$result = $this->processor->process(
+			array(
+				'name'     => 'with-author.jpg',
+				'tmp_name' => $tmp_file,
+				'error'    => UPLOAD_ERR_OK,
+				'size'     => filesize( $tmp_file ),
+			),
+			$directory,
+			'jane-murphy-colour-1.jpg',
+			'Jane Murphy',
+			array(),
+			array()
+		);
+		wp_delete_file( $tmp_file );
+
+		$this->assertIsArray( $result );
+		$this->assertFileExists( trailingslashit( $directory ) . $result['filename'] );
+	}
+
+	/**
 	 * A host without Imagick still takes entries. GD writes no metadata, so
 	 * there's nothing to strip and nothing here checks for it.
 	 */

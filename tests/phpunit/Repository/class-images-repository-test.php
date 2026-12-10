@@ -64,11 +64,10 @@ class Images_Repository_Test extends WP_UnitTestCase {
 		// Create test competition.
 		$competition_id = $this->competitions_repo->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Test Competition',
 				'slug'     => 'test-competition',
-				'status'   => 'active',
-				'settings' => wp_json_encode( array( 'categories' => array() ) ),
+				'settings' => array( 'categories' => array() ),
 			)
 		);
 

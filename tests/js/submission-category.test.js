@@ -123,6 +123,10 @@ describe( 'category changes', () => {
 
 			expect( status().textContent ).toBe( '✓ Successfully updated 1 category assignment.' );
 			expect( saveButton().textContent ).toBe( 'Save Category Changes' );
+			expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+			const [ url, options ] = global.fetch.mock.calls[ 0 ];
+			expect( url ).toBe( 'https://example.com/wp-json/photo-comp/v1/upload/categories?token=abc' );
+			expect( JSON.parse( options.body ) ).toEqual( { changes: { 1: 'nature' } } );
 		} );
 
 		it( 'says why nothing changed', async () => {

@@ -82,9 +82,21 @@ window.photoCompUpload = {
 	apiUrl: 'https://example.com/wp-json/',
 	nonce: 'n',
 	categories: [ { slug: 'colour', label: 'Colour', quota: 3 } ],
-	quotas: { colour: { current: 0, quota: 3, remaining: 3 } },
+	// The quota row and interclub fields PHP always sends.
+	quotas: {
+		colour: {
+			label: 'Colour',
+			slug: 'colour',
+			current: 0,
+			quota: 3,
+			remaining: 3,
+			entered_remaining: 3,
+			substitutes_remaining: 0,
+		},
+	},
 	maxFileSize: 5 * 1024 * 1024,
 	allowedFormats: [ 'jpg', 'jpeg' ],
+	interclub: { enabled: false, substitutes: 0 },
 };
 
 const { setLocaleData, resetLocaleData } = require( '@wordpress/i18n' );

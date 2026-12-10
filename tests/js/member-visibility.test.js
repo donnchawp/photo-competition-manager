@@ -89,7 +89,7 @@ describe( 'member page past competitions choices', () => {
 		global.fetch = jest.fn( () =>
 			Promise.resolve( {
 				ok: false,
-				json: () => Promise.resolve( { code: 'rest_not_logged_in' } ),
+				json: () => Promise.resolve( { code: 'not_saved' } ),
 			} )
 		);
 

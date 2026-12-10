@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Install\Activator;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
@@ -184,8 +185,11 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		);
 		$member = $this->seed_member( 'Ada', 'ada@example.com' );
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
-		$this->vote( 'colour', $colour, 'Judge A', 5, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $colour, 'Judge B', 4, '2026-01-01 10:01:00' );
+		// Judges' votes carry the judge, not a voter name.
+		$judges = new Judges_Repository();
+		foreach ( array( 'a' => 5, 'b' => 4 ) as $judge => $score ) {
+			$this->votes->create_judge_ballot( $this->competition_id, 'colour', $judges->create( 'Judge ' . $judge, $judge . '@example.com' ), array( $colour => $score ) );
+		}
 
 		$html = $this->results_table_for( $member );
 

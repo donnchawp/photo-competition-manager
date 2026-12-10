@@ -382,6 +382,24 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/More than one competition is open: <strong>[^<]*Autumn Show[^<]*<\/strong>/', $html );
 	}
 
+	/**
+	 * A title with the grade placeholder names the grades in the notice,
+	 * not the placeholder.
+	 */
+	public function test_multiple_open_notice_shows_grade_titles_without_the_placeholder(): void {
+		$this->seed_competition( '{grade} 2026', 'grade-2026' );
+		$this->insert_overlapping_competition( 'Plain', 'plain', array( 'type_id' => Type_Fixtures::id() ) );
+
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/More than one competition is open: (.*?)<\/p>/s', $html, $notice ) );
+		$this->assertStringNotContainsString( '{grade}', $notice[1] );
+		$this->assertStringContainsString( '2026', $notice[1] );
+		$this->assertStringContainsString( 'Plain', $notice[1] );
+	}
+
 	public function test_render_no_multiple_competitions_warning_for_one_open(): void {
 		$this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_competition( 'Winter Show', 'winter-show', array( 'close_date' => '2020-01-01 00:00:00' ) );
