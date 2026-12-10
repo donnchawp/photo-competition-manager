@@ -197,7 +197,8 @@ class Email_Service {
 	/**
 	 * A saved body with each tag that replaced an older one put in, for a
 	 * template saved before the new tag existed. A link button for the old
-	 * tag becomes the new tag; without one, the new tag goes last.
+	 * tag becomes the new tag, and so does the old tag on its own; without
+	 * either, the new tag goes last.
 	 *
 	 * @since 0.7.0
 	 *
@@ -212,7 +213,10 @@ class Email_Service {
 			}
 
 			$replaced = preg_replace( '#<a\b[^>]*\bhref=(["\'])' . preg_quote( $definition['replaces'], '#' ) . '\1[^>]*>.*?</a>#is', $tag, $body, -1, $count );
-			$body     = $count ? $replaced : $body . "\n\n" . $tag;
+			if ( ! $count ) {
+				$replaced = str_replace( $definition['replaces'], $tag, $body, $count );
+			}
+			$body = $count ? $replaced : $body . "\n\n" . $tag;
 		}
 
 		return $body;

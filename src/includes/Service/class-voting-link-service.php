@@ -234,6 +234,8 @@ class Voting_Link_Service {
 	/**
 	 * Why nobody can be sent a link for the categories, if nobody can.
 	 *
+	 * @since 0.7.0 Takes a list of categories.
+	 *
 	 * @param object             $competition Competition row.
 	 * @param array<int, string> $categories  Slugs of categories taking votes.
 	 * @return WP_Error|null
@@ -252,6 +254,8 @@ class Voting_Link_Service {
 
 	/**
 	 * Why a member can't be sent links for the categories, if they can't.
+	 *
+	 * @since 0.7.0 Takes a list of categories.
 	 *
 	 * @param object             $competition Competition row.
 	 * @param object             $member      Member row.
@@ -299,24 +303,30 @@ class Voting_Link_Service {
 	/**
 	 * Give the member a new link for each category and email them all at once.
 	 *
+	 * @since 0.7.0 Takes a list of categories.
+	 *
 	 * @param object             $competition Competition row.
 	 * @param object             $member      Member row.
 	 * @param array<int, string> $categories  Category slugs.
 	 * @param string             $page_url    Voting page URL.
-	 * @return true|WP_Error
+	 * @return true|WP_Error An error when a link couldn't be renewed, after the others are sent.
 	 */
 	private function send( object $competition, object $member, array $categories, string $page_url ) {
 		$labels     = array_column( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ), 'label', 'slug' );
 		$first_link = '';
 		$buttons    = '';
+		$failed     = null;
 
 		foreach ( $categories as $category ) {
 			$token = bin2hex( random_bytes( 32 ) );
 
 			// Renew the member's one token for the category, so an earlier link stops working.
+			// One that fails keeps its earlier link, and the renewed ones are still sent,
+			// so the member isn't left without a working link for any category.
 			$token_id = $this->tokens->renew( (int) $member->id, (int) $competition->id, $category, hash( 'sha256', $token ), utc_time( HOUR_IN_SECONDS ) );
 			if ( is_wp_error( $token_id ) ) {
-				return $token_id;
+				$failed = $token_id;
+				continue;
 			}
 
 			$link = add_query_arg(
@@ -332,6 +342,10 @@ class Voting_Link_Service {
 			$buttons .= '<p>' . Email_Kinds::button( esc_url( $link ), sprintf( __( 'Vote in %s', 'photo-competition-manager' ), (string) ( $labels[ $category ] ?? $category ) ) ) . '</p>';
 		}
 
+		if ( '' === $first_link ) {
+			return $failed;
+		}
+
 		$sent = $this->email_service->send(
 			'voting_link',
 			$member,
@@ -343,6 +357,10 @@ class Voting_Link_Service {
 			)
 		);
 
-		return is_wp_error( $sent ) ? $sent : true;
+		if ( is_wp_error( $sent ) ) {
+			return $sent;
+		}
+
+		return $failed ?? true;
 	}
 }

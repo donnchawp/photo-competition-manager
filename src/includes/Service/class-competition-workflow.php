@@ -947,7 +947,7 @@ class Competition_Workflow {
 			fn( $competition ) => $this->can_open_all_voting( $competition ),
 			function ( array $state, object $competition ) {
 				foreach ( $this->category_slugs( $competition ) as $slug ) {
-					if ( self::STAGE_PREVIEWED === $this->stage( $competition, $slug ) ) {
+					if ( self::STAGE_PREVIEWED === $this->stage( $competition, $slug ) && $this->is_waiting_for_voting( $competition, $slug ) ) {
 						$state = $this->with_stage( $state, $slug, self::STAGE_VOTING );
 					}
 				}

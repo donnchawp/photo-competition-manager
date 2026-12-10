@@ -9,12 +9,14 @@ namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Voting_Link_Service;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
+use WP_Error;
 use WP_UnitTestCase;
 
 /**
@@ -293,6 +295,26 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Thanks!', $message );
 	}
 
+	public function test_a_voting_link_template_with_the_link_as_text_sends_each_link_once() {
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'voting_link' => array(
+					'enabled' => true,
+					'subject' => 'Vote',
+					'body'    => '<p>Your link: {voting_link}</p><p>Thanks!</p>',
+				),
+			)
+		);
+		$this->open_mono_too();
+
+		$this->assertTrue( $this->send( $this->member( 'ann@example.com' ), array( 'colour', 'mono' ) ) );
+
+		$message = end( $this->mails )['message'];
+		$this->assertSame( array( 'colour', 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
+		$this->assertSame( 2, preg_match_all( '#https://example\.com/vote/\?token=#', $message ) );
+	}
+
 	public function test_a_recent_link_for_one_category_doesnt_stop_a_request_sending_the_others() {
 		$this->open_mono_too();
 		$ann = $this->member( 'ann@example.com' );
@@ -302,5 +324,27 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertCount( 2, $this->mails );
 		$this->assertSame( array( 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
+	}
+
+	public function test_a_link_that_cant_be_renewed_still_sends_the_others_so_no_member_is_left_without_one() {
+		$this->open_mono_too();
+		$ann = $this->member( 'ann@example.com' );
+		$this->send( $ann );
+
+		$links  = new Voting_Link_Service(
+			null,
+			null,
+			new class() extends Voting_Token_Repository {
+				public function renew( int $member_id, int $competition_id, string $category, string $token_hash, string $expires_at ) {
+					return 'mono' === $category ? new WP_Error( 'db_update_failed', 'Could not renew voting token.' ) : parent::renew( $member_id, $competition_id, $category, $token_hash, $expires_at );
+				}
+			}
+		);
+		$result = $links->send_from_admin( $this->competition, $this->members->find( $ann ), array( 'colour', 'mono' ) );
+
+		$this->assertSame( 'db_update_failed', $result->get_error_code() );
+		$this->assertCount( 2, $this->mails );
+		$ballots = new Ballots();
+		$this->assertTrue( $ballots->cast( $this->competition, 'colour', $ballots->link_voter( $this->competition, $this->tokens_from_last_mail()['colour'] ), array( $this->entry_id => 9 ) ) );
 	}
 }
