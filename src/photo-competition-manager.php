@@ -23,6 +23,11 @@ if ( ! defined( 'PHOTO_COMPETITION_MANAGER_PLUGIN_DIR' ) ) {
 
 require_once __DIR__ . '/includes/bootstrap.php';
 
+// PROTOTYPE, branch prototype/judge-awards only.
+if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+	require_once __DIR__ . '/public/prototype-judge-awards.php';
+}
+
 register_activation_hook(
 	__FILE__,
 	array( \PhotoCompetitionManager\Install\Activator::class, 'activate' )
