@@ -66,7 +66,11 @@ echo '</p>';
 
 echo '<p>';
 echo '<label for="voting_several_categories">';
-echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . ' />';
+echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . disabled( $data['several_locked'], true, false ) . ' />';
+if ( $data['several_locked'] && $data['several'] ) {
+	// A disabled checkbox isn't sent, so send the value it can't change from.
+	echo '<input type="hidden" name="voting_several_categories" value="1" />';
+}
 echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-competition-manager' );
 echo '</label><br />';
 echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, voting opens in every category at once, and members are sent one email covering them all.', 'photo-competition-manager' ) . '</span>';
