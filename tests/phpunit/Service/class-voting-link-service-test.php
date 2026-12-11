@@ -19,6 +19,8 @@ use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_Error;
 use WP_UnitTestCase;
 
+use function PhotoCompetitionManager\Support\utc_time;
+
 /**
  * An admin emails a member a link that lets them vote in the open category.
  */
@@ -140,6 +142,38 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Give the competition a close date.
+	 *
+	 * @param string $close_date UTC datetime.
+	 */
+	private function close_competition_at( string $close_date ): void {
+		global $wpdb;
+
+		$wpdb->update( $wpdb->prefix . 'photocomp_competitions', array( 'close_date' => $close_date ), array( 'id' => (int) $this->competition->id ) );
+		$this->competition = ( new Competitions_Repository() )->find( (int) $this->competition->id );
+	}
+
+	/**
+	 * When the member's colour link stops working, in UTC.
+	 *
+	 * @param int $member_id Member ID.
+	 * @return string
+	 */
+	private function link_expiry( int $member_id ): string {
+		global $wpdb;
+
+		return (string) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT expires_at FROM %i WHERE member_id = %d AND competition_id = %d AND category = %s',
+				$wpdb->prefix . 'photocomp_voting_tokens',
+				$member_id,
+				(int) $this->competition->id,
+				'colour'
+			)
+		);
+	}
+
+	/**
 	 * Let the competition's categories take votes at once, and open mono too.
 	 *
 	 * @return int The mono entry's ID.
@@ -182,6 +216,28 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$voter   = $ballots->link_voter( $this->competition, $this->token_from_last_mail() );
 
 		$this->assertTrue( $ballots->cast( $this->competition, 'colour', $voter, array( $this->entry_id => 9 ) ) );
+	}
+
+	/**
+	 * Members may vote days after the email arrives, so a link works for as
+	 * long as the competition is open.
+	 */
+	public function test_a_link_works_until_the_competition_closes() {
+		$close = utc_time( 5 * DAY_IN_SECONDS );
+		$this->close_competition_at( $close );
+		$member_id = $this->member( 'ann@example.com' );
+
+		$this->send( $member_id );
+
+		$this->assertSame( $close, $this->link_expiry( $member_id ) );
+	}
+
+	public function test_a_link_in_a_competition_with_no_close_date_works_for_a_week() {
+		$member_id = $this->member( 'ann@example.com' );
+
+		$this->send( $member_id );
+
+		$this->assertGreaterThanOrEqual( utc_time( WEEK_IN_SECONDS - MINUTE_IN_SECONDS ), $this->link_expiry( $member_id ) );
 	}
 
 	public function test_an_admin_send_replaces_the_earlier_link_without_waiting_five_minutes() {
@@ -313,6 +369,8 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$message = end( $this->mails )['message'];
 		$this->assertSame( array( 'colour', 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
 		$this->assertSame( 2, preg_match_all( '#https://example\.com/vote/\?token=#', $message ) );
+		$this->assertStringContainsString( 'Your link:', $message );
+		$this->assertDoesNotMatchRegularExpression( '#<p\b[^>]*>(?:(?!</p>).)*<p\b#s', $message, 'A paragraph inside a paragraph.' );
 	}
 
 	public function test_a_recent_link_for_one_category_doesnt_stop_a_request_sending_the_others() {

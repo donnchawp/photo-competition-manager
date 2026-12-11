@@ -1183,10 +1183,12 @@ class Voting_Controller {
 				'open_voting_url'  => $open_voting_url,
 				'close_voting_url' => $close_voting_url,
 				'reset_url'        => $reset_url,
-				// A reset that kept its votes leaves the category at step 1 with votes, and
-				// its voted entries can't move out, nor any entry move in, until they're cleared,
-				// so Reset stays on offer.
-				'has_votes'        => $this->votes->has_votes_in_category( $comp_id, $category_slug ),
+				// Reset is offered once the category has moved on, read from its stage, since a
+				// category taking votes with others starts past step 1. A reset that kept its
+				// votes leaves it Not started with votes, and its voted entries can't move out,
+				// nor any entry move in, until they're cleared, so Reset stays on offer then too.
+				'can_reset'        => Competition_Workflow::STAGE_NOT_STARTED !== $this->workflow->stage( $competition, $category_slug )
+					|| $this->votes->has_votes_in_category( $comp_id, $category_slug ),
 				'steps'            => $steps,
 			)
 		);

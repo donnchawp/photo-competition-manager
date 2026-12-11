@@ -244,7 +244,7 @@ Admins can upload or replace images for any member directly from the dashboard.
   - One row per entry, written when results are published, or the first time they're needed once the competition has closed. Results are read from here from then on. Deleting the entry or member sets its ID to null and keeps the row, so nobody else moves; a unique key on (competition_id, entry_id) stops two requests recording a competition twice.
 - `wp_photocomp_voting_tokens`
   - id, member_id, competition_id, category, token_hash, expires_at, first_accessed_at, sent_at, created_at
-  - A member has one token per competition and category: a unique key on (member_id, competition_id, category). Asking for a voting link again renews it with a new hash and expiry, so the old link stops working and the member's ballot stays with the token.
+  - A member has one token per competition and category: a unique key on (member_id, competition_id, category). Asking for a voting link again renews it with a new hash and expiry, so the old link stops working and the member's ballot stays with the token. A link works until the competition closes, or for a week when it has no close date.
 - `wp_photocomp_judges`
   - id, name, email, created_at, updated_at
 - `wp_photocomp_competition_judges`

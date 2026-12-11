@@ -732,12 +732,14 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 3, preg_match_all( '/class="photo-comp-step\b/', $html ) );
 		$this->assertStringNotContainsString( 'step-completed', $html );
+		$this->assertStringNotContainsString( 'photo-comp-reset-toggle', $html );
 		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=open_category_voting/s', $html );
 
 		( new Competition_Workflow() )->open_voting( $comp_id, 'colour' );
 		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
 
 		$this->assertSame( 1, preg_match_all( '/class="photo-comp-step\b[^"]*step-completed/', $html ) );
+		$this->assertStringContainsString( 'photo-comp-reset-toggle', $html );
 		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=close_category_voting/s', $html );
 	}
 

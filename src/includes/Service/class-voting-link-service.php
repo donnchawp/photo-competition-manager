@@ -301,6 +301,20 @@ class Voting_Link_Service {
 	}
 
 	/**
+	 * When a link sent now stops working: when the competition closes, since
+	 * members may vote days after the email arrives, or in a week when it has
+	 * no close date. No link is sent once the close date has passed.
+	 *
+	 * @since 0.7.0 Was an hour after sending.
+	 *
+	 * @param object $competition Competition row.
+	 * @return string UTC datetime.
+	 */
+	private static function expires_at( object $competition ): string {
+		return empty( $competition->close_date ) ? utc_time( WEEK_IN_SECONDS ) : (string) $competition->close_date;
+	}
+
+	/**
 	 * Give the member a new link for each category and email them all at once.
 	 *
 	 * @since 0.7.0 Takes a list of categories.
@@ -323,7 +337,7 @@ class Voting_Link_Service {
 			// Renew the member's one token for the category, so an earlier link stops working.
 			// One that fails keeps its earlier link, and the renewed ones are still sent,
 			// so the member isn't left without a working link for any category.
-			$token_id = $this->tokens->renew( (int) $member->id, (int) $competition->id, $category, hash( 'sha256', $token ), utc_time( HOUR_IN_SECONDS ) );
+			$token_id = $this->tokens->renew( (int) $member->id, (int) $competition->id, $category, hash( 'sha256', $token ), self::expires_at( $competition ) );
 			if ( is_wp_error( $token_id ) ) {
 				$failed = $token_id;
 				continue;

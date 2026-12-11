@@ -84,11 +84,18 @@ class Email_Service {
 		$html_tags   = array_keys( $types, 'html', true );
 
 		// Tags are filled in after wpautop(), so an HTML value isn't reformatted.
-		// An HTML tag on its own line comes out of wpautop() as a paragraph,
-		// which it would be invalid inside, so that paragraph is unwrapped.
+		// An HTML value can't go inside a paragraph, so the paragraph an HTML tag
+		// is in is split around it, and dropped when the tag is all it holds.
 		$body = $this->sendable_body( $this->with_replacing_tags( $kind, $template['body'] ) );
 		foreach ( $html_tags as $tag ) {
-			$body = preg_replace( '#<p[^>]*>\s*' . preg_quote( $tag, '#' ) . '\s*</p>#', $tag, $body );
+			$body = preg_replace_callback(
+				'#<p([^>]*)>((?:(?!</p>).)*?)' . preg_quote( $tag, '#' ) . '((?:(?!</p>).)*?)</p>#s',
+				static function ( array $m ) use ( $tag ): string {
+					$wrap = static fn( string $text ): string => '' === trim( $text ) ? '' : '<p' . $m[1] . '>' . trim( $text ) . '</p>';
+					return $wrap( $m[2] ) . $tag . $wrap( $m[3] );
+				},
+				$body
+			);
 		}
 
 		$filled = array();
