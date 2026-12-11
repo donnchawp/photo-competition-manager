@@ -5,7 +5,7 @@
  *
  * Reads $data keys: comp_id, judged, current_step (1 open, 2 close,
  * 3 critique), prereq_refusal, open_refusal, open_all_url, close_all_url,
- * reset_url, can_reset, categories (each: slug, label, image_count,
+ * reset_panel (HTML, empty when Reset isn't offered), categories (each: slug, label, image_count,
  * taking_votes, critiqued), left_out (labels of categories with no
  * entries), critique_duration.
  *
@@ -37,24 +37,10 @@ $steps    = array(
 ?>
 		<div id="focus-panel" class="postbox photo-comp-workflow-card" data-competition-id="<?php echo esc_attr( $data['comp_id'] ); ?>">
 			<div class="inside <?php echo ! $is_ready ? 'photo-comp-workflow-disabled' : ''; ?>">
-				<?php if ( $data['can_reset'] ) : ?>
-					<a href="#" class="photo-comp-reset-toggle">
-						<?php esc_html_e( 'Reset', 'photo-competition-manager' ); ?>
-					</a>
-					<div class="photo-comp-reset-panel" style="display: none;">
-						<p><?php esc_html_e( 'Reset every category back to step 1?', 'photo-competition-manager' ); ?></p>
-						<label>
-							<input type="checkbox" class="photo-comp-reset-clear-votes" />
-							<?php esc_html_e( 'Also clear all votes', 'photo-competition-manager' ); ?>
-						</label>
-						<div class="photo-comp-reset-actions">
-							<a href="<?php echo esc_url( $data['reset_url'] ); ?>" class="button button-small photo-comp-reset-confirm" data-base-url="<?php echo esc_url( $data['reset_url'] ); ?>" data-clear-url="<?php echo esc_url( $data['reset_url'] . '&clear_votes=1' ); ?>">
-								<?php esc_html_e( 'Reset', 'photo-competition-manager' ); ?>
-							</a>
-							<a href="#" class="button button-small button-link photo-comp-reset-cancel"><?php esc_html_e( 'Cancel', 'photo-competition-manager' ); ?></a>
-						</div>
-					</div>
-				<?php endif; ?>
+				<?php
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Pre-escaped partial HTML.
+				echo $data['reset_panel'];
+				?>
 
 				<?php if ( ! $is_ready ) : ?>
 					<div class="notice notice-warning inline photo-comp-prereq-notice">

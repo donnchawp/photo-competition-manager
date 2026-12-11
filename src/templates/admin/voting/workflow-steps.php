@@ -5,7 +5,7 @@
  * Reads $data keys: comp_id, category_slug, category_label,
  * total_categories, image_count, prereq_refusal, current_step,
  * steps, open_voting_hint, voting_open_here, open_voting_url,
- * close_voting_url, reset_url, can_reset.
+ * close_voting_url, reset_panel (HTML, empty when Reset isn't offered).
  *
  * @package PhotoCompetitionManager
  */
@@ -29,29 +29,10 @@ $is_ready = '' === $data['prereq_refusal'];
 					</h2>
 				<?php endif; ?>
 
-				<?php if ( $data['can_reset'] ) : ?>
-					<a href="#" class="photo-comp-reset-toggle">
-						<?php esc_html_e( 'Reset', 'photo-competition-manager' ); ?>
-					</a>
-					<div class="photo-comp-reset-panel" style="display: none;">
-						<p>
-						<?php
-						/* translators: %s: Category name */
-						printf( esc_html__( 'Reset %s back to step 1?', 'photo-competition-manager' ), '<strong>' . esc_html( $data['category_label'] ) . '</strong>' );
-						?>
-						</p>
-						<label>
-							<input type="checkbox" class="photo-comp-reset-clear-votes" />
-							<?php esc_html_e( 'Also clear all votes for this category', 'photo-competition-manager' ); ?>
-						</label>
-						<div class="photo-comp-reset-actions">
-							<a href="<?php echo esc_url( $data['reset_url'] ); ?>" class="button button-small photo-comp-reset-confirm" data-base-url="<?php echo esc_url( $data['reset_url'] ); ?>" data-clear-url="<?php echo esc_url( $data['reset_url'] . '&clear_votes=1' ); ?>">
-								<?php esc_html_e( 'Reset', 'photo-competition-manager' ); ?>
-							</a>
-							<a href="#" class="button button-small button-link photo-comp-reset-cancel"><?php esc_html_e( 'Cancel', 'photo-competition-manager' ); ?></a>
-						</div>
-					</div>
-				<?php endif; ?>
+				<?php
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Pre-escaped partial HTML.
+				echo $data['reset_panel'];
+				?>
 
 				<?php if ( ! $is_ready ) : ?>
 					<div class="notice notice-warning inline photo-comp-prereq-notice">
@@ -63,9 +44,7 @@ $is_ready = '' === $data['prereq_refusal'];
 
 				<div class="photo-comp-steps">
 					<?php
-					$shown_num = 0;
 					foreach ( $data['steps'] as $step_num => $step ) :
-						++$shown_num;
 						$is_completed = $data['current_step'] > $step_num;
 						$is_active    = $data['current_step'] === $step_num && $is_ready;
 						$is_upcoming  = $data['current_step'] < $step_num || ! $is_ready;
@@ -75,9 +54,9 @@ $is_ready = '' === $data['prereq_refusal'];
 								<?php if ( $is_completed ) : ?>
 									<span class="step-circle step-circle-done">&#10003;</span>
 								<?php elseif ( $is_active ) : ?>
-									<span class="step-circle step-circle-active"><?php echo (int) $shown_num; ?></span>
+									<span class="step-circle step-circle-active"><?php echo (int) $step_num; ?></span>
 								<?php else : ?>
-									<span class="step-circle step-circle-upcoming"><?php echo (int) $shown_num; ?></span>
+									<span class="step-circle step-circle-upcoming"><?php echo (int) $step_num; ?></span>
 								<?php endif; ?>
 							</div>
 							<div class="step-content">

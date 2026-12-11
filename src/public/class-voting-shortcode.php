@@ -599,7 +599,7 @@ class Voting_Shortcode {
 	 */
 	private function render_voting_interface( object $competition, string $message, ?Voter $voter, array $settings, array $submitted_votes, string $token_string, array $view ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
-		$categories    = Competition_Settings::get_categories( $settings );
+		$labels        = Competition_Settings::category_labels( $settings );
 
 		// Get score matrix, UI type, and image click setting.
 		$score_matrix        = $voting_config['score_matrix'];
@@ -674,7 +674,7 @@ class Voting_Shortcode {
 				}
 
 				// Get category label.
-				$category_label = array_column( $categories, 'label', 'slug' )[ $category ] ?? $category;
+				$category_label = $labels[ $category ] ?? $category;
 
 				$images = $this->workflow->in_run( $competition, $category );
 

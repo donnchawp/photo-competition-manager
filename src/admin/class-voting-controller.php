@@ -688,7 +688,7 @@ class Voting_Controller {
 			return;
 		}
 
-		$step_of = $this->step_of_stage( $active_competition );
+		$step_of = array_flip( self::STEP_STAGES );
 		foreach ( $all_categories as &$cat_data ) {
 			$cat_data['current_step'] = $step_of[ $this->workflow->stage( $active_competition, $cat_data['category']['slug'] ?? '' ) ];
 		}
@@ -762,11 +762,8 @@ class Voting_Controller {
 			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ) );
 		}
 
-		// Judges' progress: for every category taking votes when they run as
-		// one, otherwise for the selected tab's category when it's taking votes.
-		$selected_slug = (string) ( $active_category_data['category']['slug'] ?? '' );
-		$progress_for  = $as_one ? $open_here : array( in_array( $selected_slug, $open_here, true ) ? $selected_slug : ( $open_here[0] ?? '' ) );
-		foreach ( $progress_for as $progress_slug ) {
+		// Judges' progress for every category taking votes.
+		foreach ( $open_here as $progress_slug ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_judges_progress( $active_competition, $progress_slug );
 		}
@@ -1031,33 +1028,24 @@ class Voting_Controller {
 	}
 
 	/**
-	 * The step the page shows for each voting stage. A step is the action
-	 * taken at its stage, and leads to the next one; a step leading to a
-	 * stage the competition skips is left out, and its stage shows the step
-	 * after it.
+	 * The Reset link and its confirmation panel.
 	 *
 	 * @since 0.7.0
 	 *
-	 * @param object $competition Competition row.
-	 * @return array<string, int> Step number by stage.
+	 * @param string $reset_url   Reset action URL, without clear_votes.
+	 * @param string $question    Escaped HTML confirmation question.
+	 * @param string $clear_label Label of the checkbox that also clears votes.
+	 * @return string
 	 */
-	private function step_of_stage( object $competition ): array {
-		$skipped = $this->workflow->skipped_stages( $competition );
-		$step_of = array();
-
-		foreach ( self::STEP_STAGES as $step => $stage ) {
-			$step_of[ $stage ] = $step;
-		}
-
-		// From the last step back, so a run of left-out steps all point past it.
-		foreach ( array_reverse( self::STEP_STAGES, true ) as $step => $stage ) {
-			$leads_to = self::STEP_STAGES[ $step + 1 ] ?? null;
-			if ( null !== $leads_to && in_array( $leads_to, $skipped, true ) ) {
-				$step_of[ $stage ] = $step_of[ $leads_to ];
-			}
-		}
-
-		return $step_of;
+	private function render_reset_panel( string $reset_url, string $question, string $clear_label ): string {
+		return $this->render_template(
+			'admin/voting/reset-panel.php',
+			array(
+				'reset_url'   => $reset_url,
+				'question'    => $question,
+				'clear_label' => $clear_label,
+			)
+		);
 	}
 
 	/**
@@ -1215,9 +1203,6 @@ class Voting_Controller {
 			),
 		);
 
-		// A step whose stage the competition skips isn't shown.
-		$steps = array_intersect_key( $steps, array_flip( array_unique( $this->step_of_stage( $competition ) ) ) );
-
 		return $this->render_template(
 			'admin/voting/workflow-steps.php',
 			array(
@@ -1232,13 +1217,19 @@ class Voting_Controller {
 				'voting_open_here' => $voting_open_here,
 				'open_voting_url'  => $open_voting_url,
 				'close_voting_url' => $close_voting_url,
-				'reset_url'        => $reset_url,
 				// Reset is offered once the category has moved on, read from its stage, since a
 				// category taking votes with others starts past step 1. A reset that kept its
 				// votes leaves it Not started with votes, and its voted entries can't move out,
 				// nor any entry move in, until they're cleared, so Reset stays on offer then too.
-				'can_reset'        => Competition_Workflow::STAGE_NOT_STARTED !== $this->workflow->stage( $competition, $category_slug )
-					|| $this->votes->has_votes_in_category( $comp_id, $category_slug ),
+				'reset_panel'      => Competition_Workflow::STAGE_NOT_STARTED !== $this->workflow->stage( $competition, $category_slug )
+					|| $this->votes->has_votes_in_category( $comp_id, $category_slug )
+					? $this->render_reset_panel(
+						$reset_url,
+						/* translators: %s: Category name */
+						sprintf( esc_html__( 'Reset %s back to step 1?', 'photo-competition-manager' ), '<strong>' . esc_html( $category_label ) . '</strong>' ),
+						__( 'Also clear all votes for this category', 'photo-competition-manager' )
+					)
+					: '',
 				'steps'            => $steps,
 			)
 		);
@@ -1320,9 +1311,14 @@ class Voting_Controller {
 				'open_refusal'      => is_wp_error( $open_check ) ? $open_check->get_error_message() : '',
 				'open_all_url'      => $action_url( 'open_all_voting' ),
 				'close_all_url'     => $action_url( 'close_all_voting' ),
-				'reset_url'         => $action_url( 'reset_all_voting' ),
-				'can_reset'         => array( Competition_Workflow::STAGE_NOT_STARTED ) !== array_values( array_unique( $stages ) )
-					|| $this->votes->has_votes( $comp_id ),
+				'reset_panel'       => ! empty( array_diff( $stages, array( Competition_Workflow::STAGE_NOT_STARTED ) ) )
+					|| $this->votes->has_votes( $comp_id )
+					? $this->render_reset_panel(
+						$action_url( 'reset_all_voting' ),
+						esc_html__( 'Reset every category back to step 1?', 'photo-competition-manager' ),
+						__( 'Also clear all votes', 'photo-competition-manager' )
+					)
+					: '',
 				'categories'        => $categories,
 				'left_out'          => $left_out,
 				'critique_duration' => $settings['slideshow']['critique_duration'] ?? 0,
