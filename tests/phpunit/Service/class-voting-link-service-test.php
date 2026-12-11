@@ -232,6 +232,17 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertSame( $close, $this->link_expiry( $member_id ) );
 	}
 
+	public function test_a_link_sent_before_the_close_date_moves_works_until_the_new_date() {
+		$this->close_competition_at( utc_time( 2 * DAY_IN_SECONDS ) );
+		$member_id = $this->member( 'ann@example.com' );
+		$this->send( $member_id );
+
+		$later = utc_time( 4 * DAY_IN_SECONDS );
+		( new Competitions_Repository() )->update( (int) $this->competition->id, array( 'close_date' => $later ) );
+
+		$this->assertSame( $later, $this->link_expiry( $member_id ) );
+	}
+
 	public function test_a_link_in_a_competition_with_no_close_date_works_for_a_week() {
 		$member_id = $this->member( 'ann@example.com' );
 

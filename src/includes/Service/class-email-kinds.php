@@ -149,7 +149,7 @@ class Email_Kinds {
 					__( 'Hi {member_name},', 'photo-competition-manager' ),
 					__( 'Voting is open in {competition_title}. Click a button below to open the voting form for that category.', 'photo-competition-manager' ),
 					'{voting_links}',
-					__( 'These links are yours alone and expire in 1 hour.', 'photo-competition-manager' ),
+					__( 'These links are yours alone and work until voting closes.', 'photo-competition-manager' ),
 					__( "If you weren't expecting this link, you can ignore this email.", 'photo-competition-manager' )
 				),
 				'job'          => array(

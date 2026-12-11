@@ -224,6 +224,8 @@ class Voting_Controller {
 	 * competition's categories was taking votes. The voting page lists every
 	 * open category, so one opened alongside needs no second email.
 	 *
+	 * @since 0.7.0
+	 *
 	 * @param object $competition Competition row, as it was before voting opened.
 	 * @return callable|null
 	 */
@@ -994,7 +996,7 @@ class Voting_Controller {
 	/**
 	 * Whether any of the competition's categories with entries hasn't started voting.
 	 *
-	 * @since 0.7.0 Ignores categories without entries.
+	 * @since 0.7.0
 	 *
 	 * @param object $competition Competition row.
 	 * @return bool

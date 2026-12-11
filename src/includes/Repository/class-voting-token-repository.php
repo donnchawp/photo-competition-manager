@@ -379,6 +379,50 @@ class Voting_Token_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * When a voting link stops working: when its competition closes, since
+	 * members may vote days after the email arrives, or a week from now when
+	 * the competition has no close date.
+	 *
+	 * @since 0.7.0 Was an hour after sending.
+	 *
+	 * @param string|null $close_date The competition's close date, in UTC.
+	 * @return string UTC datetime.
+	 */
+	public static function expires_at_for( ?string $close_date ): string {
+		return empty( $close_date ) ? utc_time( WEEK_IN_SECONDS ) : $close_date;
+	}
+
+	/**
+	 * Keep a competition's working links working until its new close date.
+	 * Links that have already stopped working stay stopped.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int         $competition_id Competition ID.
+	 * @param string|null $close_date     The new close date, in UTC.
+	 * @return bool
+	 */
+	public function follow_close_date( int $competition_id, ?string $close_date ): bool {
+		global $wpdb;
+
+		if ( ! $this->table_exists() ) {
+			return true;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->query(
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'UPDATE %i SET expires_at = %s WHERE competition_id = %d AND expires_at > %s',
+				$this->table(),
+				self::expires_at_for( $close_date ),
+				$competition_id,
+				utc_time()
+			)
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	protected function table_suffix(): string {

@@ -850,6 +850,8 @@ class Competition_Workflow {
 	 * open, ready to start voting, and no category it can't share voting with
 	 * is taking votes.
 	 *
+	 * @since 0.7.0
+	 *
 	 * @param object $competition Competition row.
 	 * @return true|WP_Error
 	 */
