@@ -621,7 +621,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $confirmed );
 		$this->assertStringContainsString( '€20', $confirmed[0]['message'] );
 		$this->assertStringContainsString( 'Pay by PayPal to treasurer@example.com', $confirmed[0]['message'] );
-		$member = ( new Members_Repository() )->find_by_email( 'new@example.com' );
+		$member = $this->members->find_by_email( 'new@example.com' );
 		$this->assert_upload_link_for( $confirmed[0]['message'], 'https://example.com/upload/', (int) $member->id, (int) $competition->id );
 	}
 

@@ -22,7 +22,6 @@ use WP_UnitTestCase;
 class Upload_Link_Service_Test extends WP_UnitTestCase {
 	use Upload_Link_Assertions;
 
-
 	/**
 	 * @var Upload_Link_Service
 	 */
