@@ -127,7 +127,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_html();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-warning")]' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-step ")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "action=")]' ) );
 	}
 
@@ -142,7 +142,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$html = $this->render_html();
 
-		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-step ")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-category-tabs")]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="photo-comp-finalise-link"]/a[contains(@href, "competition=' . $comp_id . '")]' ) );
 	}

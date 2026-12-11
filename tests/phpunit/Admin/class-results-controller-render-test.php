@@ -333,6 +333,8 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_with_no_competitions_there_are_no_results_to_show(): void {
 		$html = $this->render_normalized();
 
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}
@@ -343,6 +345,8 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_normalized();
 
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}
@@ -466,7 +470,11 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			array( 'share_hash' => 'def456sharehash' )
 		);
 
-		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//div[@class="photo-comp-share-results"]//a' ) );
+		$share = '//div[@class="photo-comp-share-results"]';
+		$html  = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, $share ) );
+		$this->assertSame( 0, $this->count_matching( $html, $share . '//a' ) );
 	}
 
 	public function test_render_ungraded_entries_are_listed_with_a_warning(): void {
@@ -755,8 +763,8 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * An image whose member is gone and that has no votes shows no member
-	 * details and no votes table.
+	 * An image whose member is gone and that has no votes still shows its
+	 * details page, with no member details and no votes table.
 	 */
 	public function test_image_details_for_a_lost_member_and_no_votes(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
@@ -778,6 +786,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_normalized();
 
+		$this->assertSame( 1, $this->count_matching( $html, '//p[strong][text()="9"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//strong[.="Email:" or .="Grade:"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//th[.="Voter"]' ) );
 	}
@@ -792,7 +801,11 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//table' ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}
 
 	public function test_render_email_job_notice_for_a_finished_results_link_job(): void {

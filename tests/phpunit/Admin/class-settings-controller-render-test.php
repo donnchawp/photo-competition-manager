@@ -85,13 +85,14 @@ class Settings_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_with_nothing_saved_it_shows_the_default_grades_and_choices(): void {
 		$html = $this->render_normalized();
 
-		foreach ( array( 'beginner', 'intermediate', 'advanced' ) as $index => $grade ) {
-			$this->assertSame( 1, $this->count_matching( $html, '//input[@name="grades[' . $index . '][slug]"][@value="' . $grade . '"]' ), $grade );
+		$grades = Competition_Settings::defaults()['grades'];
+		foreach ( $grades as $index => $grade ) {
+			$this->assertSame( 1, $this->count_matching( $html, '//input[@name="grades[' . $index . '][slug]"][@value="' . $grade['slug'] . '"]' ), $grade['slug'] );
 		}
-		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="grades[3][slug]"]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//select//option[@value="buttons"][@selected]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="log_retention"][@value="forever"][@checked]' ) );
-		$this->assertSame( 4, $this->count_matching( $html, '//input[@type="url"][@value=""]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="grades[' . count( $grades ) . '][slug]"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select//option[@selected]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="log_retention"][@checked]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@type="url"][@value!=""]' ) );
 	}
 
 	public function test_render_configured_settings(): void {

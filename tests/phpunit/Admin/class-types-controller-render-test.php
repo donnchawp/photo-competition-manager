@@ -229,7 +229,10 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//form' ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-types' ) . '"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
 	}
 
 	public function test_deleting_a_type_asks_first_and_names_it(): void {

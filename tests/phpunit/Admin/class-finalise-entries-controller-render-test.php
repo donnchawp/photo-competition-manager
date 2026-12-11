@@ -77,6 +77,8 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 	public function test_while_uploads_are_open_there_is_nothing_to_finalise(): void {
 		$html = $this->render_page();
 
+		$this->assertSame( 1, $this->count_matching( $html, '//h1[contains(., "Print Night")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-finalise")]/p' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}

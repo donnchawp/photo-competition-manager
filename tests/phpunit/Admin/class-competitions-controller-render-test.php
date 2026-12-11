@@ -31,6 +31,7 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 
@@ -751,12 +752,16 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_normalized( array( $comp_id ) );
 
-		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="categories[1][slug]"][@value="black-white"]' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="categories[2][slug]"]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="max_file_size_mb"][@value="5"]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//option[@value="password"][@selected]' ) );
+		$defaults   = Competition_Settings::defaults();
+		$categories = $defaults['categories'];
+		foreach ( $categories as $index => $category ) {
+			$this->assertSame( 1, $this->count_matching( $html, '//input[@name="categories[' . $index . '][slug]"][@value="' . $category['slug'] . '"]' ), $category['slug'] );
+		}
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="categories[' . count( $categories ) . '][slug]"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="max_file_size_mb"][@value="' . $defaults['upload']['max_file_size_mb'] . '"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//option[@value="' . $defaults['voting']['auth_mode'] . '"][@selected]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="voting_password"][@value=""]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="progress_meter_type"][@value="bar"][@checked]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="progress_meter_type"][@value="' . $defaults['slideshow']['progress_meter_type'] . '"][@checked]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//code[.="abc123sharehash"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "share=")]' ) );
 	}

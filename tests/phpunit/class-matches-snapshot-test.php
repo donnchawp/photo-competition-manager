@@ -24,15 +24,23 @@ class Matches_Snapshot_Test extends WP_UnitTestCase {
 	 */
 	private $dir;
 
+	/**
+	 * UPDATE_SNAPSHOTS as it was before the test, so later tests still see it.
+	 *
+	 * @var string|false
+	 */
+	private $update_snapshots;
+
 	public function set_up(): void {
 		parent::set_up();
+		$this->update_snapshots = getenv( 'UPDATE_SNAPSHOTS' );
 		$this->dir = get_temp_dir() . 'pcm-snapshot-test-' . wp_generate_password( 8, false );
 		wp_mkdir_p( $this->dir );
 		putenv( 'UPDATE_SNAPSHOTS' );
 	}
 
 	public function tear_down(): void {
-		putenv( 'UPDATE_SNAPSHOTS' );
+		putenv( false === $this->update_snapshots ? 'UPDATE_SNAPSHOTS' : 'UPDATE_SNAPSHOTS=' . $this->update_snapshots );
 		$this->rmdir( $this->dir );
 		$this->delete_folders( $this->dir );
 		parent::tear_down();

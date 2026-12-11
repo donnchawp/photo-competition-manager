@@ -2,9 +2,6 @@
 /**
  * Tests for the results email's {results_table}.
  *
- * Pins the exact HTML the detailed results email fills {results_table} with,
- * captured before the markup moved into a template partial (#177).
- *
  * @package PhotoCompetitionManager\Tests\Service
  */
 

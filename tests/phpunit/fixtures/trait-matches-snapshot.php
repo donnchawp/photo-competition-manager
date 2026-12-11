@@ -11,8 +11,8 @@ namespace PhotoCompetitionManager\Tests;
  * Compare rendered HTML with a committed golden file.
  *
  * Both sides are compared in Html::canonical() form, so a golden written
- * on one WordPress version still holds on another, and one tag per line, so
- * a failure's diff shows the tags that changed. A missing golden fails. Run
+ * on one WordPress version still holds on another, with adjacent tags on
+ * separate lines, so a failure's diff is shorter than the whole page. A missing golden fails. Run
  * with UPDATE_SNAPSHOTS=1 (`make test UPDATE_SNAPSHOTS=1`) to write missing
  * goldens and rewrite ones that drifted; review the diff before committing.
  */

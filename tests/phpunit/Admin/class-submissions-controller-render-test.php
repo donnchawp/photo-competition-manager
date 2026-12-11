@@ -313,7 +313,11 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 */
 
 	public function test_with_no_competitions_there_is_nothing_to_filter_or_upload_to(): void {
-		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//form' ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
 	}
 
 	public function test_with_no_submissions_there_is_nothing_to_delete_and_no_one_in_the_status_table(): void {
