@@ -711,9 +711,9 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	/**
 	 * Members of a competition taking several categories at once vote from
-	 * home, so a category opens without a preview slideshow first.
+	 * home, so there's no slideshow for the room before or during voting.
 	 */
-	public function test_a_category_taking_votes_with_others_opens_without_a_preview_step(): void {
+	public function test_a_category_taking_votes_with_others_has_no_slideshow_until_the_critique(): void {
 		$comp_id = $this->competitions->create(
 			array(
 				'type_id'  => Type_Fixtures::id(),
@@ -730,9 +730,15 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
 
-		$this->assertSame( 4, preg_match_all( '/class="photo-comp-step\b/', $html ) );
+		$this->assertSame( 3, preg_match_all( '/class="photo-comp-step\b/', $html ) );
 		$this->assertStringNotContainsString( 'step-completed', $html );
 		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=open_category_voting/s', $html );
+
+		( new Competition_Workflow() )->open_voting( $comp_id, 'colour' );
+		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
+
+		$this->assertSame( 1, preg_match_all( '/class="photo-comp-step\b[^"]*step-completed/', $html ) );
+		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=close_category_voting/s', $html );
 	}
 
 	public function test_render_marks_every_category_taking_votes_and_offers_opening_the_rest(): void {

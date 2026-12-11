@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1200" height="760" fill="#ffffff"/>
+  <ellipse cx="600" cy="390" rx="560" ry="350" fill="#5b3a8c"/>
+  <ellipse cx="600" cy="460" rx="440" ry="275" fill="#b5559b"/>
+  <ellipse cx="600" cy="525" rx="320" ry="205" fill="#5f6b73"/>
+  <ellipse cx="600" cy="590" rx="190" ry="130" fill="#e3a91f"/>
+  <g text-anchor="middle" fill="#ffffff">
+    <text x="600" y="90" font-size="34" font-weight="700">FIAP</text>
+    <text x="600" y="128" font-size="24">International Federation of Photographic Art</text>
+    <text x="600" y="232" font-size="34" font-weight="700">IPF</text>
+    <text x="600" y="270" font-size="24">Irish Photographic Federation</text>
+    <text x="600" y="368" font-size="34" font-weight="700">SACC</text>
+    <text x="600" y="406" font-size="24">Southern Association of Camera Clubs</text>
+  </g>
+  <g text-anchor="middle" fill="#2b2100">
+    <text x="600" y="575" font-size="34" font-weight="700">BPC</text>
+    <text x="600" y="613" font-size="24">Blarney Photography Club</text>
+  </g>
+</svg>
