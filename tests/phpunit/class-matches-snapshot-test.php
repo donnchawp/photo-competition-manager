@@ -61,4 +61,12 @@ class Matches_Snapshot_Test extends WP_UnitTestCase {
 		$this->expectException( AssertionFailedError::class );
 		$this->assert_snapshot( $this->dir, 'drifted', '<p>Old</p>' );
 	}
+
+	public function test_update_mode_writes_one_tag_per_line_so_a_diff_shows_the_changed_tag(): void {
+		putenv( 'UPDATE_SNAPSHOTS=1' );
+		$this->assert_snapshot( $this->dir, 'lines', '<div class="b a"><p>Hi</p></div>' );
+		putenv( 'UPDATE_SNAPSHOTS' );
+
+		$this->assertSame( "<div class=\"a b\">\n<p>Hi</p>\n</div>\n", file_get_contents( $this->dir . '/lines.html' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	}
 }

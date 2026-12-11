@@ -11,8 +11,10 @@ namespace PhotoCompetitionManager\Tests;
  * Compare rendered HTML with a committed golden file.
  *
  * Both sides are compared in Html::canonical() form, so a golden written
- * on one WordPress version still holds on another. A missing golden fails. Run with UPDATE_SNAPSHOTS=1 (`make test UPDATE_SNAPSHOTS=1`)
- * to write missing goldens and rewrite ones that drifted; review the diff before committing.
+ * on one WordPress version still holds on another, and one tag per line, so
+ * a failure's diff shows the tags that changed. A missing golden fails. Run
+ * with UPDATE_SNAPSHOTS=1 (`make test UPDATE_SNAPSHOTS=1`) to write missing
+ * goldens and rewrite ones that drifted; review the diff before committing.
  */
 trait Matches_Snapshot {
 
@@ -28,7 +30,7 @@ trait Matches_Snapshot {
 
 		if ( '1' === getenv( 'UPDATE_SNAPSHOTS' ) ) {
 			wp_mkdir_p( $dir );
-			file_put_contents( $file, $html ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			file_put_contents( $file, self::tag_per_line( $html ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			$this->addToAssertionCount( 1 );
 			return;
 		}
@@ -37,6 +39,16 @@ trait Matches_Snapshot {
 			$this->fail( "No golden file for scenario {$scenario} ({$file}). Run `make test UPDATE_SNAPSHOTS=1` to write it, then review and commit it." );
 		}
 
-		$this->assertSame( Html::canonical( (string) file_get_contents( $file ) ), Html::canonical( $html ), "Rendered markup drifted for scenario {$scenario}." ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertSame( self::tag_per_line( (string) file_get_contents( $file ) ), self::tag_per_line( $html ), "Rendered markup drifted for scenario {$scenario}." ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	}
+
+	/**
+	 * HTML in canonical form, with each tag starting a line.
+	 *
+	 * @param string $html Markup.
+	 * @return string
+	 */
+	private static function tag_per_line( string $html ): string {
+		return str_replace( '><', ">\n<", Html::canonical( trim( $html ) ) ) . "\n";
 	}
 }

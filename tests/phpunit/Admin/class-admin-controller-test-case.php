@@ -190,6 +190,24 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	}
 
 	/**
+	 * How many elements in some HTML match an XPath query, so a test can ask
+	 * for a field or a link without matching the markup around it.
+	 *
+	 * @param string $html  Markup.
+	 * @param string $xpath XPath query.
+	 * @return int
+	 */
+	protected function count_matching( string $html, string $xpath ): int {
+		$document = new \DOMDocument();
+		$previous = libxml_use_internal_errors( true );
+		$document->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $previous );
+
+		return ( new \DOMXPath( $document ) )->query( $xpath )->length;
+	}
+
+	/**
 	 * A body as the editor posts it: paragraphs as blank lines, with the
 	 * browser's line endings.
 	 *

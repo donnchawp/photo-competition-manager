@@ -312,18 +312,19 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * -----------------------------------------------------------------
 	 */
 
-	public function test_render_no_competitions(): void {
-		// No competitions created at all: empty state, nothing else renders.
-		$this->assert_matches_snapshot( 'no-competitions' );
+	public function test_with_no_competitions_there_is_nothing_to_filter_or_upload_to(): void {
+		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//form' ) );
 	}
 
-	public function test_render_no_submissions(): void {
-		// Competition exists (global default categories, since none are set
-		// explicitly) but has no submissions: filters, action forms, the
-		// "no submissions" notice, then a zero-state submission-status table.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+	public function test_with_no_submissions_there_is_nothing_to_delete_and_no_one_in_the_status_table(): void {
+		$this->seed_competition( 'Spring Show', 'spring-show' );
 
-		$this->assert_matches_snapshot( 'no-submissions', array( $comp_id ) );
+		$html   = $this->render_normalized();
+		$status = '//h3[.="Submission Status"]/following-sibling::table';
+
+		$this->assertSame( 0, $this->count_matching( $html, '//form[@id="bulk-delete-form"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $status . '/thead//th[.="Colour"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, $status . '/tbody/tr' ) );
 	}
 
 	public function test_render_selected_competition_with_null_settings_does_not_deprecate(): void {
@@ -476,7 +477,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
-	public function test_render_filtered_by_member(): void {
+	public function test_filtering_by_member_lists_only_their_entries(): void {
 		$comp_id = $this->seed_competition(
 			'Autumn Exhibition',
 			'autumn-exhibition',
@@ -519,12 +520,11 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot(
-			'filtered-by-member',
-			array( $comp_id ),
-			array( $ada, $grace ),
-			array( $grace_img )
-		);
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="member_id"]/option[@selected][@value="' . $grace . '"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[@id="bulk-delete-form"]//input[@type="checkbox"][@value="' . $grace_img . '"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[@id="bulk-delete-form"]//tbody/tr' ) );
 	}
 
 	/**

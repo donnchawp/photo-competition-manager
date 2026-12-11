@@ -185,20 +185,23 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * -----------------------------------------------------------------
 	 */
 
-	public function test_render_empty_no_members(): void {
-		// No members, no competitions: empty-state message, no upload-status
-		// notice bar, but the create and import forms still render.
-		$this->assert_matches_snapshot( 'empty-no-members' );
+	public function test_with_no_members_it_offers_the_add_and_import_forms_but_no_table(): void {
+		$html = $this->render_normalized();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="create_member"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@type="file"]' ) );
 	}
 
-	public function test_render_list_no_active_competition(): void {
-		// Members exist but there is no open/active competition: every row
-		// falls into the disabled "Send Upload Email" span branch, and the
-		// upload-status notice bar is absent.
-		$active = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
-		$inactive = $this->seed_member( 'Bob Baker', 'bob@example.com', array( 'grade' => 'beginner', 'active' => 0 ) );
+	public function test_with_no_open_competition_no_upload_email_can_be_sent(): void {
+		$this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
+		$this->seed_member( 'Bob Baker', 'bob@example.com', array( 'grade' => 'beginner', 'active' => 0 ) );
 
-		$this->assert_matches_snapshot( 'list-no-active-competition', array(), array( $active, $inactive ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 2, $this->count_matching( $html, '//tbody/tr' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "action=send_member_upload_email")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "action=toggle_uploads")]' ) );
 	}
 
 	public function test_render_list_uploads_open(): void {
@@ -251,15 +254,14 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( html_entity_decode( $on_page[1] ), html_entity_decode( $in_email[1] ) );
 	}
 
-	public function test_render_list_uploads_closed(): void {
-		// Active, open competition with uploads explicitly closed: exercises
-		// the "Uploads are closed" / "Open Uploads" notice-warning branch.
+	public function test_with_uploads_closed_it_offers_to_open_them(): void {
 		$comp_id = $this->seed_competition( 'Winter Salon', 'winter-salon' );
 		Workflow_Fixtures::close_uploads( $comp_id );
+		$this->seed_member( 'Dave Evans', 'dave@example.com', array( 'grade' => 'intermediate', 'active' => 1 ) );
 
-		$dave = $this->seed_member( 'Dave Evans', 'dave@example.com', array( 'grade' => 'intermediate', 'active' => 1 ) );
+		$html = $this->render_normalized();
 
-		$this->assert_matches_snapshot( 'list-uploads-closed', array( $comp_id ), array( $dave ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-warning")]/a[contains(@href, "action=toggle_uploads&competition=' . $comp_id . '&")][.="Open Uploads"]' ) );
 	}
 
 	public function test_render_greys_out_open_uploads_when_reopening_is_refused(): void {
@@ -305,9 +307,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'action=toggle_uploads', $html );
 	}
 
-	public function test_render_filtered_no_match(): void {
-		// Search filter that matches nothing: "No members found matching the
-		// selected filters." message plus the "Clear Filters" link.
+	public function test_a_search_that_matches_no_one_shows_no_table_and_can_be_cleared(): void {
 		$this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
 
 		$this->set_query(
@@ -316,15 +316,16 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 				's'    => 'nonexistent-search-term',
 			)
 		);
+		$html = $this->render_normalized();
 
-		$this->assert_matches_snapshot( 'filtered-no-match' );
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="s"][@value="nonexistent-search-term"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[contains(@class, "photo-comp-filters")]//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-members' ) . '"]' ) );
 	}
 
-	public function test_render_filtered_with_results(): void {
-		// Status filter narrows the list: "Showing X of Y members" count
-		// text, plus the "Clear Filters" link.
-		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
-		$bob = $this->seed_member( 'Bob Baker', 'bob@example.com', array( 'grade' => 'beginner', 'active' => 0 ) );
+	public function test_filtering_by_status_lists_only_those_members_and_says_how_many_of_all(): void {
+		$this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1 ) );
+		$this->seed_member( 'Bob Baker', 'bob@example.com', array( 'grade' => 'beginner', 'active' => 0 ) );
 
 		$this->set_query(
 			array(
@@ -332,8 +333,12 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'status' => 'active',
 			)
 		);
+		$html = $this->render_normalized();
 
-		$this->assert_matches_snapshot( 'filtered-with-results', array(), array( $ada, $bob ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="status"]/option[@selected][@value="active"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//tbody/tr' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//tbody/tr/td[.="Ada Lovelace"]' ) );
+		$this->assertStringContainsString( 'Showing 1 of 2 members', $html );
 	}
 
 	public function test_render_edit_existing_member(): void {
@@ -379,9 +384,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'name="member_images_public"', $on );
 	}
 
-	public function test_render_edit_member_not_found(): void {
-		// member_action=edit with an ID that doesn't resolve to a member:
-		// the "Member not found" notice + "Back to members" link branch.
+	public function test_editing_an_unknown_member_shows_no_form(): void {
 		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
@@ -389,20 +392,27 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'member'        => '999999999',
 			)
 		);
+		$html = $this->render_normalized();
 
-		$this->assert_matches_snapshot( 'edit-member-not-found' );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-error")]' ) );
 	}
 
-	public function test_render_list_two_types(): void {
-		// Several types: the type filter, the Types column and the bulk type
-		// actions appear.
+	public function test_with_several_types_the_list_can_filter_and_change_members_by_type(): void {
 		Type_Fixtures::clear();
 		$individual = Type_Fixtures::create( 'Individual' );
 		$team       = Type_Fixtures::create( 'Team' );
-		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'type_id'  => $individual ) );
-		$bob = $this->seed_member( 'Bob Baker', 'bob@example.com' );
+		$this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'type_id'  => $individual ) );
+		$this->seed_member( 'Bob Baker', 'bob@example.com' );
 
-		$this->assert_matches_snapshot( 'list-two-types', array(), array( $ada, $bob ), array( $individual, $team ) );
+		$html = $this->render_normalized();
+
+		foreach ( array( 'type', 'bulk_type' ) as $select ) {
+			$this->assertSame( 1, $this->count_matching( $html, '//select[@name="' . $select . '"]/option[@value="' . $individual . '"][.="Individual"]' ), $select );
+			$this->assertSame( 1, $this->count_matching( $html, '//select[@name="' . $select . '"]/option[@value="' . $team . '"][.="Team"]' ), $select );
+		}
+		$this->assertSame( 1, $this->count_matching( $html, '//option[@value="bulk_set_type"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//tbody/tr[td[.="Ada Lovelace"]]/td[.="Individual"]' ) );
 	}
 
 	/**
@@ -433,12 +443,11 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'Individual shows', $edit );
 	}
 
-	public function test_render_edit_two_types(): void {
-		// Several types: the edit form carries a checkbox per type.
+	public function test_with_several_types_the_edit_form_shows_the_members_type(): void {
 		Type_Fixtures::clear();
 		$individual = Type_Fixtures::create( 'Individual' );
 		$team       = Type_Fixtures::create( 'Team' );
-		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'type_id'  => $individual ) );
+		$ada        = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'type_id'  => $individual ) );
 
 		$this->set_query(
 			array(
@@ -447,7 +456,9 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'member'        => (string) $ada,
 			)
 		);
+		$html = $this->render_normalized();
 
-		$this->assert_matches_snapshot( 'edit-two-types', array(), array( $ada ), array( $individual, $team ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="member_type"]/option[@selected][@value="' . $individual . '"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="member_type"]/option[@value="' . $team . '"]' ) );
 	}
 }

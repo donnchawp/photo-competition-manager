@@ -1,28 +1,230 @@
-<div class="wrap"><h1>Competition Types</h1><form method="post" class="card" style="max-width: 720px; padding: 16px; margin-top: 20px;"><h2>Edit Competition Type</h2><input type="hidden" id="photo_competition_type_nonce" name="photo_competition_type_nonce" value="NONCE" /><input type="hidden" name="_wp_http_referer" value="REFERER" /><input type="hidden" name="photo_competition_action" value="update_type" /><input type="hidden" name="type_id" value="ID0" /><p><label for="type_name">Name</label><br /><input type="text" id="type_name" name="type_name" class="regular-text" required value="Individual" /></p><h2>Categories</h2><p class="description">Define default categories and upload quotas.</p><div id="categories-container"><div class="category-row" style="margin-bottom: 10px; padding: 10px; border: 1px solid #ddd; background: #f9f9f9;"><p style="margin: 5px 0;"><label>Label</label><br /><input type="text" name="categories[0][label]" value="Colour" class="regular-text" required /></p><p style="margin: 5px 0;"><label>Slug</label><br /><input type="text" name="categories[0][slug]" value="colour" class="regular-text" required /></p><p style="margin: 5px 0;"><label>Upload Quota</label><br /><input type="number" name="categories[0][quota]" value="2" min="1" max="10" step="1" class="small-text" required /></p><button type="button" class="button remove-category" style="color: #b32d2e;">Remove</button></div><div class="category-row" style="margin-bottom: 10px; padding: 10px; border: 1px solid #ddd; background: #f9f9f9;"><p style="margin: 5px 0;"><label>Label</label><br /><input type="text" name="categories[1][label]" value="Mono" class="regular-text" required /></p><p style="margin: 5px 0;"><label>Slug</label><br /><input type="text" name="categories[1][slug]" value="mono" class="regular-text" required /></p><p style="margin: 5px 0;"><label>Upload Quota</label><br /><input type="number" name="categories[1][quota]" value="1" min="1" max="10" step="1" class="small-text" required /></p><button type="button" class="button remove-category" style="color: #b32d2e;">Remove</button></div></div><p><button type="button" id="add-category" class="button">Add Category</button></p><h2>Upload Constraints</h2><p><label for="max_file_size_mb">Max File Size (MB)</label><br /><input type="number" id="max_file_size_mb" name="max_file_size_mb" min="1" max="50" step="1" value="8" class="small-text" /></p><p class="description">Images aren&#039;t refused for being too big. Larger images are scaled down to fit these sizes for judging and voting, and the original is kept separately.</p><p><label for="max_width">Resize entries to fit width (pixels)</label><br /><input type="number" id="max_width" name="max_width" min="800" max="5000" step="10" value="1920" class="small-text" /></p><p><label for="max_height">Resize entries to fit height (pixels)</label><br /><input type="number" id="max_height" name="max_height" min="800" max="5000" step="10" value="1920" class="small-text" /></p><h2>Voting Configuration</h2><p><label for="voting_auth_mode">Who scores</label><br /><select id="voting_auth_mode" name="voting_auth_mode"><option value="password">Members, with the voting password</option><option value="token">Members, with emailed links</option><option value="judges" selected='selected'>Judges</option></select><br /><span class="description">Choose who scores. Members can vote with a shared voting password or with links emailed to them. Judges are people outside the club who each get their own link.</span></p><p><label for="voting_password">Voting password</label><br /><input type="text" id="voting_password" name="voting_password" value="secret" class="regular-text" /><span class="description">Members voting with the password need it. With emailed links, members need it too, as a check that they are in the room where it is shown. Leave blank for no password. Judges never need it. Passwords are case insensitive.</span></p><p><label for="click_image_to_zoom"><input type="checkbox" id="click_image_to_zoom" name="click_image_to_zoom" value="1" checked='checked' /> Click image to zoom on voting form</label><br /><span class="description">When enabled, images in the voting form can be clicked to open full-size in a new tab. When disabled, images are not clickable to prevent accidental navigation. Recommended: off for touch devices.</span></p><p><label for="score_matrix">Score Matrix (comma-separated)</label><br /><input type="text" id="score_matrix" name="score_matrix" value="10, 8, 6" class="regular-text" /><span class="description">E.g., 9, 8, 7, 6, 5</span></p><h2>Slideshow</h2><p><label>Progress Meter Style</label></p><div class="progress-meter-selector" style="display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px;"><label class="progress-meter-card" style="cursor: pointer; border: 2px solid #ddd; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s;"><input type="radio" name="progress_meter_type" value="bar" style="display: none;" /><div class="meter-preview" data-meter-type="bar" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px;"></div><span style="color: #666; font-size: 13px; font-weight: 600;">Bar</span></label><label class="progress-meter-card" style="cursor: pointer; border: 2px solid #ddd; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s;"><input type="radio" name="progress_meter_type" value="line" style="display: none;" /><div class="meter-preview" data-meter-type="line" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px;"></div><span style="color: #666; font-size: 13px; font-weight: 600;">Thin Line</span></label><label class="progress-meter-card" style="cursor: pointer; border: 2px solid #ddd; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s;"><input type="radio" name="progress_meter_type" value="dots" style="display: none;" /><div class="meter-preview" data-meter-type="dots" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px;"></div><span style="color: #666; font-size: 13px; font-weight: 600;">Dots</span></label><label class="progress-meter-card active" style="cursor: pointer; border: 2px solid #0073aa; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s;"><input type="radio" name="progress_meter_type" value="radial" checked='checked' style="display: none;" /><div class="meter-preview" data-meter-type="radial" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px;"></div><span style="color: #666; font-size: 13px; font-weight: 600;">Radial</span></label></div><span class="description">Choose the progress indicator style shown during the slideshow.</span><table class="form-table" style="margin-top: 16px;"><tbody>		<tr>
-			<th scope="row">
-				<label for="preview_duration">Preview Duration</label>
-			</th>
-			<td>
-				<input type="number" id="preview_duration" name="preview_duration" value="20" min="0" max="120" step="1" class="small-text" />
-				<span>seconds (0 = manual advance)</span>
-			</td>
-		</tr>
-		<tr>
-			<th scope="row">
-				<label for="voting_duration">Voting Slideshow Duration</label>
-			</th>
-			<td>
-				<input type="number" id="voting_duration" name="voting_duration" value="15" min="0" max="120" step="1" class="small-text" />
-				<span>seconds (0 = manual advance)</span>
-			</td>
-		</tr>
-		<tr>
-			<th scope="row">
-				<label for="critique_duration">Critique Duration</label>
-			</th>
-			<td>
-				<input type="number" id="critique_duration" name="critique_duration" value="0" min="0" max="120" step="1" class="small-text" />
-				<span>seconds (0 = manual advance)</span>
-			</td>
-		</tr>
-		</tbody></table><h2>Interclub</h2><input type="hidden" name="interclub_section" value="1" /><p><label><input type="checkbox" name="interclub_enabled" value="1" /> Entrants are clubs</label><br /><span class="description">Each entrant is a club entering a panel of images in each category. A panel holds as many images as the category&#039;s quota, and every image has a photographer&#039;s name.</span></p><p><label for="interclub_substitutes">Substitutes per panel</label><br /><input type="number" id="interclub_substitutes" name="interclub_substitutes" min="0" step="1" value="0" class="small-text" /> <span class="description">Extra images a club can upload to replace a disqualified one. 0 for none.</span></p><p><label for="interclub_photographer_limit">Most images per photographer in a panel</label><br /><input type="number" id="interclub_photographer_limit" name="interclub_photographer_limit" min="0" step="1" value="0" class="small-text" /> <span class="description">0 for no limit.</span></p><h2>Grade Names</h2><p class="description">What this type calls each of the club&#039;s grades. Leave a name blank to use the club&#039;s. Untick a grade the type doesn&#039;t use: members in it can&#039;t enter this type&#039;s competitions.</p><input type="hidden" name="grades_shown" value="1" /><table class="form-table"><tbody><tr><th scope="row"><label for="grade_name_beginner">Beginner</label></th><td><input type="text" id="grade_name_beginner" name="grade_names[beginner]" value="" class="regular-text" placeholder="Beginner" /> <label><input type="checkbox" name="used_grades[beginner]" value="1" checked='checked' /> Used by this type</label></td></tr><tr><th scope="row"><label for="grade_name_intermediate">Intermediate</label></th><td><input type="text" id="grade_name_intermediate" name="grade_names[intermediate]" value="" class="regular-text" placeholder="Intermediate" /> <label><input type="checkbox" name="used_grades[intermediate]" value="1" checked='checked' /> Used by this type</label></td></tr><tr><th scope="row"><label for="grade_name_advanced">Advanced</label></th><td><input type="text" id="grade_name_advanced" name="grade_names[advanced]" value="Senior &quot;A&quot;" class="regular-text" placeholder="Advanced" /> <label><input type="checkbox" name="used_grades[advanced]" value="1" checked='checked' /> Used by this type</label></td></tr></tbody></table><p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" value="Update Competition Type"  /></p></form><p><a href="http://example.org/wp-admin/admin.php?page=photo-competition-manager-types">Back to competition types</a></p></div>
+<div class="wrap">
+<h1>Competition Types</h1>
+<form class="card" method="post" style="max-width: 720px; padding: 16px; margin-top: 20px">
+<h2>Edit Competition Type</h2>
+<input id="photo_competition_type_nonce" name="photo_competition_type_nonce" type="hidden" value="NONCE" />
+<input name="_wp_http_referer" type="hidden" value="REFERER" />
+<input name="photo_competition_action" type="hidden" value="update_type" />
+<input name="type_id" type="hidden" value="ID0" />
+<p>
+<label for="type_name">Name</label>
+<br />
+<input class="regular-text" id="type_name" name="type_name" required type="text" value="Individual" />
+</p>
+<h2>Categories</h2>
+<p class="description">Define default categories and upload quotas.</p>
+<div id="categories-container">
+<div class="category-row" style="margin-bottom: 10px; padding: 10px; border: 1px solid #ddd; background: #f9f9f9">
+<p style="margin: 5px 0">
+<label>Label</label>
+<br />
+<input class="regular-text" name="categories[0][label]" required type="text" value="Colour" />
+</p>
+<p style="margin: 5px 0">
+<label>Slug</label>
+<br />
+<input class="regular-text" name="categories[0][slug]" required type="text" value="colour" />
+</p>
+<p style="margin: 5px 0">
+<label>Upload Quota</label>
+<br />
+<input class="small-text" max="10" min="1" name="categories[0][quota]" required step="1" type="number" value="2" />
+</p>
+<button class="button remove-category" style="color: #b32d2e" type="button">Remove</button>
+</div>
+<div class="category-row" style="margin-bottom: 10px; padding: 10px; border: 1px solid #ddd; background: #f9f9f9">
+<p style="margin: 5px 0">
+<label>Label</label>
+<br />
+<input class="regular-text" name="categories[1][label]" required type="text" value="Mono" />
+</p>
+<p style="margin: 5px 0">
+<label>Slug</label>
+<br />
+<input class="regular-text" name="categories[1][slug]" required type="text" value="mono" />
+</p>
+<p style="margin: 5px 0">
+<label>Upload Quota</label>
+<br />
+<input class="small-text" max="10" min="1" name="categories[1][quota]" required step="1" type="number" value="1" />
+</p>
+<button class="button remove-category" style="color: #b32d2e" type="button">Remove</button>
+</div>
+</div>
+<p>
+<button class="button" id="add-category" type="button">Add Category</button>
+</p>
+<h2>Upload Constraints</h2>
+<p>
+<label for="max_file_size_mb">Max File Size (MB)</label>
+<br />
+<input class="small-text" id="max_file_size_mb" max="50" min="1" name="max_file_size_mb" step="1" type="number" value="8" />
+</p>
+<p class="description">Images aren&#039;t refused for being too big. Larger images are scaled down to fit these sizes for judging and voting, and the original is kept separately.</p>
+<p>
+<label for="max_width">Resize entries to fit width (pixels)</label>
+<br />
+<input class="small-text" id="max_width" max="5000" min="800" name="max_width" step="10" type="number" value="1920" />
+</p>
+<p>
+<label for="max_height">Resize entries to fit height (pixels)</label>
+<br />
+<input class="small-text" id="max_height" max="5000" min="800" name="max_height" step="10" type="number" value="1920" />
+</p>
+<h2>Voting Configuration</h2>
+<p>
+<label for="voting_auth_mode">Who scores</label>
+<br />
+<select id="voting_auth_mode" name="voting_auth_mode">
+<option value="password">Members, with the voting password</option>
+<option value="token">Members, with emailed links</option>
+<option selected="selected" value="judges">Judges</option>
+</select>
+<br />
+<span class="description">Choose who scores. Members can vote with a shared voting password or with links emailed to them. Judges are people outside the club who each get their own link.</span>
+</p>
+<p>
+<label for="voting_password">Voting password</label>
+<br />
+<input class="regular-text" id="voting_password" name="voting_password" type="text" value="secret" />
+<span class="description">Members voting with the password need it. With emailed links, members need it too, as a check that they are in the room where it is shown. Leave blank for no password. Judges never need it. Passwords are case insensitive.</span>
+</p>
+<p>
+<label for="click_image_to_zoom">
+<input checked="checked" id="click_image_to_zoom" name="click_image_to_zoom" type="checkbox" value="1" /> Click image to zoom on voting form</label>
+<br />
+<span class="description">When enabled, images in the voting form can be clicked to open full-size in a new tab. When disabled, images are not clickable to prevent accidental navigation. Recommended: off for touch devices.</span>
+</p>
+<p>
+<label for="score_matrix">Score Matrix (comma-separated)</label>
+<br />
+<input class="regular-text" id="score_matrix" name="score_matrix" type="text" value="10, 8, 6" />
+<span class="description">E.g., 9, 8, 7, 6, 5</span>
+</p>
+<h2>Slideshow</h2>
+<p>
+<label>Progress Meter Style</label>
+</p>
+<div class="progress-meter-selector" style="display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px">
+<label class="progress-meter-card" style="cursor: pointer; border: 2px solid #ddd; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s">
+<input name="progress_meter_type" style="display: none" type="radio" value="bar" />
+<div class="meter-preview" data-meter-type="bar" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px">
+</div>
+<span style="color: #666; font-size: 13px; font-weight: 600">Bar</span>
+</label>
+<label class="progress-meter-card" style="cursor: pointer; border: 2px solid #ddd; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s">
+<input name="progress_meter_type" style="display: none" type="radio" value="line" />
+<div class="meter-preview" data-meter-type="line" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px">
+</div>
+<span style="color: #666; font-size: 13px; font-weight: 600">Thin Line</span>
+</label>
+<label class="progress-meter-card" style="cursor: pointer; border: 2px solid #ddd; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s">
+<input name="progress_meter_type" style="display: none" type="radio" value="dots" />
+<div class="meter-preview" data-meter-type="dots" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px">
+</div>
+<span style="color: #666; font-size: 13px; font-weight: 600">Dots</span>
+</label>
+<label class="active progress-meter-card" style="cursor: pointer; border: 2px solid #0073aa; border-radius: 8px; padding: 12px; text-align: center; background: #1a1a1a; min-width: 140px; transition: border-color 0.2s">
+<input checked="checked" name="progress_meter_type" style="display: none" type="radio" value="radial" />
+<div class="meter-preview" data-meter-type="radial" style="height: 50px; position: relative; margin-bottom: 8px; overflow: hidden; border-radius: 4px">
+</div>
+<span style="color: #666; font-size: 13px; font-weight: 600">Radial</span>
+</label>
+</div>
+<span class="description">Choose the progress indicator style shown during the slideshow.</span>
+<table class="form-table" style="margin-top: 16px">
+<tbody>
+<tr>
+<th scope="row">
+<label for="preview_duration">Preview Duration</label>
+</th>
+<td>
+<input class="small-text" id="preview_duration" max="120" min="0" name="preview_duration" step="1" type="number" value="20" />
+<span>seconds (0 = manual advance)</span>
+</td>
+</tr>
+<tr>
+<th scope="row">
+<label for="voting_duration">Voting Slideshow Duration</label>
+</th>
+<td>
+<input class="small-text" id="voting_duration" max="120" min="0" name="voting_duration" step="1" type="number" value="15" />
+<span>seconds (0 = manual advance)</span>
+</td>
+</tr>
+<tr>
+<th scope="row">
+<label for="critique_duration">Critique Duration</label>
+</th>
+<td>
+<input class="small-text" id="critique_duration" max="120" min="0" name="critique_duration" step="1" type="number" value="0" />
+<span>seconds (0 = manual advance)</span>
+</td>
+</tr>
+</tbody>
+</table>
+<h2>Interclub</h2>
+<input name="interclub_section" type="hidden" value="1" />
+<p>
+<label>
+<input name="interclub_enabled" type="checkbox" value="1" /> Entrants are clubs</label>
+<br />
+<span class="description">Each entrant is a club entering a panel of images in each category. A panel holds as many images as the category&#039;s quota, and every image has a photographer&#039;s name.</span>
+</p>
+<p>
+<label for="interclub_substitutes">Substitutes per panel</label>
+<br />
+<input class="small-text" id="interclub_substitutes" min="0" name="interclub_substitutes" step="1" type="number" value="0" />
+<span class="description">Extra images a club can upload to replace a disqualified one. 0 for none.</span>
+</p>
+<p>
+<label for="interclub_photographer_limit">Most images per photographer in a panel</label>
+<br />
+<input class="small-text" id="interclub_photographer_limit" min="0" name="interclub_photographer_limit" step="1" type="number" value="0" />
+<span class="description">0 for no limit.</span>
+</p>
+<h2>Grade Names</h2>
+<p class="description">What this type calls each of the club&#039;s grades. Leave a name blank to use the club&#039;s. Untick a grade the type doesn&#039;t use: members in it can&#039;t enter this type&#039;s competitions.</p>
+<input name="grades_shown" type="hidden" value="1" />
+<table class="form-table">
+<tbody>
+<tr>
+<th scope="row">
+<label for="grade_name_beginner">Beginner</label>
+</th>
+<td>
+<input class="regular-text" id="grade_name_beginner" name="grade_names[beginner]" placeholder="Beginner" type="text" value="" />
+<label>
+<input checked="checked" name="used_grades[beginner]" type="checkbox" value="1" /> Used by this type</label>
+</td>
+</tr>
+<tr>
+<th scope="row">
+<label for="grade_name_intermediate">Intermediate</label>
+</th>
+<td>
+<input class="regular-text" id="grade_name_intermediate" name="grade_names[intermediate]" placeholder="Intermediate" type="text" value="" />
+<label>
+<input checked="checked" name="used_grades[intermediate]" type="checkbox" value="1" /> Used by this type</label>
+</td>
+</tr>
+<tr>
+<th scope="row">
+<label for="grade_name_advanced">Advanced</label>
+</th>
+<td>
+<input class="regular-text" id="grade_name_advanced" name="grade_names[advanced]" placeholder="Advanced" type="text" value="Senior &quot;A&quot;" />
+<label>
+<input checked="checked" name="used_grades[advanced]" type="checkbox" value="1" /> Used by this type</label>
+</td>
+</tr>
+</tbody>
+</table>
+<p class="submit">
+<input class="button button-primary" id="submit" name="submit" type="submit" value="Update Competition Type" />
+</p>
+</form>
+<p>
+<a href="http://example.org/wp-admin/admin.php?page=photo-competition-manager-types">Back to competition types</a>
+</p>
+</div>

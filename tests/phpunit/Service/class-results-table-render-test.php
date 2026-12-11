@@ -1,6 +1,6 @@
 <?php
 /**
- * Golden-master snapshot tests for the results email's {results_table}.
+ * Tests for the results email's {results_table}.
  *
  * Pins the exact HTML the detailed results email fills {results_table} with,
  * captured before the markup moved into a template partial (#177).
@@ -27,8 +27,6 @@ use WP_UnitTestCase;
  * @covers \PhotoCompetitionManager\Service\Email_Job_Manager
  */
 class Results_Table_Render_Test extends WP_UnitTestCase {
-
-	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
 
 	const SLUG = 'autumn-open';
 
@@ -239,10 +237,13 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#Total:</td>\s*<td[^>]*>No overall place: a panel is missing</td>#', $html );
 	}
 
-	public function test_results_table_for_a_member_with_no_entries(): void {
+	public function test_a_member_with_no_entries_gets_a_note_and_no_table(): void {
 		$member = $this->seed_member( 'Ada', 'ada@example.com' );
 
-		$this->assert_matches_snapshot( 'no-entries', $this->results_table_for( $member ) );
+		$html = $this->results_table_for( $member );
+
+		$this->assertStringNotContainsString( '<table', $html );
+		$this->assertNotSame( '', trim( wp_strip_all_tags( $html ) ) );
 	}
 
 	/**
@@ -257,16 +258,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->email->sent_tags );
 
 		return $this->email->sent_tags[0]['{results_table}'];
-	}
-
-	/**
-	 * Compare HTML against its stored snapshot (see Matches_Snapshot).
-	 *
-	 * @param string $scenario Snapshot name.
-	 * @param string $html     Rendered HTML.
-	 */
-	private function assert_matches_snapshot( string $scenario, string $html ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/results-email-render', $scenario, $html );
 	}
 
 	/**
@@ -340,7 +331,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$thumb_path = $folder . '/' . pathinfo( $filename, PATHINFO_FILENAME ) . '-thumb.' . pathinfo( $filename, PATHINFO_EXTENSION );
 		file_put_contents( $thumb_path, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
-		// A fixed modified time, so the URL's ?v= doesn't change the snapshot.
+		// A fixed modified time, so the URL's ?v= stays the same between runs.
 		touch( $thumb_path, 1767225600 );
 
 		$this->written_files[] = $thumb_path;

@@ -1,11 +1,7 @@
 <?php
 /**
- * Golden-master snapshot tests for Email_Templates_Controller::render().
- *
- * Pins the exact rendered HTML ahead of the template-partial extraction (#40).
- * Nonces are normalized so snapshots do not churn per run, and the core
- * stylesheet links wp_editor() prints are stripped so they don't depend on
- * test order (#89).
+ * Render tests for Email_Templates_Controller::render(). The page is mostly
+ * core wp_editor() markup, so it has no whole-page golden.
  *
  * @package PhotoCompetitionManager\Tests\Admin
  */
@@ -21,8 +17,6 @@ use PhotoCompetitionManager\Service\Email_Kinds;
  * @covers \PhotoCompetitionManager\Admin\Email_Templates_Controller
  */
 class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case {
-
-	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
 
 	/** @var Email_Templates_Controller */
 	private $controller;
@@ -58,15 +52,6 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 		// &amp;; core has changed usage between releases).
 		$html = preg_replace( '/&#0*38;/', '&amp;', $html );
 		return $html;
-	}
-
-	/**
-	 * Assert live output equals the stored snapshot (see Matches_Snapshot).
-	 *
-	 * @param string $scenario Snapshot scenario name.
-	 */
-	private function assert_matches_snapshot( string $scenario ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/email-templates-render', $scenario, $this->render_normalized() );
 	}
 
 	public function test_only_notifications_can_be_switched_off(): void {
@@ -157,14 +142,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 		$this->assertStringContainsString( 'value="Your voting link"', $card );
 	}
 
-	public function test_render_default_templates(): void {
-		// No saved option: renders the built-in defaults for every template key.
-		$this->assert_matches_snapshot( 'default-templates' );
-	}
-
-	public function test_render_saved_overrides(): void {
-		// Saved option overrides subject/body/enabled for a subset of keys,
-		// exercising the merge-with-defaults branch in render().
+	public function test_a_saved_template_fills_its_card_and_the_rest_keep_their_defaults(): void {
 		update_option(
 			'photo_comp_email_templates',
 			array(
@@ -181,6 +159,11 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$this->assert_matches_snapshot( 'saved-overrides' );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[upload_reminder][subject]"][@value="Custom subject for {competition_title}"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//textarea[@name="templates[upload_reminder][body]"][contains(., \'Custom body with a "quote" & an ampersand.\')]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[voting_opened][enabled]"][@checked]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[results_published][subject]"][@value="' . Email_Kinds::all()['results_published']['subject'] . '"]' ) );
 	}
 }

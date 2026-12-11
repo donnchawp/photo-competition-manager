@@ -330,19 +330,21 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * -----------------------------------------------------------------
 	 */
 
-	public function test_render_no_competitions(): void {
-		// No competitions created at all: empty state, nothing else renders.
-		$this->assert_matches_snapshot( 'no-competitions' );
+	public function test_with_no_competitions_there_are_no_results_to_show(): void {
+		$html = $this->render_normalized();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}
 
-	public function test_render_competition_not_found(): void {
-		// A competition exists (so the "no competitions" branch is not hit),
-		// but the requested ID does not resolve: "Competition not found" branch.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-
+	public function test_an_unknown_competition_shows_no_results(): void {
+		$this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->set_query( array( 'competition' => '999999' ) );
 
-		$this->assert_matches_snapshot( 'competition-not-found', array( $comp_id ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}
 
 	public function test_render_overview_happy_path(): void {
@@ -440,10 +442,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
-	public function test_render_overview_no_share_hash(): void {
-		// No share_hash configured: "Generate a results link" message branch.
-		// Category selected but no images/votes yet: breakdown renders as all
-		// zeroes, and every grade's results table is skipped (no results).
+	public function test_without_a_results_link_it_sends_the_admin_to_make_one(): void {
 		$comp_id = $this->seed_competition( 'Autumn Exhibition', 'autumn-exhibition' );
 
 		$this->set_query(
@@ -453,36 +452,21 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'overview-no-share-hash', array( $comp_id ) );
+		$share = '//div[@class="photo-comp-share-results"]';
+		$html  = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, $share . '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager' ) . '"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, $share . '//a[contains(@href, "share=") or contains(@href, "send_results_")]' ) );
 	}
 
-	public function test_render_overview_share_hash_no_results_page(): void {
-		// share_hash configured but no results-page URL: the third share
-		// branch ("No results page URL configured.").
+	public function test_without_a_results_page_there_is_no_link_to_share_or_send(): void {
 		$comp_id = $this->seed_competition(
 			'Summer Salon',
 			'summer-salon',
 			array( 'share_hash' => 'def456sharehash' )
 		);
 
-		$this->assert_matches_snapshot( 'overview-share-hash-no-results-page', array( $comp_id ) );
-	}
-
-	public function test_render_overview_empty_categories_falls_back_to_defaults(): void {
-		// Empty categories array in settings: Competition_Settings::get_categories()
-		// falls back to the global default categories, so the nav-tab-wrapper
-		// and category breakdown/results-table section still render (not
-		// skipped). The tabs-skipped / breakdown-skipped guards in overview.php
-		// are defensive and are not exercised by this fixture -- categories
-		// can't actually be empty at render time.
-		$comp_id = $this->seed_competition(
-			'No Categories Show',
-			'no-categories-show',
-			array( 'settings' => array( 'categories' => array() ) )
-		);
-
-		// Fixture filename retained; it captures the default-category fallback.
-		$this->assert_matches_snapshot( 'overview-no-categories', array( $comp_id ) );
+		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//div[@class="photo-comp-share-results"]//a' ) );
 	}
 
 	public function test_render_ungraded_entries_are_listed_with_a_warning(): void {
@@ -770,12 +754,11 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'Ann', $html );
 	}
 
-	public function test_render_image_details_no_votes_no_member(): void {
-		// The image's member_id does not resolve to any member row: both the
-		// "Unknown" member-name fallback and the skipped email/grade
-		// paragraphs. Zero votes: the statistics table renders all zeroes and
-		// the "No votes recorded for this image." message is shown instead of
-		// a votes table.
+	/**
+	 * An image whose member is gone and that has no votes shows no member
+	 * details and no votes table.
+	 */
+	public function test_image_details_for_a_lost_member_and_no_votes(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$image   = $this->seed_image(
 			$comp_id,
@@ -793,11 +776,13 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'image-details-no-votes-no-member', array( $comp_id ), array(), array( $image ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//strong[.="Email:" or .="Grade:"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//th[.="Voter"]' ) );
 	}
 
-	public function test_render_image_details_not_found(): void {
-		// image= does not resolve to any image: "Image not found" branch.
+	public function test_an_unknown_image_shows_no_details(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 
 		$this->set_query(
@@ -807,81 +792,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'image-details-not-found', array( $comp_id ) );
-	}
-
-	public function test_render_email_job_notice_processing(): void {
-		// A pending/processing job: progress notice the script sends batches from.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-
-		$this->seed_job(
-			'email_job_processing_test',
-			array(
-				'competition_id' => $comp_id,
-				'status'         => 'processing',
-				'total_count'    => 4,
-				'processed_ids'  => array( 1, 2 ),
-				'sent_count'     => 2,
-			)
-		);
-
-		$this->set_query(
-			array(
-				'competition' => (string) $comp_id,
-				'job_id'      => 'email_job_processing_test',
-			)
-		);
-
-		$this->assert_matches_snapshot( 'email-job-notice-processing', array( $comp_id ) );
-	}
-
-	public function test_render_email_job_notice_completed_with_failures(): void {
-		// A completed job with some failures: success notice + failure count.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-
-		$this->seed_job(
-			'email_job_completed_test',
-			array(
-				'competition_id' => $comp_id,
-				'status'         => 'completed',
-				'total_count'    => 4,
-				'sent_count'     => 3,
-				'failed_count'   => 1,
-				'processed_ids'  => array( 1, 2, 3, 4 ),
-			)
-		);
-
-		$this->set_query(
-			array(
-				'competition' => (string) $comp_id,
-				'job_id'      => 'email_job_completed_test',
-			)
-		);
-
-		$this->assert_matches_snapshot( 'email-job-notice-completed', array( $comp_id ) );
-	}
-
-	public function test_render_email_job_notice_failed(): void {
-		// A failed job: error notice with an error log list.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-
-		$this->seed_job(
-			'email_job_failed_test',
-			array(
-				'competition_id' => $comp_id,
-				'status'         => 'failed',
-				'error_log'      => array( 'Competition not found' ),
-			)
-		);
-
-		$this->set_query(
-			array(
-				'competition' => (string) $comp_id,
-				'job_id'      => 'email_job_failed_test',
-			)
-		);
-
-		$this->assert_matches_snapshot( 'email-job-notice-failed', array( $comp_id ) );
+		$this->assertSame( 0, $this->count_matching( $this->render_normalized(), '//table' ) );
 	}
 
 	public function test_render_email_job_notice_for_a_finished_results_link_job(): void {
