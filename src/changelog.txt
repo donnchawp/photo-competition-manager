@@ -2,7 +2,19 @@
 
 The full history of Photo Competition Manager releases. readme.txt carries the latest release only.
 
-= 0.6.0 =
+= 0.7.0 (unreleased) =
+* **Before you upgrade**
+  * The plugin now requires PHP 8.0 or later. Sites on PHP 7.4 aren't offered the update
+* **Voting in several categories at once**
+  * New setting, **Let several categories take votes at once**, on the competition type form and a competition's Settings tab. It's off by default, so existing competitions work as before. It can't change once a category's voting has started
+  * With it on, every category in the competition can take votes at the same time. Members vote from home, so there's no preview or slideshow before or during voting
+  * Voting Controls shows one list of steps for the whole competition instead of a tab per category: **Open Voting** opens every category with entries, **Close Voting** closes them all, and **Critique** has a critique slideshow for each category, in any order. **Reset** covers every category
+  * The "voting opened" email goes out only when the first category opens
+  * **Email voting links** sends each member one email with a button for each open category. The request form on the voting page no longer asks for a category, and sends links for every open category the member hasn't voted in
+* **Voting links**
+  * Voting links work until the competition closes, or for a week when it has no close date, instead of an hour. Moving the close date moves the expiry of links that still work
+  * The Voting link email has a new `{voting_links}` tag, with a button for each category. If you edited that email, its old `{voting_link}` is replaced by the new buttons when it's sent, but your saved wording isn't changed. Check it still reads well with more than one button
+
 * **Before you upgrade**
   * A member now has one type. The upgrade keeps one type for a member tagged with several: a club type if they have one, otherwise the oldest. Each type removed is logged. Check **Competitions → Members** afterwards if you tagged members with more than one type
 * **Entry fees and registration**
