@@ -498,7 +498,7 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_multiple_open_notice( $open_competitions, true );
 
-		$images = $this->images->find_entered( (int) $active_competition->id );
+		$images = $this->workflow->judged_entries( $active_competition );
 
 		// Check every entrant has a grade from the club's list.
 		$members_without_grades = $this->check_ungraded_entrants( $images );
@@ -529,6 +529,15 @@ class Voting_Controller {
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_unpaid_notice( $active_competition, $images );
+
+		$finalise_link = $this->render_template(
+			'admin/voting/finalise-link.php',
+			array(
+				'url'       => Finalise_Entries_Controller::url( (int) $active_competition->id ),
+				'finalised' => $this->workflow->is_finalised( $active_competition ),
+			)
+		);
+		echo $finalise_link; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 		// The Results and Top 3 buttons carry the share link, so they work
 		// while the club's results are private. It shows results before

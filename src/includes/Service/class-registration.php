@@ -147,6 +147,19 @@ class Registration {
 	}
 
 	/**
+	 * Whether a competition takes registrations: it's for selected entrants
+	 * and registration is turned on. It may not be open for them now.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public static function takes_registrations( object $competition ): bool {
+		return Competition_Entry::is_selected( $competition ) && ! empty( $competition->registration_open );
+	}
+
+	/**
 	 * Whether a competition is open for registration: it's for selected
 	 * entrants, takes registrations, is scheduled or accepting uploads, its
 	 * entrants can still change, and its registration close date, if any,
@@ -156,7 +169,7 @@ class Registration {
 	 * @return bool
 	 */
 	public function is_open( object $competition ): bool {
-		if ( ! Competition_Entry::is_selected( $competition ) || empty( $competition->registration_open ) ) {
+		if ( ! self::takes_registrations( $competition ) ) {
 			return false;
 		}
 
@@ -521,15 +534,21 @@ class Registration {
 			$member
 		);
 
-		$this->email->send(
+		$upload_info = $this->upload_paragraph( $competition, (int) $member->id );
+		$sent        = $this->email->send(
 			'registration_confirmed',
 			$member,
 			$competition,
 			array(
 				'{fee_info}'    => Competition_Entry::fee_paragraph( $competition ),
-				'{upload_info}' => $this->upload_paragraph( $competition, (int) $member->id ),
+				'{upload_info}' => $upload_info,
 			)
 		);
+
+		// So the links sent as uploads open don't send them another.
+		if ( '' !== $upload_info && 'sent' === $sent ) {
+			$this->upload_links()->record_sent( (int) $competition->id, (int) $member->id );
+		}
 
 		$has_fee = Competition_Entry::has_fee( $competition );
 		$this->email->send(
@@ -561,12 +580,21 @@ class Registration {
 			return '';
 		}
 
-		$url = ( new Upload_Link_Service( null, $this->competitions, $this->members, $this->email ) )->upload_url( $competition, $member_id );
+		$url = $this->upload_links()->upload_url( $competition, $member_id );
 		if ( is_wp_error( $url ) ) {
 			return '';
 		}
 
 		return '<p>' . esc_html__( 'Uploads are open. Upload your images here:', 'photo-competition-manager' ) . ' <a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a></p>';
+	}
+
+	/**
+	 * The upload link service, on this registration's repositories and email.
+	 *
+	 * @return Upload_Link_Service
+	 */
+	private function upload_links(): Upload_Link_Service {
+		return new Upload_Link_Service( null, $this->competitions, $this->members, $this->email );
 	}
 
 	/**

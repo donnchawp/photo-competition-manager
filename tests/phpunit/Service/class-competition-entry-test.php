@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -119,20 +120,20 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 	/**
 	 * Create a member of the given type.
 	 *
-	 * @param string   $name   Name.
-	 * @param string   $type   Type name.
-	 * @param bool     $active Whether active.
-	 * @param string   $grade  Grade slug.
+	 * @param string $name   Name.
+	 * @param string $type   Type name.
+	 * @param bool   $active Whether active.
+	 * @param string $grade  Grade slug.
 	 * @return int Member ID.
 	 */
 	private function member( string $name, string $type = 'Individual', bool $active = true, string $grade = 'beginner' ): int {
 		$id = $this->members->create(
 			array(
-				'name'     => $name,
-				'email'    => sanitize_title( $name ) . '@example.com',
-				'grade'    => $grade,
-				'active'   => $active,
-				'type_id'  => $this->types[ $type ],
+				'name'    => $name,
+				'email'   => sanitize_title( $name ) . '@example.com',
+				'grade'   => $grade,
+				'active'  => $active,
+				'type_id' => $this->types[ $type ],
 			)
 		);
 		$this->assertIsInt( $id );
@@ -516,6 +517,68 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->entry->set_paid( $this->reload( $competition ), $ann, false ) );
 		$this->assertSame( array( $ann ), $this->entry->unpaid_member_ids( $competition ) );
+	}
+
+	public function test_changing_whether_unpaid_entrants_are_left_out_keeps_the_other_settings(): void {
+		$competition = $this->with_fee( $this->competition( 'Individual', 'selected' ) );
+
+		$this->assertTrue( $this->entry->set_leave_out_unpaid( $competition, true ) );
+
+		$this->assertSame( 'https://example.com/upload/', Competition_Settings::parse( $this->reload( $competition )->settings )['urls']['upload_page'] );
+	}
+
+	/**
+	 * Turning it off wouldn't bring back the entrants finalising left out,
+	 * and turning it on wouldn't leave anyone out.
+	 */
+	public function test_leaving_unpaid_entrants_out_cant_change_once_entries_are_finalised(): void {
+		$competition = $this->with_fee( $this->competition( 'Individual', 'selected' ) );
+		$workflow    = new Competition_Workflow( $this->competitions );
+		$workflow->close_uploads( (int) $competition->id );
+		$workflow->finalise_entries( (int) $competition->id );
+
+		$result = $this->entry->set_leave_out_unpaid( $this->reload( $competition ), true );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertFalse( Competition_Entry::leaves_out_unpaid( $this->reload( $competition ) ) );
+	}
+
+	/**
+	 * The competition finishes without the rule, so ticking it would do nothing.
+	 */
+	public function test_leaving_unpaid_entrants_out_cant_change_once_voting_started_without_finalising(): void {
+		$competition = $this->with_fee( $this->competition( 'Individual', 'selected' ) );
+		Entry_Fixtures::insert_entry( (int) $competition->id, 'open', $this->member( 'Ann' ), array() );
+		Workflow_Fixtures::set_stage( (int) $competition->id, 'open', Competition_Workflow::STAGE_VOTING );
+
+		$result = $this->entry->set_leave_out_unpaid( $this->reload( $competition ), true );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'voting_started', $result->get_error_code() );
+	}
+
+	/**
+	 * Finalising left out whoever was unpaid then, so a fee added or cleared
+	 * afterwards would make the panel and the run disagree about who's out.
+	 */
+	public function test_a_fee_cant_be_added_or_cleared_once_entries_are_finalised_but_can_change(): void {
+		$competition = $this->with_fee( $this->competition( 'Individual', 'selected' ) );
+		$id          = (int) $competition->id;
+		$workflow    = new Competition_Workflow( $this->competitions );
+		$workflow->close_uploads( $id );
+		$workflow->finalise_entries( $id );
+
+		$cleared = $this->entry->set_fee( $this->reload( $competition ), '', '' );
+		$this->assertTrue( $this->entry->set_fee( $this->reload( $competition ), '€25', 'Pay at the door.' ) );
+
+		$workflow->undo_finalise( $id );
+		$this->assertTrue( $this->entry->set_fee( $this->reload( $competition ), '', '' ) );
+		$workflow->finalise_entries( $id );
+		$added = $this->entry->set_fee( $this->reload( $competition ), '€20', '' );
+
+		$this->assertSame( 'finalised', $cleared->get_error_code() );
+		$this->assertSame( 'finalised', $added->get_error_code() );
 	}
 
 	public function test_paid_status_is_refused_without_a_fee(): void {

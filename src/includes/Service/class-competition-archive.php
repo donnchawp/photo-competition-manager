@@ -209,11 +209,10 @@ class Competition_Archive {
 		$winners    = self::settings()['show_winners'];
 
 		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
-			$entered = $this->images->find_entered( (int) $competition->id, $category['slug'] );
 			$results = $winners ? $this->results( (int) $competition->id, $category['slug'] ) : array();
 			$entries = array();
 
-			foreach ( $this->images->shuffle_deterministic( $entered, (int) $competition->id, $category['slug'] ) as $entry ) {
+			foreach ( $this->workflow->in_run( $competition, $category['slug'] ) as $entry ) {
 				$member = $members[ (int) $entry->member_id ] ?? null;
 				if ( ! $member || ! (int) $member->images_public || (int) $entry->archive_hidden ) {
 					continue;

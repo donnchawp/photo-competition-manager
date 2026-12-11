@@ -40,6 +40,13 @@ class Admin_Screen {
 	private $judges_controller;
 
 	/**
+	 * Finalise entries controller.
+	 *
+	 * @var Finalise_Entries_Controller
+	 */
+	private $finalise_entries_controller;
+
+	/**
 	 * Submissions controller.
 	 *
 	 * @var Submissions_Controller
@@ -118,15 +125,16 @@ class Admin_Screen {
 		$deps = $deps ?? new Dependencies();
 
 		// Initialize controllers with their dependencies.
-		$this->competitions_controller    = new Competitions_Controller( $deps->competitions, $deps->email_job_manager );
-		$this->members_controller         = new Members_Controller( $deps->competitions, $deps->members );
-		$this->judges_controller          = new Judges_Controller( new \PhotoCompetitionManager\Repository\Judges_Repository() );
-		$this->submissions_controller     = new Submissions_Controller( $deps->competitions, $deps->members, $deps->images, $deps->votes );
-		$this->voting_controller          = new Voting_Controller( $deps->competitions, $deps->images, $deps->members, $deps->email_job_manager );
-		$this->settings_controller        = new Settings_Controller( $deps->members );
-		$this->types_controller           = new Types_Controller( new \PhotoCompetitionManager\Repository\Competition_Types_Repository() );
-		$this->export_screen              = new Export_Screen();
-		$this->results_controller         = new Results_Controller(
+		$this->competitions_controller     = new Competitions_Controller( $deps->competitions, $deps->email_job_manager );
+		$this->members_controller          = new Members_Controller( $deps->competitions, $deps->members );
+		$this->judges_controller           = new Judges_Controller( new \PhotoCompetitionManager\Repository\Judges_Repository() );
+		$this->finalise_entries_controller = new Finalise_Entries_Controller( $deps->competitions );
+		$this->submissions_controller      = new Submissions_Controller( $deps->competitions, $deps->members, $deps->images, $deps->votes );
+		$this->voting_controller           = new Voting_Controller( $deps->competitions, $deps->images, $deps->members, $deps->email_job_manager );
+		$this->settings_controller         = new Settings_Controller( $deps->members );
+		$this->types_controller            = new Types_Controller( new \PhotoCompetitionManager\Repository\Competition_Types_Repository() );
+		$this->export_screen               = new Export_Screen();
+		$this->results_controller          = new Results_Controller(
 			$deps->competitions,
 			$deps->images,
 			$deps->members,
@@ -135,10 +143,10 @@ class Admin_Screen {
 			$deps->results_ranking,
 			$deps->email_job_manager
 		);
-		$this->setup_wizard_controller    = new Setup_Wizard_Controller();
-		$this->email_templates_controller = new Email_Templates_Controller();
-		$this->logs_controller            = new Logs_Controller( $deps->logs, $deps->competitions );
-		$this->email_job_controller       = new Email_Job_Controller( $deps->email_job_manager, $deps->competitions );
+		$this->setup_wizard_controller     = new Setup_Wizard_Controller();
+		$this->email_templates_controller  = new Email_Templates_Controller();
+		$this->logs_controller             = new Logs_Controller( $deps->logs, $deps->competitions );
+		$this->email_job_controller        = new Email_Job_Controller( $deps->email_job_manager, $deps->competitions );
 	}
 
 	/**
@@ -154,6 +162,7 @@ class Admin_Screen {
 		$this->competitions_controller->register();
 		$this->members_controller->register();
 		$this->judges_controller->register();
+		$this->finalise_entries_controller->register();
 		$this->submissions_controller->register();
 		$this->voting_controller->register();
 		$this->settings_controller->register();
@@ -215,6 +224,15 @@ class Admin_Screen {
 			'manage_photo_competitions',
 			'photo-competition-manager-submissions',
 			array( $this->submissions_controller, 'render' )
+		);
+
+		add_submenu_page(
+			'photo-competition-manager',
+			__( 'Finalise entries', 'photo-competition-manager' ),
+			__( 'Finalise Entries', 'photo-competition-manager' ),
+			'manage_photo_competitions',
+			Finalise_Entries_Controller::PAGE,
+			array( $this->finalise_entries_controller, 'render' )
 		);
 
 		add_submenu_page(

@@ -7,7 +7,8 @@
  * $data['rows'] (array<int, array{title: string, opens: string, closes:
  * string, last_updated: string, edit_url: string (empty when archived; Restore is the way back), is_archived: bool,
  * toggle_uploads_url: string, uploads_closed: bool, reopen_refusal: string
- * (why uploads can't reopen; empty when they can), is_open: bool,
+ * (why uploads can't reopen; empty when they can), finalise_url: string (the
+ * Finalise entries page; empty when archived), finalised: bool, is_open: bool,
  * send_email_url: string, email_judges_url: string (empty unless judges
  * score it, it has judges and it hasn't closed), close_url: string, generate_link_url: string (empty when archived),
  * results_url: string (the results page with the share link; empty when archived or there's no results page),
@@ -88,6 +89,10 @@ foreach ( $data['rows'] as $row ) {
 		} else {
 			$actions[] = sprintf( '<a href="%s">%s</a>', esc_url( $row['toggle_uploads_url'] ), esc_html( $toggle_label ) );
 		}
+	}
+
+	if ( '' !== $row['finalise_url'] ) {
+		$actions[] = sprintf( '<a href="%s">%s</a>', esc_url( $row['finalise_url'] ), $row['finalised'] ? esc_html__( 'Run Order', 'photo-competition-manager' ) : esc_html__( 'Finalise Entries', 'photo-competition-manager' ) );
 	}
 
 	// An archived competition never takes upload emails, so its row doesn't mention them.

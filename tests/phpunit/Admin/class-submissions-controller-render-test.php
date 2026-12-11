@@ -16,10 +16,14 @@ require_once __DIR__ . '/class-admin-controller-test-case.php';
 use PhotoCompetitionManager\Admin\Submissions_Controller;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Service\Competition_Entry;
+use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 
 /**
  * @covers \PhotoCompetitionManager\Admin\Submissions_Controller
@@ -675,6 +679,57 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'form="photo-comp-photographer-form-' . $substitute . '" name="photographer" value="Bob Byrne"', $html );
 		preg_match_all( '#name="entry_status\[' . $substitute . '\]" value="([a-z]+)"#', $html, $offered );
 		$this->assertSame( array( 'entered', 'disqualified' ), $offered[1] );
+	}
+
+	public function test_only_the_entrant_left_out_as_unpaid_loses_the_reinstate_button(): void {
+		$comp_id = $this->seed_competition(
+			'Fee Show',
+			'fee-show',
+			array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+					'quota' => 1,
+				),
+			)
+		);
+		$this->competitions->update(
+			$comp_id,
+			array(
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+			)
+		);
+		( new Competition_Entry() )->set_leave_out_unpaid( $this->competitions->find( $comp_id ), true );
+		$entrants = new Entrants_Repository();
+		$entries  = array();
+		foreach ( array( 'Ada Paid' => true, 'Bob Unpaid' => false ) as $name => $paid ) {
+			$member_id = $this->seed_member( $name, strtolower( strtok( $name, ' ' ) ) . '@example.com' );
+			$entrants->add( $comp_id, $member_id, Entrants_Repository::SOURCE_ADMIN, $paid );
+			$entries[ $name ] = $this->seed_image(
+				$comp_id,
+				array(
+					'member_id'    => $member_id,
+					'filename'     => $name . '.jpg',
+					'entry_status' => 'disqualified',
+				)
+			);
+		}
+		Workflow_Fixtures::close_uploads( $comp_id );
+		( new Competition_Workflow( $this->competitions ) )->finalise_entries( $comp_id );
+		$this->set_request(
+			array(
+				'page'           => 'photo-competition-manager-submissions',
+				'competition_id' => (string) $comp_id,
+			)
+		);
+
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'name="entry_status[' . $entries['Ada Paid'] . ']" value="entered"', $html );
+		$this->assertStringNotContainsString( 'name="entry_status[' . $entries['Bob Unpaid'] . ']"', $html );
 	}
 
 	public function test_the_summary_lists_the_members_who_may_enter_and_any_others_with_entries(): void {

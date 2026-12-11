@@ -8,9 +8,11 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Archive;
+use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Member_Page_Link;
 use PhotoCompetitionManager\Service\Member_Visibility;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -130,6 +132,28 @@ class Member_Visibility_Test extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 1, $visibility->status( $this->ann() )['hidden_count'] );
+	}
+
+	public function test_an_image_left_out_as_unpaid_gets_no_show_or_hide_choice(): void {
+		$competitions   = new Competitions_Repository();
+		$competition_id = (int) $competitions->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'Fee Night',
+				'slug'       => 'fee-night',
+				'open_date'  => '2026-02-01 00:00:00',
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+				'settings'   => array( 'leave_out_unpaid' => true ),
+			)
+		);
+		( new Entrants_Repository() )->add( $competition_id, $this->ann, Entrants_Repository::SOURCE_ADMIN, false );
+		$entry_id = Entry_Fixtures::insert_entry( $competition_id, 'colour', $this->ann, array() );
+		$workflow = new Competition_Workflow( $competitions );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->assertFalse( Member_Visibility::may_show( ( new Images_Repository() )->find( $entry_id ), $competitions->find( $competition_id ) ) );
 	}
 
 	/**

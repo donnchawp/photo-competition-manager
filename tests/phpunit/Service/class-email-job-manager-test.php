@@ -556,6 +556,34 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'a@example.com' ), $this->recipients );
 	}
 
+	public function test_a_background_run_sends_the_whole_job(): void {
+		$member_ids = array();
+		foreach ( range( 1, 6 ) as $n ) {
+			$member_ids[] = $this->seed_member( "m{$n}@example.com" );
+		}
+		$job_id = $this->manager->queue( 'results_published', $this->competition_id, $member_ids, self::SHARE_ARGS );
+
+		$this->manager->run_in_background( $job_id );
+
+		$this->assertCount( 6, $this->recipients );
+		$this->assertFalse( wp_next_scheduled( Email_Job_Manager::BACKGROUND_HOOK, array( $job_id ) ) );
+	}
+
+	public function test_what_a_background_run_cannot_send_is_left_for_the_next(): void {
+		$member_ids = array();
+		foreach ( range( 1, 6 ) as $n ) {
+			$member_ids[] = $this->seed_member( "m{$n}@example.com" );
+		}
+		$job_id = $this->manager->queue( 'results_published', $this->competition_id, $member_ids, self::SHARE_ARGS );
+
+		$this->manager->run_in_background( $job_id, 0 );
+		$this->assertCount( 5, $this->recipients );
+		$this->assertNotFalse( wp_next_scheduled( Email_Job_Manager::BACKGROUND_HOOK, array( $job_id ) ) );
+
+		$this->manager->run_in_background( $job_id );
+		$this->assertCount( 6, array_unique( $this->recipients ) );
+	}
+
 	public function test_queue_starts_new_job_once_previous_one_finished(): void {
 		$member_id = $this->seed_member( 'a@example.com' );
 

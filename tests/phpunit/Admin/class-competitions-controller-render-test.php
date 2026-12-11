@@ -20,6 +20,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
+use PhotoCompetitionManager\Tests\Html;
 use PhotoCompetitionManager\Admin\Competitions_Controller;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
@@ -30,6 +31,7 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 
 /**
@@ -206,9 +208,32 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_list_offers_email_judges_only_where_judges_are_assigned(): void {
 		// Scheduled, not yet open: judges get their links ahead of the night.
 		$judges   = array( 'voting' => array( 'auth_mode' => 'judges' ) );
-		$judged   = $this->seed_competition( 'Judged Show', 'judged-show', array( 'open_date' => '2099-01-01 00:00:00', 'close_date' => '2099-01-10 00:00:00', 'settings' => $judges ) );
-		$unjudged = $this->seed_competition( 'Empty Panel', 'empty-panel', array( 'open_date' => '2099-02-01 00:00:00', 'close_date' => '2099-02-10 00:00:00', 'settings' => $judges ) );
-		$members  = $this->seed_competition( 'Members Show', 'members-show', array( 'open_date' => '2099-03-01 00:00:00', 'close_date' => '2099-03-10 00:00:00' ) );
+		$judged   = $this->seed_competition(
+			'Judged Show',
+			'judged-show',
+			array(
+				'open_date'  => '2099-01-01 00:00:00',
+				'close_date' => '2099-01-10 00:00:00',
+				'settings'   => $judges,
+			)
+		);
+		$unjudged = $this->seed_competition(
+			'Empty Panel',
+			'empty-panel',
+			array(
+				'open_date'  => '2099-02-01 00:00:00',
+				'close_date' => '2099-02-10 00:00:00',
+				'settings'   => $judges,
+			)
+		);
+		$members  = $this->seed_competition(
+			'Members Show',
+			'members-show',
+			array(
+				'open_date'  => '2099-03-01 00:00:00',
+				'close_date' => '2099-03-10 00:00:00',
+			)
+		);
 		( new Competition_Judges_Repository() )->assign( $judged, ( new Judges_Repository() )->create( 'Ann', 'ann@example.com' ) );
 
 		ob_start();
@@ -216,8 +241,8 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = (string) ob_get_clean();
 
 		$this->assertSame( 1, substr_count( $html, 'Email Judges' ) );
-		$this->assertMatchesRegularExpression( '/action=email_judges&(#038;|amp;)?competition=' . $judged . '&/', $html );
-		$this->assertDoesNotMatchRegularExpression( '/action=email_judges&(#038;|amp;)?competition=(' . $unjudged . '|' . $members . ')&/', $html );
+		$this->assertMatchesRegularExpression( '/action=email_judges&(#0*38;|amp;)?competition=' . $judged . '&/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/action=email_judges&(#0*38;|amp;)?competition=(' . $unjudged . '|' . $members . ')&/', $html );
 	}
 
 	public function test_render_list_links_each_competitions_results_page_with_its_share_link(): void {
@@ -309,7 +334,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<span title="Hide results before reopening uploads." style="color: #888">Open Uploads</span>', $html );
+		$this->assertStringContainsString( Html::canonical( '<span title="Hide results before reopening uploads." style="color: #888">Open Uploads</span>' ), Html::canonical( $html ) );
 		$this->assertStringNotContainsString( 'action=toggle_uploads', $html );
 	}
 
@@ -340,7 +365,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<span title="Voting has started in Colour. Reset that category before reopening uploads." style="color: #888">Open Uploads</span>', $html );
+		$this->assertStringContainsString( Html::canonical( '<span title="Voting has started in Colour. Reset that category before reopening uploads." style="color: #888">Open Uploads</span>' ), Html::canonical( $html ) );
 		$this->assertStringNotContainsString( 'action=toggle_uploads', $html );
 	}
 
@@ -581,7 +606,15 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET type_id = NULL', $wpdb->prefix . 'photocomp_members' ) );
 
 		$types      = new Competition_Types_Repository();
-		$categories = array( 'categories' => array( array( 'label' => 'Open', 'slug' => 'open', 'quota' => 2 ) ) );
+		$categories = array(
+			'categories' => array(
+				array(
+					'label' => 'Open',
+					'slug'  => 'open',
+					'quota' => 2,
+				),
+			),
+		);
 
 		return array(
 			'Individual' => (int) $types->create( 'Individual', $categories ),
@@ -897,7 +930,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// can't be removed; Bob can. Both can be sent their upload link. The
 		// picker lists the other active members, and the new member form
 		// follows.
-		$comp_id = $this->seed_competition(
+		$comp_id  = $this->seed_competition(
 			'Spring Show',
 			'spring-show',
 			array(
@@ -907,10 +940,35 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$members  = new Members_Repository();
 		$entrants = new Entrants_Repository();
-		$ann      = $members->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner' ) );
-		$bob      = $members->create( array( 'name' => 'Bob', 'email' => 'bob@example.com', 'grade' => 'beginner' ) );
-		$members->create( array( 'name' => 'Cat', 'email' => 'cat@example.com', 'grade' => 'advanced' ) );
-		$members->create( array( 'name' => 'Dan', 'email' => 'dan@example.com', 'grade' => 'advanced', 'active' => false ) );
+		$ann      = $members->create(
+			array(
+				'name'  => 'Ann',
+				'email' => 'ann@example.com',
+				'grade' => 'beginner',
+			)
+		);
+		$bob      = $members->create(
+			array(
+				'name'  => 'Bob',
+				'email' => 'bob@example.com',
+				'grade' => 'beginner',
+			)
+		);
+		$members->create(
+			array(
+				'name'  => 'Cat',
+				'email' => 'cat@example.com',
+				'grade' => 'advanced',
+			)
+		);
+		$members->create(
+			array(
+				'name'   => 'Dan',
+				'email'  => 'dan@example.com',
+				'grade'  => 'advanced',
+				'active' => false,
+			)
+		);
 		$entrants->add( $comp_id, $ann );
 		$entrants->add( $comp_id, $bob );
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', $ann, array() );
@@ -931,7 +989,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * button to change it, even after voting has started (#315).
 	 */
 	public function test_render_entrants_tab_with_a_fee_shows_who_has_paid(): void {
-		$comp_id = $this->seed_competition(
+		$comp_id  = $this->seed_competition(
 			'Spring Show',
 			'spring-show',
 			array(
@@ -942,8 +1000,20 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$members  = new Members_Repository();
 		$entrants = new Entrants_Repository();
-		$ann      = $members->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner' ) );
-		$bob      = $members->create( array( 'name' => 'Bob', 'email' => 'bob@example.com', 'grade' => 'beginner' ) );
+		$ann      = $members->create(
+			array(
+				'name'  => 'Ann',
+				'email' => 'ann@example.com',
+				'grade' => 'beginner',
+			)
+		);
+		$bob      = $members->create(
+			array(
+				'name'  => 'Bob',
+				'email' => 'bob@example.com',
+				'grade' => 'beginner',
+			)
+		);
 		$entrants->add( $comp_id, $ann );
 		$entrants->add( $comp_id, $bob );
 		$entrants->set_paid( $comp_id, $ann, false );
@@ -965,12 +1035,151 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '#<td>Bob</td>.*?Paid.*?Mark unpaid#s', $html );
 	}
 
+	public function test_render_entrants_tab_doesnt_offer_changing_whether_unpaid_entrants_are_left_out_once_finalised(): void {
+		$comp_id  = $this->seed_competition(
+			'Spring Show',
+			'spring-show',
+			array(
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€20',
+			)
+		);
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+		$this->set_request(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $comp_id,
+				'tab'         => 'entrants',
+			)
+		);
+
+		$html = $this->render_normalized( array( $comp_id ) );
+
+		$this->assertStringNotContainsString( 'value="set_leave_out_unpaid"', $html );
+		$this->assertMatchesRegularExpression( '#<input type="checkbox" name="leave_out_unpaid" value="1"[^>]* disabled#', $html );
+	}
+
+	public function test_render_entrants_tab_shows_leaving_unpaid_out_as_off_once_voting_started_without_finalising(): void {
+		$comp_id = $this->seed_competition(
+			'Spring Show',
+			'spring-show',
+			array( 'entry_mode' => 'selected' )
+		);
+		$entry   = new \PhotoCompetitionManager\Service\Competition_Entry();
+		$this->assertTrue( $entry->set_leave_out_unpaid( $this->competitions->find( $comp_id ), true ) );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', Member_Fixtures::insert_with_grade( 'Ann', 'ann@example.com', 'beginner' ), array() );
+		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
+		// The fee arrives mid-vote, so the stored setting never takes effect.
+		$this->assertTrue( $entry->set_fee( $this->competitions->find( $comp_id ), '€20', '' ) );
+		$this->set_request(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $comp_id,
+				'tab'         => 'entrants',
+			)
+		);
+
+		$html = $this->render_normalized( array( $comp_id ) );
+
+		$this->assertStringContainsString( '<input type="checkbox" name="leave_out_unpaid" value="1" disabled=\'disabled\' />', $html );
+	}
+
+	/**
+	 * Render one tab of a competition's edit screen.
+	 *
+	 * @param int    $comp_id Competition ID.
+	 * @param string $tab     Tab slug.
+	 * @return string
+	 */
+	private function render_tab( int $comp_id, string $tab ): string {
+		$this->set_request(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $comp_id,
+				'tab'         => $tab,
+			)
+		);
+
+		return $this->render_normalized( array( $comp_id ) );
+	}
+
+	public function test_settings_and_entrants_warn_that_changes_can_disrupt_a_competition_with_entries(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$this->assertMatchesRegularExpression( '#<div class="notice notice-warning[^"]*"><p><strong>This competition has entries#', $this->render_tab( $comp_id, $tab ), $tab );
+		}
+		$this->assertStringNotContainsString( 'This competition has entries', $this->render_tab( $comp_id, 'general' ) );
+	}
+
+	public function test_once_voting_starts_the_finalised_warning_offers_no_undo(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringContainsString( 'entries are finalised and voting has started', $html, $tab );
+			$this->assertStringNotContainsString( 'Undo finalising', $html, $tab );
+		}
+	}
+
+	public function test_settings_and_entrants_dont_warn_while_a_competition_has_no_entries(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringNotContainsString( 'This competition has entries', $html, $tab );
+			$this->assertStringNotContainsString( 'entries are finalised', $html, $tab );
+		}
+	}
+
+	public function test_settings_and_entrants_warn_more_strongly_once_entries_are_finalised(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 42, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+		$workflow->finalise_entries( $comp_id );
+
+		foreach ( array( 'settings', 'entrants' ) as $tab ) {
+			$html = $this->render_tab( $comp_id, $tab );
+			$this->assertStringContainsString( 'entries are finalised', $html, $tab );
+			$this->assertMatchesRegularExpression( '#<a href="[^"]*page=photo-competition-manager-finalise[^"]*">Undo finalising</a>#', $html, $tab );
+			$this->assertStringNotContainsString( 'This competition has entries', $html, $tab );
+		}
+	}
+
 	public function test_render_entrants_tab_says_which_entrants_registered_themselves(): void {
 		$comp_id  = $this->seed_competition( 'Spring Show', 'spring-show', array( 'entry_mode' => 'selected' ) );
 		$members  = new Members_Repository();
 		$entrants = new Entrants_Repository();
-		$entrants->add( $comp_id, $members->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner' ) ), Entrants_Repository::SOURCE_REGISTRATION );
-		$entrants->add( $comp_id, $members->create( array( 'name' => 'Bob', 'email' => 'bob@example.com', 'grade' => 'beginner' ) ) );
+		$entrants->add(
+			$comp_id,
+			$members->create(
+				array(
+					'name'  => 'Ann',
+					'email' => 'ann@example.com',
+					'grade' => 'beginner',
+				)
+			),
+			Entrants_Repository::SOURCE_REGISTRATION
+		);
+		$entrants->add(
+			$comp_id,
+			$members->create(
+				array(
+					'name'  => 'Bob',
+					'email' => 'bob@example.com',
+					'grade' => 'beginner',
+				)
+			)
+		);
 		$this->set_request(
 			array(
 				'action'      => 'edit',
@@ -987,7 +1196,16 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_entrants_tab_without_a_fee_shows_no_paid_status(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show', array( 'entry_mode' => 'selected' ) );
-		( new Entrants_Repository() )->add( $comp_id, ( new Members_Repository() )->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner' ) ) );
+		( new Entrants_Repository() )->add(
+			$comp_id,
+			( new Members_Repository() )->create(
+				array(
+					'name'  => 'Ann',
+					'email' => 'ann@example.com',
+					'grade' => 'beginner',
+				)
+			)
+		);
 		$this->set_request(
 			array(
 				'action'      => 'edit',
@@ -1008,10 +1226,31 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_render_entrants_tab_with_two_types_offers_only_the_types_members(): void {
 		$ids     = $this->use_two_types();
-		$comp_id = $this->seed_competition( 'Team Show', 'team-show', array( 'type_id' => $ids['Team'], 'entry_mode' => 'selected' ) );
+		$comp_id = $this->seed_competition(
+			'Team Show',
+			'team-show',
+			array(
+				'type_id'    => $ids['Team'],
+				'entry_mode' => 'selected',
+			)
+		);
 		$members = new Members_Repository();
-		$members->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner', 'type_id'  => $ids['Individual'] ) );
-		$members->create( array( 'name' => 'Zoe', 'email' => 'zoe@example.com', 'grade' => 'beginner', 'type_id'  => $ids['Team'] ) );
+		$members->create(
+			array(
+				'name'    => 'Ann',
+				'email'   => 'ann@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $ids['Individual'],
+			)
+		);
+		$members->create(
+			array(
+				'name'    => 'Zoe',
+				'email'   => 'zoe@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $ids['Team'],
+			)
+		);
 		$this->set_request(
 			array(
 				'action'      => 'edit',
@@ -1041,14 +1280,34 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'type_id'    => $ids['Team'],
 				'entry_mode' => 'selected',
 				'settings'   => array(
-					'categories' => array( array( 'label' => 'Open', 'slug' => 'open', 'quota' => 2 ) ),
+					'categories' => array(
+						array(
+							'label' => 'Open',
+							'slug'  => 'open',
+							'quota' => 2,
+						),
+					),
 					'interclub'  => array( 'enabled' => true ),
 				),
 			)
 		);
 		$members = new Members_Repository();
-		$members->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner', 'type_id'  => $ids['Individual'] ) );
-		$members->create( array( 'name' => 'Riverside Camera Club', 'email' => 'riverside@example.com', 'grade' => 'beginner', 'type_id'  => $ids['Team'] ) );
+		$members->create(
+			array(
+				'name'    => 'Ann',
+				'email'   => 'ann@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $ids['Individual'],
+			)
+		);
+		$members->create(
+			array(
+				'name'    => 'Riverside Camera Club',
+				'email'   => 'riverside@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $ids['Team'],
+			)
+		);
 		$this->set_request(
 			array(
 				'action'      => 'edit',
@@ -1076,7 +1335,14 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$types = new Competition_Types_Repository();
 		$team  = $types->find( $ids['Team'] );
 		$types->update( $ids['Team'], 'Team', $team->settings, array( 'advanced' => 'Cup' ), array() );
-		$comp_id = $this->seed_competition( 'Team Show', 'team-show', array( 'type_id' => $ids['Team'], 'entry_mode' => 'selected' ) );
+		$comp_id = $this->seed_competition(
+			'Team Show',
+			'team-show',
+			array(
+				'type_id'    => $ids['Team'],
+				'entry_mode' => 'selected',
+			)
+		);
 		$this->set_request(
 			array(
 				'action'      => 'edit',
@@ -1100,10 +1366,31 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$types = new Competition_Types_Repository();
 		$team  = $types->find( $ids['Team'] );
 		$types->update( $ids['Team'], 'Team', $team->settings, array(), array( 'beginner' ) );
-		$comp_id = $this->seed_competition( 'Team Show', 'team-show', array( 'type_id' => $ids['Team'], 'entry_mode' => 'selected' ) );
+		$comp_id = $this->seed_competition(
+			'Team Show',
+			'team-show',
+			array(
+				'type_id'    => $ids['Team'],
+				'entry_mode' => 'selected',
+			)
+		);
 		$members = new Members_Repository();
-		$members->create( array( 'name' => 'Bea', 'email' => 'bea@example.com', 'grade' => 'beginner', 'type_id'  => $ids['Team'] ) );
-		$members->create( array( 'name' => 'Ada', 'email' => 'ada@example.com', 'grade' => 'advanced', 'type_id'  => $ids['Team'] ) );
+		$members->create(
+			array(
+				'name'    => 'Bea',
+				'email'   => 'bea@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $ids['Team'],
+			)
+		);
+		$members->create(
+			array(
+				'name'    => 'Ada',
+				'email'   => 'ada@example.com',
+				'grade'   => 'advanced',
+				'type_id' => $ids['Team'],
+			)
+		);
 		$this->set_request(
 			array(
 				'action'      => 'edit',
@@ -1122,7 +1409,13 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_entrants_tab_once_voting_has_started_changes_nothing(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show', array( 'entry_mode' => 'selected' ) );
-		$ann     = ( new Members_Repository() )->create( array( 'name' => 'Ann', 'email' => 'ann@example.com', 'grade' => 'beginner' ) );
+		$ann     = ( new Members_Repository() )->create(
+			array(
+				'name'  => 'Ann',
+				'email' => 'ann@example.com',
+				'grade' => 'beginner',
+			)
+		);
 		( new Entrants_Repository() )->add( $comp_id, $ann );
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', $ann, array() );
 		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );

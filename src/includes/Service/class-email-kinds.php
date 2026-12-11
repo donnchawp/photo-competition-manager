@@ -337,7 +337,7 @@ class Email_Kinds {
 					),
 					'{upload_info}' => array(
 						'type'        => 'html',
-						'description' => __( 'A paragraph with the upload link while uploads are open. Empty otherwise: the upload link is sent when uploads open.', 'photo-competition-manager' ),
+						'description' => __( 'A paragraph with the upload link while uploads are open. Empty before then: the upload link is emailed automatically when uploads open.', 'photo-competition-manager' ),
 					),
 				),
 			),

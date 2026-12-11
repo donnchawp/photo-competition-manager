@@ -189,7 +189,7 @@ class Results_Analytics_Test extends WP_UnitTestCase {
 		$this->votes->create( $competition_id, 'colour', 'Judge 1', $disqualified, 10 );
 
 		$summary   = $this->analytics->get_competition_summary( $competition_id );
-		$breakdown = $this->analytics->get_category_breakdown( $competition_id, 'colour' );
+		$breakdown = $this->analytics->get_category_breakdown( $this->competitions->find( $competition_id ), 'colour' );
 
 		$this->assertSame( 2, $summary['total_votes'] );
 		$this->assertSame( 7.0, $summary['average_score'] );

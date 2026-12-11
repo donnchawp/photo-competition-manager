@@ -31,6 +31,7 @@ use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Link;
 use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
+use PhotoCompetitionManager\Service\Upload_Links_On_Open;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
 use function PhotoCompetitionManager\Support\utc_time;
@@ -140,6 +141,15 @@ class Competitions_Controller {
 	}
 
 	/**
+	 * Sends upload links when uploads open.
+	 *
+	 * @return Upload_Links_On_Open
+	 */
+	private function upload_links_on_open(): Upload_Links_On_Open {
+		return new Upload_Links_On_Open( $this->competitions, $this->email_jobs );
+	}
+
+	/**
 	 * Register hooks for this controller.
 	 *
 	 * @return void
@@ -230,6 +240,7 @@ class Competitions_Controller {
 					'error'
 				);
 			} else {
+				$this->upload_links_on_open()->schedule( $this->competitions->find( (int) $result ) );
 				add_settings_error(
 					'photo_competition_manager',
 					'created',
@@ -279,6 +290,8 @@ class Competitions_Controller {
 
 				$this->redirect_with_settings_errors( $this->edit_url( $competition_id ) );
 			}
+
+			$this->upload_links_on_open()->schedule( $this->competitions->find( $competition_id ) );
 
 			if ( $before && isset( $data['type_id'] ) && (int) $data['type_id'] !== (int) $before->type_id ) {
 				$new_type = $this->types->find( (int) $data['type_id'] );
@@ -427,6 +440,7 @@ class Competitions_Controller {
 					);
 				} else {
 					$this->email_jobs->discard_competition_jobs( $competition_id, __( 'Competition deleted', 'photo-competition-manager' ) );
+					$this->upload_links_on_open()->unschedule( $competition_id );
 
 					add_settings_error(
 						'photo_competition_manager',
@@ -483,6 +497,10 @@ class Competitions_Controller {
 				$result = $this->competitions->archive( $competition_id );
 			} else {
 				$result = $this->link_overlap_error( $this->competitions->restore( $competition_id ) );
+				if ( ! is_wp_error( $result ) ) {
+					// Its send may have fired while it was archived, and found nothing.
+					$this->upload_links_on_open()->schedule( $this->competitions->find( $competition_id ) );
+				}
 			}
 
 			if ( is_wp_error( $result ) ) {
@@ -567,7 +585,7 @@ class Competitions_Controller {
 			$this->handle_judge_actions( $action );
 		}
 
-		if ( in_array( $action, array( 'set_entry_mode', 'set_entry_fee', 'set_registration', 'set_entrant_paid', 'add_entrants', 'add_new_entrant', 'remove_entrant', 'send_entrant_upload_link' ), true ) ) {
+		if ( in_array( $action, array( 'set_entry_mode', 'set_entry_fee', 'set_leave_out_unpaid', 'set_registration', 'set_entrant_paid', 'add_entrants', 'add_new_entrant', 'remove_entrant', 'send_entrant_upload_link' ), true ) ) {
 			$this->handle_entrant_actions( $action );
 		}
 
@@ -637,6 +655,11 @@ class Competitions_Controller {
 				'upload_page' => sanitize_url( $this->get_post_string( 'upload_page_url', '' ) ),
 				'voting_page' => sanitize_url( $this->get_post_string( 'voting_page_url', '' ) ),
 			);
+
+			// Set on the Entrants tab; a competition with none stored must keep none.
+			if ( isset( $existing_settings['leave_out_unpaid'] ) ) {
+				$settings['leave_out_unpaid'] = $existing_settings['leave_out_unpaid'];
+			}
 
 			$result = $this->competitions->update(
 				$competition_id,
@@ -755,6 +778,11 @@ class Competitions_Controller {
 					$this->get_post_string( 'payment_instructions' )
 				);
 				$this->entrant_notice( $result, 'entry_fee_updated', __( 'Entry fee saved.', 'photo-competition-manager' ) );
+				break;
+
+			case 'set_leave_out_unpaid':
+				$result = $this->entry->set_leave_out_unpaid( $competition, '1' === $this->get_post_string( 'leave_out_unpaid' ) );
+				$this->entrant_notice( $result, 'leave_out_unpaid_updated', __( 'Saved whether unpaid entrants are left out.', 'photo-competition-manager' ) );
 				break;
 
 			case 'set_registration':
@@ -1120,9 +1148,9 @@ class Competitions_Controller {
 		$tabs_html = $this->render_competition_tabs( $competition_id, $current_tab );
 
 		if ( 'settings' === $current_tab ) {
-			$form_html = $this->render_competition_settings_form( $competition ) . $this->render_judges_panel( $competition );
+			$form_html = $this->render_settings_warning( $competition ) . $this->render_competition_settings_form( $competition ) . $this->render_judges_panel( $competition );
 		} elseif ( 'entrants' === $current_tab ) {
-			$form_html = $this->render_entrants_panel( $competition );
+			$form_html = $this->render_settings_warning( $competition ) . $this->render_entrants_panel( $competition );
 		} else {
 			$form_html = $this->render_competition_general_form( $competition );
 		}
@@ -1134,6 +1162,32 @@ class Competitions_Controller {
 				'tabs_html'     => $tabs_html,
 				'form_html'     => $form_html,
 				'dashboard_url' => $this->dashboard_url(),
+			)
+		);
+	}
+
+	/**
+	 * The warning above the Settings and Entrants tabs of a competition that
+	 * has entries: changing its settings now can disrupt it, and once its
+	 * entries are finalised, can make the run order, ballot and results
+	 * disagree. It offers undoing finalising only while that's still allowed.
+	 * Nothing is refused; it's only a warning.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string HTML, or '' while it has no entries.
+	 */
+	private function render_settings_warning( object $competition ): string {
+		if ( ! $this->competitions->has_entries( (int) $competition->id ) ) {
+			return '';
+		}
+
+		return $this->render_template(
+			'admin/competitions/settings-warning.php',
+			array(
+				'finalised'    => $this->workflow->is_finalised( $competition ),
+				'finalise_url' => true === $this->workflow->can_undo_finalise( $competition ) ? Finalise_Entries_Controller::url( (int) $competition->id ) : '',
 			)
 		);
 	}
@@ -1338,34 +1392,37 @@ class Competitions_Controller {
 			$addable = $this->entry->addable_members( $competition );
 		}
 
-		$refusal = $this->entry->change_refusal( $competition );
+		$refusal           = $this->entry->change_refusal( $competition );
+		$leave_out_refusal = $this->entry->leave_out_refusal( $competition );
 
 		return $this->render_template(
 			'admin/competitions/entrants-panel.php',
 			array(
-				'competition_id' => $competition_id,
-				'entry_mode'     => $selected ? 'selected' : 'all',
-				'open_label'     => $named_type
+				'competition_id'   => $competition_id,
+				'entry_mode'       => $selected ? 'selected' : 'all',
+				'open_label'       => $named_type
 					/* translators: %s: Competition type name */
 					? sprintf( __( 'Open to everyone in %s', 'photo-competition-manager' ), $named_type->name )
 					: __( 'Open to all members', 'photo-competition-manager' ),
-				'can_change'     => null === $refusal,
-				'locked_message' => $refusal ? $refusal->get_error_message() : '',
-				'uploads_open'   => $this->workflow->is_accepting_uploads( $competition ),
-				'entrants'       => $entrants,
-				'has_fee'        => $has_fee,
-				'entry_fee'      => (string) ( $competition->entry_fee ?? '' ),
-				'instructions'   => (string) ( $competition->payment_instructions ?? '' ),
-				'registration'   => array(
+				'can_change'       => null === $refusal,
+				'locked_message'   => $refusal ? $refusal->get_error_message() : '',
+				'uploads_open'     => $this->workflow->is_accepting_uploads( $competition ),
+				'entrants'         => $entrants,
+				'has_fee'          => $has_fee,
+				'entry_fee'        => (string) ( $competition->entry_fee ?? '' ),
+				'instructions'     => (string) ( $competition->payment_instructions ?? '' ),
+				'leave_out_unpaid' => $this->workflow->leaves_out_unpaid( $competition ),
+				'leave_out_locked' => $leave_out_refusal ? $leave_out_refusal->get_error_message() : '',
+				'registration'     => array(
 					'open'         => ! empty( $competition->registration_open ),
 					'closes'       => $this->format_date_for_input( $competition->registration_closes ?? null ),
 					'label_format' => $this->get_ui_date_label(),
 					'taking'       => ( new Registration() )->is_open( $competition ),
 				),
-				'addable'        => $addable,
-				'interclub'      => $interclub,
-				'type_name'      => $named_type ? $named_type->name : '',
-				'grade_options'  => $this->admin_grade_options( $competition ),
+				'addable'          => $addable,
+				'interclub'        => $interclub,
+				'type_name'        => $named_type ? $named_type->name : '',
+				'grade_options'    => $this->admin_grade_options( $competition ),
 			)
 		);
 	}
@@ -1582,6 +1639,8 @@ class Competitions_Controller {
 				'toggle_uploads_url' => $toggle_uploads_url,
 				'uploads_closed'     => $uploads_closed,
 				'reopen_refusal'     => $reopen_refusal,
+				'finalise_url'       => $is_archived ? '' : Finalise_Entries_Controller::url( (int) $competition->id ),
+				'finalised'          => ! $is_archived && $this->workflow->is_finalised( $competition ),
 				'is_open'            => $is_open,
 				'send_email_url'     => $send_email_url,
 				'email_judges_url'   => $email_judges_url,

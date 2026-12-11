@@ -7,6 +7,7 @@
 
 namespace PhotoCompetitionManager\Tests\Frontend;
 
+use PhotoCompetitionManager\Tests\Html;
 use PhotoCompetitionManager\Frontend\Voting_Shortcode;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
@@ -687,7 +688,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$page = $this->submit_vote( $token, $this->make_image() );
 
-		$this->assertStringContainsString( 'This voting link has expired or isn&#039;t valid.', $page );
+		$this->assertStringContainsString( 'This voting link has expired or isn&#039;t valid.', Html::canonical( $page ) );
 		$this->assertStringContainsString( 'token-request-section', $page );
 		$this->assertSame( 0, $this->vote_count() );
 	}
@@ -843,7 +844,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$html = $this->shortcode->render();
 
-		$this->assertStringContainsString( 'Scoring isn&#039;t open yet.', $html );
+		$this->assertStringContainsString( 'Scoring isn&#039;t open yet.', Html::canonical( $html ) );
 		$this->assertStringContainsString( 'Check again', $html );
 		$this->assertSame( add_query_arg( 'judge', $token, $permalink ), $this->check_open_url( $html ) );
 	}

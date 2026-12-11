@@ -687,9 +687,7 @@ class Voting_Shortcode {
 				// Get category label.
 				$category_label = array_column( $categories, 'label', 'slug' )[ $category ] ?? $category;
 
-				// Get images for this category in randomized order to prevent identification across categories.
-				$images = $this->images_repo->find_entered( (int) $competition->id, $category );
-				$images = $this->images_repo->shuffle_deterministic( $images, (int) $competition->id, $category );
+				$images = $this->workflow->in_run( $competition, $category );
 
 				if ( empty( $images ) ) {
 					echo '<p class="notice">' . esc_html__( 'No images submitted in this category yet.', 'photo-competition-manager' ) . '</p>';
@@ -923,8 +921,7 @@ class Voting_Shortcode {
 				<?php foreach ( $voting_categories as $category_data ) : ?>
 					<?php
 					$category_slug = $category_data['slug'];
-					$images        = $this->images_repo->find_entered( (int) $competition->id, $category_slug );
-					$images        = $this->images_repo->shuffle_deterministic( $images, (int) $competition->id, $category_slug );
+					$images        = $this->workflow->in_run( $competition, $category_slug );
 
 					if ( empty( $images ) ) {
 						continue;

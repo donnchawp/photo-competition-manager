@@ -55,6 +55,13 @@ class Email_Job_Manager {
 	const CLEANUP_HOOK = 'photo_comp_cleanup_email_jobs';
 
 	/**
+	 * Cron event that sends a job with no admin page open, with its ID.
+	 *
+	 * @since 0.6.0
+	 */
+	const BACKGROUND_HOOK = 'photo_comp_send_email_job';
+
+	/**
 	 * Get batch size for email sending.
 	 *
 	 * @return int
@@ -342,6 +349,38 @@ class Email_Job_Manager {
 		}
 
 		return $this->get_job( $job_id );
+	}
+
+	/**
+	 * Send a job's batches from a cron event, as no admin page is open to send
+	 * them, until it's done or the time budget runs out. What's left goes to
+	 * an event a minute later. A batch an admin page is sending meanwhile
+	 * isn't sent twice: the job's lock stops it.
+	 *
+	 * @since 0.6.0
+	 *
+	 * @param string $job_id      Job ID.
+	 * @param int    $time_budget Seconds to spend sending, well inside PHP's time limit.
+	 * @return void
+	 */
+	public function run_in_background( string $job_id, int $time_budget = 20 ): void {
+		$started = microtime( true );
+		$job     = $this->get_job( $job_id );
+
+		while ( $job && self::is_unfinished( $job ) ) {
+			$before = count( $job['processed_ids'] );
+			$job    = $this->process_batch( $job_id );
+
+			if ( ! $job || ! self::is_unfinished( $job ) ) {
+				return;
+			}
+
+			// No progress means another request holds the batch.
+			if ( count( $job['processed_ids'] ) === $before || microtime( true ) - $started >= $time_budget ) {
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::BACKGROUND_HOOK, array( $job_id ) );
+				return;
+			}
+		}
 	}
 
 	/**

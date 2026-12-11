@@ -8,12 +8,14 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
+use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -1099,6 +1101,21 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'colour' => array( 1, 2 ) ), $this->numbers_by_category( $competition_id ) );
 	}
 
+	public function test_removing_an_image_once_entries_are_finalised_leaves_the_printed_numbers_alone(): void {
+		$competition_id = $this->create_interclub_competition( 'numbers-finalised-remove-comp', 3 );
+		$lee_id         = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		foreach ( array( 'Ann', 'Bob', 'Cat' ) as $photographer ) {
+			$this->add_to_panel( $competition_id, $lee_id, $photographer );
+		}
+		$workflow = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->assertTrue( $this->entries->remove( Actor::admin(), $competition_id, $this->numbered( $competition_id, 'colour', 1 ) ) );
+
+		$this->assertSame( array( 'colour' => array( 2, 3 ) ), $this->numbers_by_category( $competition_id ) );
+	}
+
 	public function test_an_interclub_upload_that_fails_to_save_leaves_the_numbers_1_to_n(): void {
 		global $wpdb;
 		$competition_id = $this->create_interclub_competition( 'numbers-failed-upload-comp', 5 );
@@ -1767,6 +1784,96 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'no_substitutes', $result->get_error_code() );
 	}
 
+	public function test_a_substitute_promoted_after_entries_are_finalised_goes_last_in_the_run(): void {
+		$competition_id = $this->create_interclub_competition( 'promote-finalised-comp', 2, 1 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$entered        = $this->seed_entry( $competition_id, $club_id );
+		$this->seed_entry( $competition_id, $club_id, 'entered', 'Cat' );
+		$substitute = $this->seed_entry( $competition_id, $club_id, 'substitute', 'Bob' );
+		$workflow   = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->entries->set_entry_status( Actor::admin(), $competition_id, $entered, 'disqualified' );
+		$this->assertTrue( $this->entries->set_entry_status( Actor::admin(), $competition_id, $substitute, 'entered' ) );
+
+		$run = $workflow->in_run( $this->competitions_repo->find( $competition_id ), 'colour' );
+		$this->assertSame( $substitute, (int) end( $run )->id );
+		$this->assertSame( 3, end( $run )->run_position );
+	}
+
+	public function test_an_entry_cant_become_a_substitute_once_entries_are_finalised(): void {
+		$competition_id = $this->create_interclub_competition( 'demote-finalised-comp', 2, 1 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$entered        = $this->seed_entry( $competition_id, $club_id );
+		$this->seed_entry( $competition_id, $club_id, 'entered', 'Cat' );
+		$workflow = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$result = $this->entries->set_entry_status( Actor::admin(), $competition_id, $entered, 'substitute' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertSame( 'entered', $this->images_repo->find( $entered )->entry_status );
+	}
+
+	public function test_making_an_entry_a_substitute_isnt_offered_once_entries_are_finalised(): void {
+		$competition_id = $this->create_interclub_competition( 'demote-option-finalised-comp', 2, 1 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$entered        = $this->seed_entry( $competition_id, $club_id );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$this->assertSame( array( 'disqualified' ), $this->entries->entry_status_options( $this->competitions_repo->find( $competition_id ), $this->images_repo->find( $entered ) ) );
+	}
+
+	public function test_numbers_cant_be_regenerated_once_entries_are_finalised(): void {
+		$competition_id = $this->create_interclub_competition( 'renumber-finalised-comp', 2 );
+		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
+		$first          = $this->seed_entry( $competition_id, $club_id );
+		$second         = $this->seed_entry( $competition_id, $club_id, 'entered', 'Cat' );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+		$before = array( (int) $this->images_repo->find( $first )->random_number, (int) $this->images_repo->find( $second )->random_number );
+
+		$result = $this->entries->regenerate_numbers( Actor::admin(), $competition_id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertSame( $before, array( (int) $this->images_repo->find( $first )->random_number, (int) $this->images_repo->find( $second )->random_number ) );
+	}
+
+	public function test_an_admin_cant_add_an_entry_once_entries_are_finalised(): void {
+		$competition_id = $this->create_competition( 'add-finalised-comp', 2 );
+		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 10, 20, 30 ) ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+	}
+
+	public function test_an_admin_cant_move_an_entry_once_entries_are_finalised(): void {
+		$competition_id = $this->create_competition( 'move-finalised-comp', 2 );
+		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$entry_id       = $this->seed_entry( $competition_id, $member_id );
+		$workflow       = new Competition_Workflow( $this->competitions_repo );
+		$workflow->close_uploads( $competition_id );
+		$workflow->finalise_entries( $competition_id );
+
+		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'finalised', $result->get_error_code() );
+		$this->assertSame( 'colour', $this->images_repo->find( $entry_id )->category );
+	}
+
 	public function test_only_an_admin_changes_an_entrys_status(): void {
 		$competition_id = $this->create_competition( 'member-dq-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
@@ -1840,6 +1947,38 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Anne Murphy', $this->images_repo->find( $entry_id )->photographer );
 	}
 
+	public function test_an_entry_of_an_entrant_left_out_as_unpaid_cant_be_reinstated_even_after_paying(): void {
+		$competition_id = $this->create_leave_out_unpaid_competition( 'left-out-reinstate-comp' );
+		$member_id      = $this->create_member( 'Ann Printer', 'ann@example.com' );
+		( new Entrants_Repository() )->add( $competition_id, $member_id, Entrants_Repository::SOURCE_ADMIN, false );
+		$entry_id = $this->seed_entry( $competition_id, $member_id, 'disqualified' );
+		$workflow = new Competition_Workflow( $this->competitions_repo );
+		$workflow->finalise_entries( $competition_id );
+		( new Entrants_Repository() )->set_paid( $competition_id, $member_id, true );
+
+		$result = $this->entries->set_entry_status( Actor::admin(), $competition_id, $entry_id, 'entered' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'left_out', $result->get_error_code() );
+		$this->assertSame( array(), $workflow->in_run( $this->competitions_repo->find( $competition_id ), 'colour' ) );
+	}
+
+	public function test_only_an_entrant_not_left_out_as_unpaid_is_offered_reinstating_an_entry(): void {
+		$competition_id = $this->create_leave_out_unpaid_competition( 'left-out-options-comp' );
+		$entrants       = new Entrants_Repository();
+		$paid           = $this->create_member( 'Bob Paid', 'bob@example.com' );
+		$unpaid         = $this->create_member( 'Ann Printer', 'ann@example.com' );
+		$entrants->add( $competition_id, $paid, Entrants_Repository::SOURCE_ADMIN, true );
+		$entrants->add( $competition_id, $unpaid, Entrants_Repository::SOURCE_ADMIN, false );
+		$paid_entry   = $this->seed_entry( $competition_id, $paid, 'disqualified' );
+		$unpaid_entry = $this->seed_entry( $competition_id, $unpaid, 'disqualified' );
+		( new Competition_Workflow( $this->competitions_repo ) )->finalise_entries( $competition_id );
+		$competition = $this->competitions_repo->find( $competition_id );
+
+		$this->assertSame( array( 'entered' ), $this->entries->entry_status_options( $competition, $this->images_repo->find( $paid_entry ) ) );
+		$this->assertSame( array(), $this->entries->entry_status_options( $competition, $this->images_repo->find( $unpaid_entry ) ) );
+	}
+
 	public function test_an_entrys_status_options_follow_its_competitions_phase(): void {
 		$competition_id = $this->create_interclub_competition( 'options-comp', 2, 1 );
 		$club_id        = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
@@ -1873,6 +2012,27 @@ class Entries_Test extends WP_UnitTestCase {
 	 */
 	public function keep_entry_images( string $file ): string {
 		return false !== strpos( $file, '/competitions/' ) && false === strpos( $file, '-thumb.' ) ? '' : $file;
+	}
+
+	/**
+	 * Create a competition that charges an entry fee and leaves unpaid entrants out of judging.
+	 *
+	 * @param string $slug Competition slug.
+	 * @return int Competition ID.
+	 */
+	private function create_leave_out_unpaid_competition( string $slug ): int {
+		$competition_id = $this->create_competition( $slug );
+		$this->competitions_repo->update(
+			$competition_id,
+			array(
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+			)
+		);
+		( new Competition_Entry() )->set_leave_out_unpaid( $this->competitions_repo->find( $competition_id ), true );
+		Workflow_Fixtures::close_uploads( $competition_id );
+
+		return $competition_id;
 	}
 
 	/**

@@ -18,6 +18,7 @@ use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Entry;
+use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -794,8 +795,11 @@ class Submissions_Controller {
 
 		$current_member_id = null;
 		$rows              = array();
-		// The changes allowed depend only on an entry's category and status, so work them out once for each.
+		// The changes allowed depend only on an entry's category and status, and on whether
+		// finalising left its entrant out as unpaid, so work them out once for each.
 		$status_actions = array();
+		$workflow       = new Competition_Workflow( $this->competitions );
+		$left_out       = array();
 
 		foreach ( $submissions as $submission ) {
 			$member_name = isset( $member_map[ $submission->member_id ] )
@@ -830,6 +834,11 @@ class Submissions_Controller {
 			}
 
 			$status_key = $submission->category . ':' . $submission->entry_status;
+			if ( $current_competition ) {
+				$competition_key              = (int) $current_competition->id;
+				$left_out[ $competition_key ] = $left_out[ $competition_key ] ?? array_flip( $workflow->left_out_at_finalising( $current_competition ) );
+				$status_key                  .= ':' . (int) isset( $left_out[ $competition_key ][ (int) $submission->member_id ] );
+			}
 			if ( ! isset( $status_actions[ $status_key ] ) ) {
 				$status_actions[ $status_key ] = $current_competition ? $this->status_actions( $current_competition, $submission ) : array();
 			}
