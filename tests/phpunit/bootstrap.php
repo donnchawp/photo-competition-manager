@@ -59,3 +59,4 @@ require_once __DIR__ . '/fixtures/trait-temp-uploads.php';
 require_once __DIR__ . '/fixtures/trait-photo-uploads.php';
 require_once __DIR__ . '/fixtures/class-html.php';
 require_once __DIR__ . '/fixtures/trait-matches-snapshot.php';
+require_once __DIR__ . '/fixtures/trait-upload-link-assertions.php';

@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Registrations_Repository;
 use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Upload_Link_Assertions;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
 
@@ -24,6 +25,7 @@ use WP_UnitTestCase;
  * @covers \PhotoCompetitionManager\Service\Registration
  */
 class Registration_Test extends WP_UnitTestCase {
+	use Upload_Link_Assertions;
 
 	const PAGE = 'https://example.com/register/';
 
@@ -619,7 +621,8 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $confirmed );
 		$this->assertStringContainsString( '€20', $confirmed[0]['message'] );
 		$this->assertStringContainsString( 'Pay by PayPal to treasurer@example.com', $confirmed[0]['message'] );
-		$this->assertStringContainsString( 'https://example.com/upload/', $confirmed[0]['message'] );
+		$member = ( new Members_Repository() )->find_by_email( 'new@example.com' );
+		$this->assert_upload_link_for( $confirmed[0]['message'], 'https://example.com/upload/', (int) $member->id, (int) $competition->id );
 	}
 
 	public function test_without_a_fee_or_open_uploads_the_entrant_email_has_neither(): void {
