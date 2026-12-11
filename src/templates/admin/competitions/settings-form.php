@@ -69,7 +69,7 @@ echo '<label for="voting_several_categories">';
 echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . ' />';
 echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-competition-manager' );
 echo '</label><br />';
-echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, you can open voting in several categories, one by one or all at once, and members are sent one email covering them all.', 'photo-competition-manager' ) . '</span>';
+echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, voting opens in every category at once, and members are sent one email covering them all.', 'photo-competition-manager' ) . '</span>';
 if ( $data['several_locked'] ) {
 	echo '<br /><span class="description">' . esc_html__( 'Voting has started, so this can\'t change until the competition is reset.', 'photo-competition-manager' ) . '</span>';
 }

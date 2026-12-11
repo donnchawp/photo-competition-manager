@@ -1143,6 +1143,7 @@ class Competition_Workflow {
 			}
 		);
 	}
+
 	/**
 	 * Reset a category to not started, optionally clearing its votes and
 	 * voting tokens. Reset is the escape hatch, so it's always allowed.

@@ -89,7 +89,7 @@ class Email_Service {
 		$body = $this->sendable_body( $this->with_replacing_tags( $kind, $template['body'] ) );
 		foreach ( $html_tags as $tag ) {
 			$body = preg_replace_callback(
-				'#<p([^>]*)>((?:(?!</p>).)*?)' . preg_quote( $tag, '#' ) . '((?:(?!</p>).)*?)</p>#s',
+				'#<p(\s[^>]*)?>((?:(?!</p>).)*?)' . preg_quote( $tag, '#' ) . '((?:(?!</p>).)*?)</p>#s',
 				static function ( array $m ) use ( $tag ): string {
 					$wrap = static fn( string $text ): string => '' === trim( $text ) ? '' : '<p' . $m[1] . '>' . trim( $text ) . '</p>';
 					return $wrap( $m[2] ) . $tag . $wrap( $m[3] );
