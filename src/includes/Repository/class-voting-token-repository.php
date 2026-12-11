@@ -394,15 +394,18 @@ class Voting_Token_Repository extends Abstract_Repository {
 
 	/**
 	 * Keep a competition's working links working until its new close date.
-	 * Links that have already stopped working stay stopped.
+	 * Links that stopped working at the old close date work again, so
+	 * extending a date that has passed brings them back; other links that
+	 * have stopped working stay stopped.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param int         $competition_id Competition ID.
 	 * @param string|null $close_date     The new close date, in UTC.
+	 * @param string|null $old_close_date The close date it replaces, in UTC.
 	 * @return bool
 	 */
-	public function follow_close_date( int $competition_id, ?string $close_date ): bool {
+	public function follow_close_date( int $competition_id, ?string $close_date, ?string $old_close_date = null ): bool {
 		global $wpdb;
 
 		if ( ! $this->table_exists() ) {
@@ -413,11 +416,12 @@ class Voting_Token_Repository extends Abstract_Repository {
 		return false !== $wpdb->query(
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				'UPDATE %i SET expires_at = %s WHERE competition_id = %d AND expires_at > %s',
+				'UPDATE %i SET expires_at = %s WHERE competition_id = %d AND ( expires_at > %s OR expires_at = %s )',
 				$this->table(),
 				self::expires_at_for( $close_date ),
 				$competition_id,
-				utc_time()
+				utc_time(),
+				(string) $old_close_date
 			)
 		);
 	}

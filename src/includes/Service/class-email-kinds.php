@@ -166,6 +166,10 @@ class Email_Kinds {
 						'type'        => 'html',
 						'description' => __( "A button for each of the member's voting links, one per category. A saved email without it gets it in place of its {voting_link} button, or at the end.", 'photo-competition-manager' ),
 						'replaces'    => '{voting_link}',
+						// The old body's wording, which a saved email still has.
+						'rewords'     => array(
+							__( 'This link is yours alone and expires in 1 hour.', 'photo-competition-manager' ) => __( 'These links are yours alone and work until voting closes.', 'photo-competition-manager' ),
+						),
 					),
 					'{voting_link}'  => array(
 						'type'        => 'link',

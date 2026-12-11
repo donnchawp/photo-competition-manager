@@ -347,6 +347,19 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $competition, 'mono' ) );
 	}
 
+	/**
+	 * Members voting from home can run past the close date: the admin must
+	 * still be able to close voting and finish the competition.
+	 */
+	public function test_closing_voting_in_all_categories_works_after_the_close_date(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_all_voting( $id );
+		$this->set_dates( $id, '-2 days', '-1 hour' );
+
+		$this->assertTrue( $this->workflow->close_all_voting( $id ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $this->row( $id ), 'mono' ) );
+	}
+
 	public function test_closing_voting_in_all_categories_is_refused_when_none_is_taking_votes(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
 

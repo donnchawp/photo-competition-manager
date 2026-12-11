@@ -154,6 +154,18 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Make the competition's links stop working at a time, as they do when
+	 * the close date they were sent with passes.
+	 *
+	 * @param string $expires_at UTC time.
+	 */
+	private function expire_links_at( string $expires_at ): void {
+		global $wpdb;
+
+		$wpdb->update( $wpdb->prefix . 'photocomp_voting_tokens', array( 'expires_at' => $expires_at ), array( 'competition_id' => (int) $this->competition->id ) );
+	}
+
+	/**
 	 * When the member's colour link stops working, in UTC.
 	 *
 	 * @param int $member_id Member ID.
@@ -238,6 +250,23 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$this->send( $member_id );
 
 		$later = utc_time( 4 * DAY_IN_SECONDS );
+		( new Competitions_Repository() )->update( (int) $this->competition->id, array( 'close_date' => $later ) );
+
+		$this->assertSame( $later, $this->link_expiry( $member_id ) );
+	}
+
+	/**
+	 * Voting from home can run past the close date. Extending it brings back
+	 * the links that died with it, since they can't all be sent again.
+	 */
+	public function test_a_link_that_expired_at_the_close_date_works_again_when_the_date_is_extended() {
+		$member_id = $this->member( 'ann@example.com' );
+		$this->send( $member_id );
+		$passed = utc_time( -HOUR_IN_SECONDS );
+		$this->close_competition_at( $passed );
+		$this->expire_links_at( $passed );
+
+		$later = utc_time( 2 * DAY_IN_SECONDS );
 		( new Competitions_Repository() )->update( (int) $this->competition->id, array( 'close_date' => $later ) );
 
 		$this->assertSame( $later, $this->link_expiry( $member_id ) );
@@ -360,6 +389,27 @@ class Voting_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'colour', 'mono' ), array_keys( $this->tokens_from_last_mail() ) );
 		$this->assertStringNotContainsString( 'Vote now', $message );
 		$this->assertStringContainsString( 'Thanks!', $message );
+	}
+
+	/**
+	 * Saving the email templates stored the old wording too, and links now
+	 * last until voting closes, so members mustn't be told they expire in an hour.
+	 */
+	public function test_a_voting_link_template_saved_before_links_lasted_doesnt_say_they_expire_in_an_hour() {
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'voting_link' => array(
+					'enabled' => true,
+					'subject' => 'Vote',
+					'body'    => '<p><a href="{voting_link}">Vote now</a></p><p>This link is yours alone and expires in 1 hour.</p>',
+				),
+			)
+		);
+
+		$this->assertTrue( $this->send( $this->member( 'ann@example.com' ) ) );
+
+		$this->assertStringNotContainsString( '1 hour', end( $this->mails )['message'] );
 	}
 
 	public function test_a_voting_link_template_with_the_link_as_text_sends_each_link_once() {

@@ -1025,11 +1025,11 @@ class Competition_Workflow {
 	public function close_all_voting( int $competition_id ) {
 		return $this->transition(
 			$competition_id,
-			fn( $competition ) => empty( $this->categories_accepting_votes( $competition ) )
+			fn( $competition ) => empty( $this->categories_at_voting( $competition ) )
 				? new WP_Error( 'nothing_to_close', __( 'No category is taking votes, so there\'s nothing to close.', 'photo-competition-manager' ) )
 				: true,
 			function ( array $state, object $competition ) {
-				foreach ( $this->categories_accepting_votes( $competition ) as $slug ) {
+				foreach ( $this->categories_at_voting( $competition ) as $slug ) {
 					$state = $this->with_stage( $state, $slug, self::STAGE_CRITIQUE );
 				}
 
@@ -1272,10 +1272,19 @@ class Competition_Workflow {
 	 * @return array<int, string>
 	 */
 	public function categories_accepting_votes( object $competition ): array {
-		if ( ! $this->is_open( $competition ) ) {
-			return array();
-		}
+		return $this->is_open( $competition ) ? $this->categories_at_voting( $competition ) : array();
+	}
 
+	/**
+	 * The categories at a voting stage, whether or not the competition is
+	 * still open: voting can be closed after the close date.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string[] Category slugs.
+	 */
+	public function categories_at_voting( object $competition ): array {
 		$voting = array_filter(
 			$this->state( $competition )['stages'],
 			fn( $stage ) => in_array( $stage, self::VOTING_STAGES, true )

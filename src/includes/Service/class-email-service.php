@@ -86,10 +86,11 @@ class Email_Service {
 		// Tags are filled in after wpautop(), so an HTML value isn't reformatted.
 		// An HTML value can't go inside a paragraph, so the paragraph an HTML tag
 		// is in is split around it, and dropped when the tag is all it holds.
+		// One with other markup is left alone, rather than split through it.
 		$body = $this->sendable_body( $this->with_replacing_tags( $kind, $template['body'] ) );
 		foreach ( $html_tags as $tag ) {
 			$body = preg_replace_callback(
-				'#<p(\s[^>]*)?>((?:(?!</p>).)*?)' . preg_quote( $tag, '#' ) . '((?:(?!</p>).)*?)</p>#s',
+				'#<p(\s[^>]*)?>([^<]*)' . preg_quote( $tag, '#' ) . '([^<]*)</p>#',
 				static function ( array $m ) use ( $tag ): string {
 					$wrap = static fn( string $text ): string => '' === trim( $text ) ? '' : '<p' . $m[1] . '>' . trim( $text ) . '</p>';
 					return $wrap( $m[2] ) . $tag . $wrap( $m[3] );
@@ -205,7 +206,8 @@ class Email_Service {
 	 * A saved body with each tag that replaced an older one put in, for a
 	 * template saved before the new tag existed. A link button for the old
 	 * tag becomes the new tag, and so does the old tag on its own; without
-	 * either, the new tag goes last.
+	 * either, the new tag goes last. Sentences of the old default body that
+	 * no longer hold are reworded.
 	 *
 	 * @since 0.7.0
 	 *
@@ -224,6 +226,7 @@ class Email_Service {
 				$replaced = str_replace( $definition['replaces'], $tag, $body, $count );
 			}
 			$body = $count ? $replaced : $body . "\n\n" . $tag;
+			$body = strtr( $body, $definition['rewords'] ?? array() );
 		}
 
 		return $body;

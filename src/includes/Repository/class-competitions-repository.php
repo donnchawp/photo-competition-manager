@@ -537,7 +537,7 @@ class Competitions_Repository extends Abstract_Repository {
 
 		// Voting links last until the competition closes, so they move with its close date.
 		if ( $close_date !== $current->close_date ) {
-			( new Voting_Token_Repository() )->follow_close_date( $id, $close_date );
+			( new Voting_Token_Repository() )->follow_close_date( $id, $close_date, $current->close_date );
 		}
 
 		return true;
