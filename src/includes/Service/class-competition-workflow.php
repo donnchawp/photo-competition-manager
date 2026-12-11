@@ -745,7 +745,9 @@ class Competition_Workflow {
 	 *
 	 * Only the slideshow moves are allowed: not started to previewed, voting
 	 * to slideshow shown, and critique to done. Opening and closing voting
-	 * have their own transitions.
+	 * have their own transitions. A stage the competition skips is refused.
+	 *
+	 * @since 0.7.0 Refuses a stage the competition skips.
 	 *
 	 * @param object $competition   Competition row.
 	 * @param string $category_slug Category slug.
@@ -753,7 +755,9 @@ class Competition_Workflow {
 	 * @return true|WP_Error 'unknown_category' or 'wrong_stage'.
 	 */
 	public function can_advance( object $competition, string $category_slug, string $to ) {
-		return $this->require_stage( $competition, $category_slug, array_keys( self::ADVANCES, $to, true ) );
+		$from = in_array( $to, $this->skipped_stages( $competition ), true ) ? array() : array_keys( self::ADVANCES, $to, true );
+
+		return $this->require_stage( $competition, $category_slug, $from );
 	}
 
 	/**
@@ -830,9 +834,25 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * The stages a category can open for voting from. Members of a
-	 * competition taking several categories at once vote from home over
-	 * days, with no slideshow to preview, so it opens from Not started too.
+	 * The stages a competition's categories never reach. Members of a
+	 * competition taking several categories at once vote from home over days,
+	 * so there's no slideshow for the room before or during voting: no
+	 * Previewed, and no Slideshow shown.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string[]
+	 */
+	public function skipped_stages( object $competition ): array {
+		return Ballots::takes_several_categories( $competition )
+			? array( self::STAGE_PREVIEWED, self::STAGE_SLIDESHOW_SHOWN )
+			: array();
+	}
+
+	/**
+	 * The stages a category can open for voting from: Previewed, and Not
+	 * started too when the competition skips the preview.
 	 *
 	 * @since 0.7.0
 	 *
@@ -840,7 +860,7 @@ class Competition_Workflow {
 	 * @return string[]
 	 */
 	private function stages_voting_opens_from( object $competition ): array {
-		return Ballots::takes_several_categories( $competition )
+		return in_array( self::STAGE_PREVIEWED, $this->skipped_stages( $competition ), true )
 			? array( self::STAGE_NOT_STARTED, self::STAGE_PREVIEWED )
 			: array( self::STAGE_PREVIEWED );
 	}
@@ -901,13 +921,7 @@ class Competition_Workflow {
 			return $ready;
 		}
 
-		// One taking votes or finished is left alone, and so is one without entries.
-		$to_open = array_filter(
-			$this->category_slugs( $competition ),
-			fn( string $slug ) => $this->is_waiting_for_voting( $competition, $slug )
-		);
-
-		if ( empty( $to_open ) ) {
+		if ( empty( $this->categories_to_open( $competition ) ) ) {
 			return new WP_Error( 'nothing_to_open', __( 'Every category with entries is already taking votes or finished, so there\'s nothing left to open.', 'photo-competition-manager' ) );
 		}
 
@@ -915,17 +929,22 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Whether a category hasn't been voted on yet and has entries, so voting
-	 * can open on it.
+	 * The categories that haven't been voted on yet and have entries, so
+	 * voting can open on them. One taking votes or finished is left alone,
+	 * and so is one without entries.
 	 *
 	 * @since 0.7.0
 	 *
-	 * @param object $competition   Competition row.
-	 * @param string $category_slug Category slug.
-	 * @return bool
+	 * @param object $competition Competition row.
+	 * @return array<int, string> Category slugs.
 	 */
-	public function is_waiting_for_voting( object $competition, string $category_slug ): bool {
-		return ! $this->has_voting_started( $competition, $category_slug ) && ! empty( $this->judged_entries( $competition, $category_slug ) );
+	public function categories_to_open( object $competition ): array {
+		return array_values(
+			array_filter(
+				$this->category_slugs( $competition ),
+				fn( string $slug ) => ! $this->has_voting_started( $competition, $slug ) && ! empty( $this->judged_entries( $competition, $slug ) )
+			)
+		);
 	}
 
 	/**
@@ -941,10 +960,8 @@ class Competition_Workflow {
 			$competition_id,
 			fn( $competition ) => $this->can_open_all_voting( $competition ),
 			function ( array $state, object $competition ) {
-				foreach ( $this->category_slugs( $competition ) as $slug ) {
-					if ( $this->is_waiting_for_voting( $competition, $slug ) ) {
-						$state = $this->with_stage( $state, $slug, self::STAGE_VOTING );
-					}
+				foreach ( $this->categories_to_open( $competition ) as $slug ) {
+					$state = $this->with_stage( $state, $slug, self::STAGE_VOTING );
 				}
 
 				return $state;

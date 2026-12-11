@@ -774,33 +774,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'Open in all categories', $this->render_html() );
 	}
 
-	public function test_render_open_all_ignores_a_category_with_no_entries(): void {
-		$comp_id = $this->competitions->create(
-			array(
-				'type_id'  => Type_Fixtures::id(),
-				'title'    => 'Several Show',
-				'slug'     => 'several-show',
-				'settings' => array(
-					'categories' => array(
-						array( 'slug' => 'colour', 'label' => 'Colour' ),
-						array( 'slug' => 'mono', 'label' => 'Mono' ),
-						array( 'slug' => 'nature', 'label' => 'Nature' ),
-					),
-					'voting'     => array( 'several_categories' => true ),
-				),
-			)
-		);
-		Entry_Fixtures::insert_entry( $comp_id, 'colour', 1, array() );
-		Entry_Fixtures::insert_entry( $comp_id, 'mono', 2, array() );
-		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
-		Workflow_Fixtures::set_stage( $comp_id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
-
-		$this->assertStringContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $this->render_html() ) );
-
-		( new Competition_Workflow() )->open_voting( $comp_id, 'mono' );
-		$this->assertStringNotContainsString( 'Open in all categories', $this->render_html() );
-	}
-
 	public function test_render_offers_no_voting_links_when_members_vote_with_the_password(): void {
 		$comp_id = $this->seed_links_competition_taking_votes();
 		$this->competitions->update( $comp_id, array( 'settings' => array( 'voting' => array( 'auth_mode' => 'password' ) ) ) );

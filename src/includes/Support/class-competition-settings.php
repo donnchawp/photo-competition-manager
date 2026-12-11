@@ -658,6 +658,17 @@ class Competition_Settings {
 	}
 
 	/**
+	 * A competition's categories as slug => label.
+	 *
+	 * @since 0.7.0
+	 * @param array<string, mixed> $settings Parsed competition settings.
+	 * @return array<string, string>
+	 */
+	public static function category_labels( array $settings ): array {
+		return array_column( self::get_categories( $settings ), 'label', 'slug' );
+	}
+
+	/**
 	 * Whether a slug is one of the club's grades.
 	 *
 	 * @since 0.4.0

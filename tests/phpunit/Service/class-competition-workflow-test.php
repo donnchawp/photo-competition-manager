@@ -242,9 +242,16 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
 	}
 
+	public function test_a_competition_taking_several_categories_cant_be_moved_to_a_slideshow_stage_it_skips(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->assertSame( 'wrong_stage', $this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED )->get_error_code() );
+		$this->assertSame( 'wrong_stage', $this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_SLIDESHOW_SHOWN )->get_error_code() );
+	}
+
 	public function test_a_competition_taking_several_categories_opens_a_second_while_the_first_takes_votes(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
-		$this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
 		$this->workflow->open_voting( $id, 'colour' );
 
 		$this->assertTrue( $this->workflow->open_voting( $id, 'mono' ) );
@@ -272,24 +279,14 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 
 	public function test_the_competition_taking_votes_is_found_with_every_open_category(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
-		$this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
 		$this->workflow->open_all_voting( $id );
 
 		$this->assertSame( $id, (int) $this->workflow->competition_accepting_votes()->id );
 	}
 
-	public function test_opening_voting_in_all_categories_opens_every_one(): void {
-		$id = $this->ready_to_open( 'colour', $this->taking_several() );
-		$this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
-
-		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
-		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
-	}
-
 	public function test_opening_voting_in_all_categories_leaves_one_already_taking_votes_open(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
 		$this->workflow->open_voting( $id, 'colour' );
-		$this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
 
 		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
 		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
@@ -308,18 +305,6 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$id = $this->create_competition( $this->taking_several() );
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		$this->workflow->close_uploads( $id );
-		$this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
-
-		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
-		$this->assertSame( array( 'colour' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
-	}
-
-	public function test_opening_voting_in_all_categories_leaves_a_previewed_category_that_lost_its_entries_closed(): void {
-		$id = $this->create_competition( $this->taking_several() );
-		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
-		$this->workflow->close_uploads( $id );
-		$this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
-		Workflow_Fixtures::set_stage( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
 
 		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
 		$this->assertSame( array( 'colour' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
@@ -335,7 +320,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( 'nothing_to_open', $this->workflow->open_all_voting( $id )->get_error_code() );
 	}
 
-	public function test_opening_voting_in_all_categories_opens_ones_never_previewed(): void {
+	public function test_opening_voting_in_all_categories_opens_every_one(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
 
 		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
@@ -914,7 +899,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Entry_Fixtures::insert_entry( $id, 'mono', 2, array() );
 		$this->workflow->close_uploads( $id );
-		$this->workflow->advance( $id, $category_slug, Competition_Workflow::STAGE_PREVIEWED );
+		Workflow_Fixtures::set_stage( $id, $category_slug, Competition_Workflow::STAGE_PREVIEWED );
 
 		return $id;
 	}

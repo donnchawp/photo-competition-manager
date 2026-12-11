@@ -419,14 +419,10 @@ class Voting_Shortcode {
 
 		// A refused ballot's category stays on screen with the scores as they were entered.
 		$open_categories = $this->workflow->categories_accepting_votes( $competition );
+		$unscored        = array_values( array_filter( $open_categories, fn( string $open ) => ! $this->ballots->has_cast( $competition, $open, $voter ) ) );
 		$category        = $this->refused['category'] ?? '';
 		if ( '' === $category ) {
-			foreach ( $open_categories as $open ) {
-				if ( ! $this->ballots->has_cast( $competition, $open, $voter ) ) {
-					$category = $open;
-					break;
-				}
-			}
+			$category = $unscored[0] ?? '';
 		}
 
 		if ( '' === $category ) {
@@ -450,7 +446,7 @@ class Voting_Shortcode {
 		);
 
 		ob_start();
-		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $competition, $settings, $open_categories, $category, $voter ), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
+		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
 		$output = ob_get_clean();
 		return $output ? $output : '';
 	}
@@ -461,20 +457,16 @@ class Voting_Shortcode {
 	 *
 	 * @since 0.7.0
 	 *
-	 * @param object   $competition     Competition object.
-	 * @param array    $settings        Competition settings.
-	 * @param string[] $open_categories Slugs of the categories taking votes.
-	 * @param string   $category        Slug of the category shown.
-	 * @param Voter    $voter           The judge.
+	 * @param array    $settings Competition settings.
+	 * @param string[] $unscored Slugs of the categories taking votes that the judge hasn't scored.
+	 * @param string   $category Slug of the category shown.
 	 * @return string The notice, or '' when nothing else waits.
 	 */
-	private function judge_next_notice( object $competition, array $settings, array $open_categories, string $category, Voter $voter ): string {
-		$labels = wp_list_pluck( Competition_Settings::get_categories( $settings ), 'label', 'slug' );
+	private function judge_next_notice( array $settings, array $unscored, string $category ): string {
+		$labels = Competition_Settings::category_labels( $settings );
 		$next   = array();
-		foreach ( $open_categories as $open ) {
-			if ( $open !== $category && ! $this->ballots->has_cast( $competition, $open, $voter ) ) {
-				$next[] = $labels[ $open ] ?? $open;
-			}
+		foreach ( array_diff( $unscored, array( $category ) ) as $open ) {
+			$next[] = $labels[ $open ] ?? $open;
 		}
 
 		if ( ! $next ) {

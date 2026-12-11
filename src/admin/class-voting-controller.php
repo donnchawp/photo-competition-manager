@@ -634,13 +634,7 @@ class Voting_Controller {
 			return;
 		}
 
-		$step_of = array_flip( self::STEP_STAGES );
-		// Taking several categories at once, members vote from home with no slideshow for the room,
-		// so a category starts at Open Voting and goes from there straight to Close Voting.
-		if ( Ballots::takes_several_categories( $active_competition ) ) {
-			$step_of[ Competition_Workflow::STAGE_NOT_STARTED ] = $step_of[ Competition_Workflow::STAGE_PREVIEWED ];
-			$step_of[ Competition_Workflow::STAGE_VOTING ]      = $step_of[ Competition_Workflow::STAGE_SLIDESHOW_SHOWN ];
-		}
+		$step_of = $this->step_of_stage( $active_competition );
 		foreach ( $all_categories as &$cat_data ) {
 			$cat_data['current_step'] = $step_of[ $this->workflow->stage( $active_competition, $cat_data['category']['slug'] ?? '' ) ];
 		}
@@ -781,7 +775,7 @@ class Voting_Controller {
 			return '';
 		}
 
-		$labels         = array_column( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ), 'label', 'slug' );
+		$labels         = Competition_Settings::category_labels( Competition_Settings::parse( $competition->settings ) );
 		$competition_id = (int) $competition->id;
 		$unsent         = $this->workflow->categories_awaiting_links( $competition );
 		$email_all_url  = empty( $unsent )
@@ -921,7 +915,7 @@ class Voting_Controller {
 		// not yet voted on; greyed out, saying why, until they can all open.
 		$open_all_url     = '';
 		$open_all_refusal = '';
-		if ( Ballots::takes_several_categories( $competition ) && $this->has_category_not_yet_voted_on( $competition ) ) {
+		if ( Ballots::takes_several_categories( $competition ) && ! empty( $this->workflow->categories_to_open( $competition ) ) ) {
 			$open_all_check   = $this->workflow->can_open_all_voting( $competition );
 			$open_all_refusal = is_wp_error( $open_all_check ) ? $open_all_check->get_error_message() : '';
 			$open_all_url     = wp_nonce_url(
@@ -994,21 +988,33 @@ class Voting_Controller {
 	}
 
 	/**
-	 * Whether any of the competition's categories with entries hasn't started voting.
+	 * The step the page shows for each voting stage. A step is the action
+	 * taken at its stage, and leads to the next one; a step leading to a
+	 * stage the competition skips is left out, and its stage shows the step
+	 * after it.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param object $competition Competition row.
-	 * @return bool
+	 * @return array<string, int> Step number by stage.
 	 */
-	private function has_category_not_yet_voted_on( object $competition ): bool {
-		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
-			if ( $this->workflow->is_waiting_for_voting( $competition, (string) $category['slug'] ) ) {
-				return true;
+	private function step_of_stage( object $competition ): array {
+		$skipped = $this->workflow->skipped_stages( $competition );
+		$step_of = array();
+
+		foreach ( self::STEP_STAGES as $step => $stage ) {
+			$step_of[ $stage ] = $step;
+		}
+
+		// From the last step back, so a run of left-out steps all point past it.
+		foreach ( array_reverse( self::STEP_STAGES, true ) as $step => $stage ) {
+			$leads_to = self::STEP_STAGES[ $step + 1 ] ?? null;
+			if ( null !== $leads_to && in_array( $leads_to, $skipped, true ) ) {
+				$step_of[ $stage ] = $step_of[ $leads_to ];
 			}
 		}
 
-		return false;
+		return $step_of;
 	}
 
 	/**
@@ -1166,9 +1172,8 @@ class Voting_Controller {
 			),
 		);
 
-		if ( Ballots::takes_several_categories( $competition ) ) {
-			unset( $steps[1], $steps[3] );
-		}
+		// A step whose stage the competition skips isn't shown.
+		$steps = array_intersect_key( $steps, array_flip( array_unique( $this->step_of_stage( $competition ) ) ) );
 
 		return $this->render_template(
 			'admin/voting/workflow-steps.php',

@@ -315,7 +315,7 @@ class Voting_Link_Service {
 	 * @return true|WP_Error An error when a link couldn't be renewed, after the others are sent.
 	 */
 	private function send( object $competition, object $member, array $categories, string $page_url ) {
-		$labels     = array_column( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ), 'label', 'slug' );
+		$labels     = Competition_Settings::category_labels( Competition_Settings::parse( $competition->settings ) );
 		$first_link = '';
 		$buttons    = '';
 		$failed     = null;
