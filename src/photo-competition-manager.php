@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Photo Competition Manager
  * Description: Manage photography competitions, submissions, and voting.
- * Version: 0.5.0
+ * Version: 0.6.0
  * Requires at least: 6.5
  * Requires PHP: 8.0
  * Author: Donncha O Caoimh
