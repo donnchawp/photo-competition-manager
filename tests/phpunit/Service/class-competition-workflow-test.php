@@ -225,6 +225,23 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( 'another_category_voting', $this->workflow->open_voting( $id, 'colour' )->get_error_code() );
 	}
 
+	public function test_voting_one_category_at_a_time_opens_only_after_the_preview(): void {
+		$id = $this->ready_to_open( 'colour' );
+
+		$this->assertSame( 'wrong_stage', $this->workflow->open_voting( $id, 'mono' )->get_error_code() );
+	}
+
+	/**
+	 * Members vote from home over several days, so there's no slideshow to
+	 * preview the categories with first.
+	 */
+	public function test_a_competition_taking_several_categories_opens_voting_without_a_preview(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+
+		$this->assertTrue( $this->workflow->open_voting( $id, 'mono' ) );
+		$this->assertSame( array( 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
 	public function test_a_competition_taking_several_categories_opens_a_second_while_the_first_takes_votes(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
 		$this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
@@ -318,14 +335,11 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( 'nothing_to_open', $this->workflow->open_all_voting( $id )->get_error_code() );
 	}
 
-	public function test_opening_voting_in_all_categories_opens_none_while_one_isnt_ready_and_names_it(): void {
+	public function test_opening_voting_in_all_categories_opens_ones_never_previewed(): void {
 		$id = $this->ready_to_open( 'colour', $this->taking_several() );
 
-		$result = $this->workflow->open_all_voting( $id );
-
-		$this->assertSame( 'categories_not_ready', $result->get_error_code() );
-		$this->assertStringContainsString( 'Mono', $result->get_error_message() );
-		$this->assertSame( array(), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
+		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
 	}
 
 	public function test_opening_voting_in_all_categories_is_refused_one_category_at_a_time(): void {

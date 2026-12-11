@@ -709,6 +709,32 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
 	}
 
+	/**
+	 * Members of a competition taking several categories at once vote from
+	 * home, so a category opens without a preview slideshow first.
+	 */
+	public function test_a_category_taking_votes_with_others_opens_without_a_preview_step(): void {
+		$comp_id = $this->competitions->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'Several Show',
+				'slug'     => 'several-show',
+				'settings' => array(
+					'categories' => array( array( 'slug' => 'colour', 'label' => 'Colour' ) ),
+					'voting'     => array( 'several_categories' => true ),
+				),
+			)
+		);
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 1, array() );
+		( new Competition_Workflow() )->close_uploads( $comp_id );
+
+		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
+
+		$this->assertSame( 4, preg_match_all( '/class="photo-comp-step\b/', $html ) );
+		$this->assertStringNotContainsString( 'step-completed', $html );
+		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=open_category_voting/s', $html );
+	}
+
 	public function test_render_marks_every_category_taking_votes_and_offers_opening_the_rest(): void {
 		$comp_id = $this->competitions->create(
 			array(
@@ -734,11 +760,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_html();
 
 		$this->assertSame( 2, substr_count( $html, 'photo-comp-voting-dot' ) );
-		$this->assertStringNotContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $html ) );
-		$this->assertMatchesRegularExpression( '/<button[^>]*disabled[^>]*title="[^"]*Nature: not previewed yet[^"]*"[^>]*>Open in all categories</', $html );
-
-		( new Competition_Workflow() )->advance( $comp_id, 'nature', Competition_Workflow::STAGE_PREVIEWED );
-		$this->assertStringContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $this->render_html() ) );
+		$this->assertStringContainsString( 'action=open_all_voting', str_replace( '&#038;', '&amp;', $html ) );
 
 		( new Competition_Workflow() )->open_voting( $comp_id, 'nature' );
 		$this->assertStringNotContainsString( 'Open in all categories', $this->render_html() );

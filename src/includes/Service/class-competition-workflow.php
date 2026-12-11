@@ -803,7 +803,7 @@ class Competition_Workflow {
 	/**
 	 * Whether voting may open on a category.
 	 *
-	 * @since 0.7.0 A competition taking several categories at once can open one while another takes votes.
+	 * @since 0.7.0 A competition taking several categories at once can open one while another takes votes, and without a preview.
 	 *
 	 * @param object $competition   Competition row.
 	 * @param string $category_slug Category slug.
@@ -816,7 +816,7 @@ class Competition_Workflow {
 			return $ready;
 		}
 
-		$at_stage = $this->require_stage( $competition, $category_slug, array( self::STAGE_PREVIEWED ) );
+		$at_stage = $this->require_stage( $competition, $category_slug, $this->stages_voting_opens_from( $competition ) );
 
 		if ( true !== $at_stage ) {
 			return $at_stage;
@@ -827,6 +827,22 @@ class Competition_Workflow {
 		}
 
 		return true;
+	}
+
+	/**
+	 * The stages a category can open for voting from. Members of a
+	 * competition taking several categories at once vote from home over
+	 * days, with no slideshow to preview, so it opens from Not started too.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string[]
+	 */
+	private function stages_voting_opens_from( object $competition ): array {
+		return Ballots::takes_several_categories( $competition )
+			? array( self::STAGE_NOT_STARTED, self::STAGE_PREVIEWED )
+			: array( self::STAGE_PREVIEWED );
 	}
 
 	/**
@@ -865,13 +881,12 @@ class Competition_Workflow {
 	/**
 	 * Whether voting may open on every category of a competition taking
 	 * several at once that hasn't been voted on yet. Categories taking votes,
-	 * finished or without entries are left as they are; every other one must
-	 * be previewed, or none is opened.
+	 * finished or without entries are left as they are.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param object $competition Competition row.
-	 * @return true|WP_Error 'one_category_at_a_time', 'categories_not_ready', 'nothing_to_open', or why voting can't open in the competition.
+	 * @return true|WP_Error 'one_category_at_a_time', 'nothing_to_open', or why voting can't open in the competition.
 	 */
 	public function can_open_all_voting( object $competition ) {
 		if ( ! Ballots::takes_several_categories( $competition ) ) {
@@ -884,35 +899,13 @@ class Competition_Workflow {
 			return $ready;
 		}
 
-		$not_ready = array();
-		$to_open   = 0;
-		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
-			$slug = (string) $category['slug'];
+		// One taking votes or finished is left alone, and so is one without entries.
+		$to_open = array_filter(
+			$this->category_slugs( $competition ),
+			fn( string $slug ) => $this->is_waiting_for_voting( $competition, $slug )
+		);
 
-			// One taking votes or finished is left alone. Voting Controls can't
-			// preview a category without entries, so that isn't waited on either.
-			if ( ! $this->is_waiting_for_voting( $competition, $slug ) ) {
-				continue;
-			}
-
-			if ( self::STAGE_PREVIEWED === $this->stage( $competition, $slug ) ) {
-				++$to_open;
-				continue;
-			}
-
-			/* translators: %s: category label */
-			$not_ready[] = sprintf( __( '%s: not previewed yet', 'photo-competition-manager' ), (string) ( $category['label'] ?? $slug ) );
-		}
-
-		if ( ! empty( $not_ready ) ) {
-			return new WP_Error(
-				'categories_not_ready',
-				/* translators: %s: each category that isn't ready and why, separated by semicolons */
-				sprintf( __( 'Voting wasn\'t opened, because not every category is ready (%s). Open the ready categories one at a time instead.', 'photo-competition-manager' ), implode( '; ', $not_ready ) )
-			);
-		}
-
-		if ( 0 === $to_open ) {
+		if ( empty( $to_open ) ) {
 			return new WP_Error( 'nothing_to_open', __( 'Every category with entries is already taking votes or finished, so there\'s nothing left to open.', 'photo-competition-manager' ) );
 		}
 
@@ -921,7 +914,7 @@ class Competition_Workflow {
 
 	/**
 	 * Whether a category hasn't been voted on yet and has entries, so voting
-	 * can open on it once it's previewed.
+	 * can open on it.
 	 *
 	 * @since 0.7.0
 	 *
@@ -947,7 +940,7 @@ class Competition_Workflow {
 			fn( $competition ) => $this->can_open_all_voting( $competition ),
 			function ( array $state, object $competition ) {
 				foreach ( $this->category_slugs( $competition ) as $slug ) {
-					if ( self::STAGE_PREVIEWED === $this->stage( $competition, $slug ) && $this->is_waiting_for_voting( $competition, $slug ) ) {
+					if ( $this->is_waiting_for_voting( $competition, $slug ) ) {
 						$state = $this->with_stage( $state, $slug, self::STAGE_VOTING );
 					}
 				}

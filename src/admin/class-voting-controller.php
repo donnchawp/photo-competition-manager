@@ -633,6 +633,10 @@ class Voting_Controller {
 		}
 
 		$step_of = array_flip( self::STEP_STAGES );
+		// Taking several categories at once, members vote from home with no preview, so a category starts at Open Voting.
+		if ( Ballots::takes_several_categories( $active_competition ) ) {
+			$step_of[ Competition_Workflow::STAGE_NOT_STARTED ] = $step_of[ Competition_Workflow::STAGE_PREVIEWED ];
+		}
 		foreach ( $all_categories as &$cat_data ) {
 			$cat_data['current_step'] = $step_of[ $this->workflow->stage( $active_competition, $cat_data['category']['slug'] ?? '' ) ];
 		}
@@ -1157,6 +1161,10 @@ class Voting_Controller {
 				'optional'    => true,
 			),
 		);
+
+		if ( Ballots::takes_several_categories( $competition ) ) {
+			unset( $steps[1] );
+		}
 
 		return $this->render_template(
 			'admin/voting/workflow-steps.php',

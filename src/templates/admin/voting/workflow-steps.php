@@ -63,7 +63,9 @@ $is_ready = '' === $data['prereq_refusal'];
 
 				<div class="photo-comp-steps">
 					<?php
+					$shown_num = 0;
 					foreach ( $data['steps'] as $step_num => $step ) :
+						++$shown_num;
 						$is_completed = $data['current_step'] > $step_num;
 						$is_active    = $data['current_step'] === $step_num && $is_ready;
 						$is_upcoming  = $data['current_step'] < $step_num || ! $is_ready;
@@ -73,9 +75,9 @@ $is_ready = '' === $data['prereq_refusal'];
 								<?php if ( $is_completed ) : ?>
 									<span class="step-circle step-circle-done">&#10003;</span>
 								<?php elseif ( $is_active ) : ?>
-									<span class="step-circle step-circle-active"><?php echo (int) $step_num; ?></span>
+									<span class="step-circle step-circle-active"><?php echo (int) $shown_num; ?></span>
 								<?php else : ?>
-									<span class="step-circle step-circle-upcoming"><?php echo (int) $step_num; ?></span>
+									<span class="step-circle step-circle-upcoming"><?php echo (int) $shown_num; ?></span>
 								<?php endif; ?>
 							</div>
 							<div class="step-content">
