@@ -335,6 +335,25 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
 	}
 
+	public function test_closing_voting_in_all_categories_moves_each_to_critique(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_all_voting( $id );
+
+		$this->assertTrue( $this->workflow->close_all_voting( $id ) );
+
+		$competition = $this->row( $id );
+		$this->assertSame( array(), $this->workflow->categories_accepting_votes( $competition ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $competition, 'colour' ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $competition, 'mono' ) );
+	}
+
+	public function test_closing_voting_in_all_categories_is_refused_when_none_is_taking_votes(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+
+		$this->assertSame( 'nothing_to_close', $this->workflow->close_all_voting( $id )->get_error_code() );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $this->row( $id ), 'mono' ) );
+	}
+
 	public function test_a_closed_competition_still_voting_does_not_block_another(): void {
 		$other = $this->ready_to_open( 'colour' );
 		$this->workflow->open_voting( $other, 'colour' );
@@ -555,6 +574,19 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $competition, 'mono' ) );
 		$this->assertSame( array(), ( new Votes_Repository() )->find_by_competition( $id ) );
 		$this->assertTrue( $this->workflow->uploads_closed( $competition ), 'A reset leaves uploads closed.' );
+	}
+
+	public function test_resetting_the_competition_can_keep_its_votes(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		Entry_Fixtures::insert_entry( $id, 'mono', 4, array( 7 ) );
+		$this->workflow->open_all_voting( $id );
+
+		$this->assertTrue( $this->workflow->reset_competition( $id, false ) );
+
+		$competition = $this->row( $id );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $competition, 'colour' ) );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $competition, 'mono' ) );
+		$this->assertCount( 1, ( new Votes_Repository() )->find_by_competition( $id ) );
 	}
 
 	public function test_closing_the_competition_ends_it_now_and_closes_voting(): void {

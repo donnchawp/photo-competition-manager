@@ -165,6 +165,14 @@ class Voting_Controller {
 					'nonce'  => fn() => 'photo_competition_open_all_voting_' . $this->query_int( 'competition' ),
 					'handle' => fn() => $this->handle_open_all_voting( $focus ),
 				),
+				'close_all_voting'      => array(
+					'nonce'  => fn() => 'photo_competition_close_all_voting_' . $this->query_int( 'competition' ),
+					'handle' => fn() => $this->handle_close_all_voting( $focus ),
+				),
+				'reset_all_voting'      => array(
+					'nonce'  => fn() => 'photo_competition_reset_all_voting_' . $this->query_int( 'competition' ),
+					'handle' => fn() => $this->handle_reset_all_voting( $focus ),
+				),
 				'email_voting_links'    => array(
 					'nonce'  => fn() => 'photo_competition_email_voting_links_' . $this->query_int( 'competition' ),
 					'handle' => fn() => $this->handle_email_voting_links( $focus ),
@@ -327,6 +335,52 @@ class Voting_Controller {
 			$this->workflow->close_voting( $competition_id, $category_slug ),
 			'voting_closed',
 			__( 'Voting closed successfully.', 'photo-competition-manager' ),
+			$focus
+		);
+	}
+
+	/**
+	 * Close voting in every category of the competition taking votes.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $focus Focus-panel key to preserve across the redirect.
+	 * @return void
+	 */
+	private function handle_close_all_voting( string $focus ): void {
+		$competition_id = $this->query_int( 'competition' );
+		$this->load_competition_or_fail( $competition_id );
+
+		$this->finish_voting_update(
+			$this->workflow->close_all_voting( $competition_id ),
+			'voting_closed',
+			__( 'Voting closed in every category.', 'photo-competition-manager' ),
+			$focus
+		);
+	}
+
+	/**
+	 * Reset every category of the competition back to the first step,
+	 * optionally clearing all its votes and tokens.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $focus Focus-panel key to preserve across the redirect.
+	 * @return void
+	 */
+	private function handle_reset_all_voting( string $focus ): void {
+		$competition_id = $this->query_int( 'competition' );
+		$clear_votes    = 1 === $this->query_int( 'clear_votes' );
+		$this->load_competition_or_fail( $competition_id );
+
+		$message = $clear_votes
+			? __( 'Every category reset to step 1 and all votes cleared.', 'photo-competition-manager' )
+			: __( 'Every category reset to step 1. Existing votes were kept.', 'photo-competition-manager' );
+
+		$this->finish_voting_update(
+			$this->workflow->reset_competition( $competition_id, $clear_votes ),
+			'category_reset',
+			$message,
 			$focus
 		);
 	}
@@ -677,9 +731,15 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_competition_status_bar( $active_competition );
 
-		// Render category tabs (attached to the workflow card postbox).
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_category_tabs( $all_categories, $current_key, $open_here );
+		// A competition taking several categories at once runs as one list of
+		// steps for all of them, so it has no tabs.
+		$as_one = Ballots::takes_several_categories( $active_competition );
+
+		if ( ! $as_one ) {
+			// Render category tabs (attached to the workflow card postbox).
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_category_tabs( $all_categories, $current_key, $open_here );
+		}
 
 		// Check completion: all categories must have completed critique (step 6).
 		$all_complete = true;
@@ -694,15 +754,22 @@ class Voting_Controller {
 		if ( $all_complete && ! $voting_open_globally ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_competition_complete( $active_competition, $all_categories, $active_settings, $results_page, $top3_page );
+		} elseif ( $as_one ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_competition_steps( $active_competition, $all_categories, $active_settings, $open_here );
 		} else {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ) );
 		}
 
-		// Judges' progress is for the selected tab's category when it's taking votes.
+		// Judges' progress: for every category taking votes when they run as
+		// one, otherwise for the selected tab's category when it's taking votes.
 		$selected_slug = (string) ( $active_category_data['category']['slug'] ?? '' );
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_judges_progress( $active_competition, in_array( $selected_slug, $open_here, true ) ? $selected_slug : ( $open_here[0] ?? '' ) );
+		$progress_for  = $as_one ? $open_here : array( in_array( $selected_slug, $open_here, true ) ? $selected_slug : ( $open_here[0] ?? '' ) );
+		foreach ( $progress_for as $progress_slug ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_judges_progress( $active_competition, $progress_slug );
+		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_voting_links( $active_competition, $open_here, $current_key );
@@ -903,33 +970,11 @@ class Voting_Controller {
 	/**
 	 * Render the competition status bar with competition-wide controls.
 	 *
-	 * @since 0.7.0 Offers opening voting in every category.
-	 *
 	 * @param object $competition The active competition object.
 	 * @return string
 	 */
 	private function render_competition_status_bar( object $competition ): string {
-		$uploads_closed = $this->workflow->uploads_closed( $competition );
-
-		// Shown while a competition taking several categories at once has one
-		// not yet voted on; greyed out, saying why, until they can all open.
-		$open_all_url     = '';
-		$open_all_refusal = '';
-		if ( Ballots::takes_several_categories( $competition ) && ! empty( $this->workflow->categories_to_open( $competition ) ) ) {
-			$open_all_check   = $this->workflow->can_open_all_voting( $competition );
-			$open_all_refusal = is_wp_error( $open_all_check ) ? $open_all_check->get_error_message() : '';
-			$open_all_url     = wp_nonce_url(
-				add_query_arg(
-					array(
-						'page'        => 'photo-competition-manager-voting',
-						'action'      => 'open_all_voting',
-						'competition' => (int) $competition->id,
-					),
-					admin_url( 'admin.php' )
-				),
-				'photo_competition_open_all_voting_' . (int) $competition->id
-			);
-		}
+		$uploads_closed  = $this->workflow->uploads_closed( $competition );
 		$results_visible = $this->workflow->results_published( $competition );
 		$reopen_check    = $uploads_closed ? $this->workflow->can_reopen_uploads( $competition ) : true;
 
@@ -981,8 +1026,6 @@ class Voting_Controller {
 				'toggle_uploads_url' => $toggle_uploads_url,
 				'show_results_url'   => $show_results_url,
 				'hide_results_url'   => $hide_results_url,
-				'open_all_url'       => $open_all_url,
-				'open_all_refusal'   => $open_all_refusal,
 			)
 		);
 	}
@@ -1197,6 +1240,92 @@ class Voting_Controller {
 				'can_reset'        => Competition_Workflow::STAGE_NOT_STARTED !== $this->workflow->stage( $competition, $category_slug )
 					|| $this->votes->has_votes_in_category( $comp_id, $category_slug ),
 				'steps'            => $steps,
+			)
+		);
+	}
+
+	/**
+	 * Render the one list of steps a competition taking several categories at
+	 * once runs through: open voting in every category, close it in every
+	 * category, then critique each one, in any order.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object             $competition    Competition row.
+	 * @param array              $all_categories The categories with entries, as render() builds them.
+	 * @param array              $settings       The competition's settings.
+	 * @param array<int, string> $open           Slugs of the categories taking votes.
+	 * @return string
+	 */
+	private function render_competition_steps( object $competition, array $all_categories, array $settings, array $open ): string {
+		$comp_id    = (int) $competition->id;
+		$categories = array();
+		$stages     = array();
+
+		foreach ( $all_categories as $cat_data ) {
+			$slug         = (string) ( $cat_data['category']['slug'] ?? '' );
+			$stage        = $this->workflow->stage( $competition, $slug );
+			$stages[]     = $stage;
+			$categories[] = array(
+				'slug'         => $slug,
+				'label'        => (string) ( $cat_data['category']['label'] ?? '' ),
+				'image_count'  => (int) $cat_data['image_count'],
+				'taking_votes' => in_array( $slug, $open, true ),
+				'critiqued'    => Competition_Workflow::STAGE_DONE === $stage,
+			);
+		}
+
+		// The step is the furthest every category has reached: any still to
+		// open keeps it at Open voting, and any still taking votes at Close voting.
+		$current_step = 3;
+		if ( array_intersect( $stages, array( Competition_Workflow::STAGE_NOT_STARTED, Competition_Workflow::STAGE_PREVIEWED ) ) ) {
+			$current_step = 1;
+		} elseif ( ! empty( $open ) ) {
+			$current_step = 2;
+		}
+
+		$ready_check    = $this->workflow->can_start_voting( $competition );
+		$prereq_refusal = is_wp_error( $ready_check ) ? $ready_check->get_error_message() : '';
+		$open_check     = '' === $prereq_refusal && 1 === $current_step ? $this->workflow->can_open_all_voting( $competition ) : true;
+
+		$with_entries = array_column( $categories, 'slug' );
+		$left_out     = array();
+		foreach ( Competition_Settings::get_categories( $settings ) as $cat ) {
+			if ( ! in_array( (string) ( $cat['slug'] ?? '' ), $with_entries, true ) ) {
+				$left_out[] = (string) ( $cat['label'] ?? '' );
+			}
+		}
+
+		$action_url = function ( string $action ) use ( $comp_id ): string {
+			return wp_nonce_url(
+				add_query_arg(
+					array(
+						'page'        => 'photo-competition-manager-voting',
+						'action'      => $action,
+						'competition' => $comp_id,
+					),
+					admin_url( 'admin.php' )
+				),
+				'photo_competition_' . $action . '_' . $comp_id
+			);
+		};
+
+		return $this->render_template(
+			'admin/voting/competition-steps.php',
+			array(
+				'comp_id'           => $comp_id,
+				'judged'            => Ballots::is_judged( $competition ),
+				'current_step'      => $current_step,
+				'prereq_refusal'    => $prereq_refusal,
+				'open_refusal'      => is_wp_error( $open_check ) ? $open_check->get_error_message() : '',
+				'open_all_url'      => $action_url( 'open_all_voting' ),
+				'close_all_url'     => $action_url( 'close_all_voting' ),
+				'reset_url'         => $action_url( 'reset_all_voting' ),
+				'can_reset'         => array( Competition_Workflow::STAGE_NOT_STARTED ) !== array_values( array_unique( $stages ) )
+					|| $this->votes->has_votes( $comp_id ),
+				'categories'        => $categories,
+				'left_out'          => $left_out,
+				'critique_duration' => $settings['slideshow']['critique_duration'] ?? 0,
 			)
 		);
 	}

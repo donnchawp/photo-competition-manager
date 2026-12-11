@@ -1014,6 +1014,31 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Close voting on every category of a competition that is taking votes,
+	 * moving each on to critique.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return true|WP_Error 'nothing_to_close' when no category is taking votes.
+	 */
+	public function close_all_voting( int $competition_id ) {
+		return $this->transition(
+			$competition_id,
+			fn( $competition ) => empty( $this->categories_accepting_votes( $competition ) )
+				? new WP_Error( 'nothing_to_close', __( 'No category is taking votes, so there\'s nothing to close.', 'photo-competition-manager' ) )
+				: true,
+			function ( array $state, object $competition ) {
+				foreach ( $this->categories_accepting_votes( $competition ) as $slug ) {
+					$state = $this->with_stage( $state, $slug, self::STAGE_CRITIQUE );
+				}
+
+				return $state;
+			}
+		);
+	}
+
+	/**
 	 * When upload links went out automatically as uploads opened, in UTC.
 	 *
 	 * @since 0.6.0
@@ -1146,13 +1171,17 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Reset every category to not started, and delete all the competition's
-	 * votes and voting tokens. Uploads and results stay as they are.
+	 * Reset every category to not started, and by default delete all the
+	 * competition's votes and voting tokens. Uploads and results stay as
+	 * they are.
 	 *
-	 * @param int $competition_id Competition ID.
+	 * @since 0.7.0 Can keep the votes.
+	 *
+	 * @param int  $competition_id Competition ID.
+	 * @param bool $clear_votes    Whether to delete the votes and voting tokens.
 	 * @return true|WP_Error
 	 */
-	public function reset_competition( int $competition_id ) {
+	public function reset_competition( int $competition_id, bool $clear_votes = true ) {
 		$result = $this->transition(
 			$competition_id,
 			fn() => true,
@@ -1163,7 +1192,7 @@ class Competition_Workflow {
 			}
 		);
 
-		if ( true === $result ) {
+		if ( true === $result && $clear_votes ) {
 			$this->votes->delete_by_competition( $competition_id );
 			$this->voting_tokens->delete_by_competition( $competition_id );
 		}

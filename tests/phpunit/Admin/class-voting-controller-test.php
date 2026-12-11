@@ -322,27 +322,27 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$members = new Members_Repository();
 		$ann     = $members->create(
 			array(
-				'name'     => 'Ann',
-				'email'    => 'ann@example.com',
-				'grade'    => 'beginner',
-				'type_id'  => $individual,
+				'name'    => 'Ann',
+				'email'   => 'ann@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $individual,
 			)
 		);
 		$members->create(
 			array(
-				'name'     => 'Ben',
-				'email'    => 'ben@example.com',
-				'grade'    => 'beginner',
-				'type_id'  => $team,
+				'name'    => 'Ben',
+				'email'   => 'ben@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $team,
 			)
 		);
 		$members->create(
 			array(
-				'name'     => 'Cat',
-				'email'    => 'cat@example.com',
-				'grade'    => 'beginner',
-				'active'   => false,
-				'type_id'  => $individual,
+				'name'    => 'Cat',
+				'email'   => 'cat@example.com',
+				'grade'   => 'beginner',
+				'active'  => false,
+				'type_id' => $individual,
 			)
 		);
 		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
@@ -383,7 +383,13 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 				array(
 					'entry_mode' => 'selected',
 					'settings'   => array(
-						'categories' => array( array( 'label' => 'Colour', 'slug' => 'colour', 'quota' => 2 ) ),
+						'categories' => array(
+							array(
+								'label' => 'Colour',
+								'slug'  => 'colour',
+								'quota' => 2,
+							),
+						),
 						'voting'     => array( 'auth_mode' => 'token' ),
 					),
 				)
@@ -393,18 +399,18 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$members = new Members_Repository();
 		$ann     = (int) $members->create(
 			array(
-				'name'     => 'Ann',
-				'email'    => 'ann@example.com',
-				'grade'    => 'beginner',
-				'type_id'  => $individual,
+				'name'    => 'Ann',
+				'email'   => 'ann@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $individual,
 			)
 		);
 		$members->create(
 			array(
-				'name'     => 'Ben',
-				'email'    => 'ben@example.com',
-				'grade'    => 'beginner',
-				'type_id'  => $individual,
+				'name'    => 'Ben',
+				'email'   => 'ben@example.com',
+				'grade'   => 'beginner',
+				'type_id' => $individual,
 			)
 		);
 		( new \PhotoCompetitionManager\Repository\Entrants_Repository() )->add( $this->competition_id, $ann );
@@ -455,7 +461,11 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$ann      = $this->links_mode_with_entrant();
 		$settings = json_decode( $this->competitions->find( $this->competition_id )->settings, true );
 
-		$settings['categories'][]                 = array( 'label' => 'Mono', 'slug' => 'mono', 'quota' => 2 );
+		$settings['categories'][]                 = array(
+			'label' => 'Mono',
+			'slug'  => 'mono',
+			'quota' => 2,
+		);
 		$settings['voting']['several_categories'] = true;
 		$this->competitions->update( $this->competition_id, array( 'settings' => $settings ) );
 		$this->colour_at( Competition_Workflow::STAGE_VOTING );
@@ -619,6 +629,69 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( array( 'colour', 'mono' ), $workflow->categories_accepting_votes( $this->competitions->find( $this->competition_id ) ) );
 		$this->assertSame( 1, preg_match_all( '/[?&]job_id=email_job_/', $location ) );
+	}
+
+	public function test_closing_voting_in_all_categories_closes_every_one(): void {
+		$this->take_several_with_entries();
+		$workflow = new Competition_Workflow();
+		$workflow->open_all_voting( $this->competition_id );
+		$this->set_request(
+			array(
+				'action'      => 'close_all_voting',
+				'competition' => $this->competition_id,
+			)
+		);
+		$this->set_nonce( 'photo_competition_close_all_voting_' . $this->competition_id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$competition = $this->competitions->find( $this->competition_id );
+		$this->assertSame( array(), $workflow->categories_accepting_votes( $competition ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $workflow->stage( $competition, 'mono' ) );
+	}
+
+	public function test_resetting_voting_in_all_categories_keeps_votes_unless_asked_to_clear_them(): void {
+		$this->take_several_with_entries();
+		Entry_Fixtures::insert_entry( $this->competition_id, 'mono', 3, array( 7 ) );
+		$workflow = new Competition_Workflow();
+		$workflow->open_all_voting( $this->competition_id );
+		$this->set_request(
+			array(
+				'action'      => 'reset_all_voting',
+				'competition' => $this->competition_id,
+			)
+		);
+		$this->set_nonce( 'photo_competition_reset_all_voting_' . $this->competition_id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( array(), $workflow->categories_accepting_votes( $this->competitions->find( $this->competition_id ) ) );
+		$this->assertCount( 1, ( new Votes_Repository() )->find_by_competition( $this->competition_id ) );
+
+		$this->set_request(
+			array(
+				'action'      => 'reset_all_voting',
+				'competition' => $this->competition_id,
+				'clear_votes' => 1,
+			)
+		);
+		$this->set_nonce( 'photo_competition_reset_all_voting_' . $this->competition_id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( array(), ( new Votes_Repository() )->find_by_competition( $this->competition_id ) );
 	}
 
 	/**
@@ -1097,6 +1170,8 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 			'show results'   => array( 'show_results', 'photo_competition_show_results_', false ),
 			'hide results'   => array( 'hide_results', 'photo_competition_hide_results_', false ),
 			'open all'       => array( 'open_all_voting', 'photo_competition_open_all_voting_', false ),
+			'close all'      => array( 'close_all_voting', 'photo_competition_close_all_voting_', false ),
+			'reset all'      => array( 'reset_all_voting', 'photo_competition_reset_all_voting_', false ),
 		);
 	}
 
