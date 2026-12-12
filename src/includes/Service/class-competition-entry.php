@@ -277,7 +277,7 @@ class Competition_Entry {
 	 *
 	 * @param object $competition Competition row.
 	 * @param int    $member_id   Member ID.
-	 * @return true|WP_Error 'entry_closed', 'not_selected_mode', 'missing_member', a code from entry_refusal(), or
+	 * @return true|WP_Error A code from change_refusal(), 'not_selected_mode', 'missing_member', a code from entry_refusal(), or
 	 *                       'upload_link_not_sent' when they were entered but the link didn't go.
 	 */
 	public function add_entrant( object $competition, int $member_id ) {
@@ -354,7 +354,7 @@ class Competition_Entry {
 	 * and its voting hasn't started.
 	 *
 	 * @param object $competition Competition row.
-	 * @return true|WP_Error 'entry_closed' or 'not_selected_mode'.
+	 * @return true|WP_Error A code from change_refusal(), or 'not_selected_mode'.
 	 */
 	public function can_add_entrants( object $competition ) {
 		$refused = $this->change_refusal( $competition );
@@ -374,7 +374,7 @@ class Competition_Entry {
 	 *
 	 * @param object $competition Competition row.
 	 * @param int    $member_id   Member ID.
-	 * @return true|WP_Error 'entry_closed' or 'entrant_has_entries'.
+	 * @return true|WP_Error A code from change_refusal(), or 'entrant_has_entries'.
 	 */
 	public function remove_entrant( object $competition, int $member_id ) {
 		$refused = $this->change_refusal( $competition );
@@ -399,7 +399,7 @@ class Competition_Entry {
 	 *
 	 * @param object $competition Competition row.
 	 * @param string $mode        'all' or 'selected'.
-	 * @return true|WP_Error 'invalid_entry_mode', 'entry_closed', or the update's error.
+	 * @return true|WP_Error 'invalid_entry_mode', a code from change_refusal(), or the update's error.
 	 */
 	public function set_mode( object $competition, string $mode ) {
 		if ( ! in_array( $mode, array( 'all', 'selected' ), true ) ) {
@@ -616,15 +616,15 @@ class Competition_Entry {
 	 *
 	 * @since 0.4.0
 	 * @param object $competition Competition row.
-	 * @return WP_Error|null 'entry_closed', or null.
+	 * @return WP_Error|null 'competition_closed' or 'voting_started', or null.
 	 */
 	public function change_refusal( object $competition ): ?WP_Error {
 		if ( $this->workflow->has_closed( $competition ) ) {
-			return new WP_Error( 'entry_closed', __( 'This competition has closed, so who enters it can\'t change.', 'photo-competition-manager' ) );
+			return new WP_Error( 'competition_closed', __( 'This competition has closed, so who enters it can\'t change.', 'photo-competition-manager' ) );
 		}
 
 		if ( $this->workflow->has_any_voting_started( $competition ) ) {
-			return new WP_Error( 'entry_closed', __( 'Voting has started, so who enters this competition can\'t change.', 'photo-competition-manager' ) );
+			return new WP_Error( 'voting_started', __( 'Voting has started, so who enters this competition can\'t change.', 'photo-competition-manager' ) );
 		}
 
 		return null;

@@ -319,8 +319,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$result = $this->entry->add_entrant( $this->reload( $competition ), $bob );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'entry_closed', $result->get_error_code() );
-		$this->assertStringContainsString( 'Voting has started', $result->get_error_message() );
+		$this->assertSame( 'voting_started', $result->get_error_code() );
 		$this->assertFalse( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
 
@@ -343,8 +342,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$result = $this->entry->remove_entrant( $this->reload( $competition ), $bob );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'entry_closed', $result->get_error_code() );
-		$this->assertStringContainsString( 'has closed', $result->get_error_message() );
+		$this->assertSame( 'competition_closed', $result->get_error_code() );
 		$this->assertSame( $result->get_error_message(), $this->entry->change_refusal( $this->reload( $competition ) )->get_error_message() );
 		$this->assertTrue( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
@@ -382,7 +380,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$result = $this->entry->remove_entrant( $this->reload( $competition ), $bob );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'entry_closed', $result->get_error_code() );
+		$this->assertSame( 'voting_started', $result->get_error_code() );
 		$this->assertTrue( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
 
@@ -425,7 +423,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$result = $this->entry->set_mode( $this->reload( $competition ), 'selected' );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'entry_closed', $result->get_error_code() );
+		$this->assertSame( 'voting_started', $result->get_error_code() );
 		$this->assertSame( 'all', $this->reload( $competition )->entry_mode );
 	}
 
