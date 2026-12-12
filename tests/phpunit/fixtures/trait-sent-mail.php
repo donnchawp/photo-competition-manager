@@ -30,15 +30,15 @@ trait Sent_Mail {
 	}
 
 	/**
-	 * Record each email and report that it failed to send.
+	 * Report each email as failed. A failed email isn't sent, so none is recorded.
 	 */
 	private function fail_mail(): void {
-		$this->catch_mail();
-		add_filter( 'pre_wp_mail', '__return_false', 11 );
+		$this->sent_mail = array();
+		add_filter( 'pre_wp_mail', '__return_false' );
 	}
 
 	/**
-	 * Record an email and report it sent; fail_mail() overrides the report.
+	 * Record an email and report it sent.
 	 *
 	 * @param null|bool            $short_circuit Filter value.
 	 * @param array<string, mixed> $atts          wp_mail() arguments.

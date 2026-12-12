@@ -97,9 +97,14 @@ class Vote_Fixtures {
 		$table  = ( new Votes_Repository() )->table();
 		$column = key( $voter );
 		$images = implode( ',', array_map( 'intval', array_keys( $scores ) ) );
+		$where  = $wpdb->prepare( "competition_id = %d AND category = %s AND {$column} = %s AND image_id IN ({$images})", $competition_id, $category, current( $voter ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// Counted first: MySQL's affected rows leave out a row whose time already matches.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$dated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET created_at = %s WHERE competition_id = %d AND category = %s AND {$column} = %s AND image_id IN ({$images})", $cast_at, $competition_id, $category, current( $voter ) ) );
-		// MySQL counts only rows that changed, so a time already stored counts as 0.
+		$found = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE {$where}" );
+		Assert::assertSame( $result, $found, 'The ballot to date was not found.' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$dated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET created_at = %s WHERE {$where}", $cast_at ) );
 		Assert::assertNotFalse( $dated, 'The ballot was not dated: ' . $wpdb->last_error );
 	}
 }
