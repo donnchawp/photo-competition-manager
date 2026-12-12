@@ -133,6 +133,7 @@
 				const competitionId = $btn.data('competition-id');
 				const categorySlug = $btn.data('category');
 				const nextStep = $btn.data('next-step');
+				const label = $btn.html();
 
 				$btn.prop('disabled', true).text('Saving...');
 
@@ -151,12 +152,12 @@
 							window.location.reload();
 						} else {
 							alert(response.data.message || 'Could not save progress — try again.');
-							$btn.prop('disabled', false).html('Continue &rarr;');
+							$btn.prop('disabled', false).html(label);
 						}
 					},
 					error: function() {
 						alert('Could not save progress — try again.');
-						$btn.prop('disabled', false).html('Continue &rarr;');
+						$btn.prop('disabled', false).html(label);
 					}
 				});
 			});
