@@ -51,12 +51,15 @@ tests_add_filter(
 require $_tests_dir . '/includes/bootstrap.php';
 
 require_once __DIR__ . '/fixtures/class-member-fixtures.php';
+require_once __DIR__ . '/fixtures/class-vote-fixtures.php';
 require_once __DIR__ . '/fixtures/class-entry-fixtures.php';
 require_once __DIR__ . '/fixtures/class-workflow-fixtures.php';
 require_once __DIR__ . '/fixtures/class-type-fixtures.php';
 require_once __DIR__ . '/fixtures/class-legacy-tables.php';
 require_once __DIR__ . '/fixtures/trait-temp-uploads.php';
 require_once __DIR__ . '/fixtures/trait-photo-uploads.php';
+require_once __DIR__ . '/fixtures/trait-entry-files.php';
 require_once __DIR__ . '/fixtures/class-html.php';
 require_once __DIR__ . '/fixtures/trait-matches-snapshot.php';
 require_once __DIR__ . '/fixtures/trait-upload-link-assertions.php';
+require_once __DIR__ . '/fixtures/trait-sent-mail.php';

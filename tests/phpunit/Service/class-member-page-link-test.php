@@ -16,6 +16,8 @@ use WP_UnitTestCase;
  */
 class Member_Page_Link_Test extends WP_UnitTestCase {
 
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
+
 	const PAGE = 'https://example.com/my-entries/';
 
 	/**
@@ -117,16 +119,10 @@ class Member_Page_Link_Test extends WP_UnitTestCase {
 	 * @return array<int, array<string, mixed>> Emails sent by this request.
 	 */
 	private function request( string $email ): array {
-		$mails   = array();
-		$capture = function ( $atts ) use ( &$mails ) {
-			$mails[] = $atts;
-			return $atts;
-		};
-		add_filter( 'wp_mail', $capture );
+		$this->catch_mail();
 		( new Member_Page_Link() )->request( $email, self::PAGE );
-		remove_filter( 'wp_mail', $capture );
 
-		return $mails;
+		return $this->sent_mail;
 	}
 
 	/**

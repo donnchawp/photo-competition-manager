@@ -8,22 +8,11 @@
 namespace PhotoCompetitionManager\Tests;
 
 use PhotoCompetitionManager\Repository\Images_Repository;
-use PhotoCompetitionManager\Repository\Votes_Repository;
 
 /**
  * Insert entries with votes, for tests about results.
  */
 class Entry_Fixtures {
-
-	/**
-	 * Number for the next vote's voter name, so every vote has its own voter.
-	 *
-	 * Votes come from named voters: a link voter's vote needs a real voting link,
-	 * and a made-up link ID can match one the test creates.
-	 *
-	 * @var int
-	 */
-	private static $next_voter = 1;
 
 	/**
 	 * Insert a member with any grade, and an entry of theirs with the given votes.
@@ -61,7 +50,7 @@ class Entry_Fixtures {
 		);
 
 		foreach ( $scores as $score ) {
-			( new Votes_Repository() )->create_ballot( $competition_id, $category, 'Entry fixture voter ' . self::$next_voter++, array( $image_id => $score ) );
+			Vote_Fixtures::cast( $competition_id, $category, array( $image_id => $score ) );
 		}
 
 		return $image_id;

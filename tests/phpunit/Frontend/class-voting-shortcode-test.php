@@ -32,6 +32,9 @@ require_once dirname( __DIR__ ) . '/Admin/class-redirect-exception.php';
  */
 class Voting_Shortcode_Test extends WP_UnitTestCase {
 
+	use \PhotoCompetitionManager\Tests\Entry_Files;
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
+
 	/**
 	 * @var Voting_Shortcode
 	 */
@@ -53,18 +56,6 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 	private $competition;
 
 	/**
-	 * @var int
-	 */
-	private $mail_count = 0;
-
-	/**
-	 * Last captured wp_mail() arguments.
-	 *
-	 * @var array<string, mixed>|null
-	 */
-	private $last_mail = null;
-
-	/**
 	 * Each category's one entry, keyed by category slug.
 	 *
 	 * @var array<string, int>
@@ -80,15 +71,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->create_competition();
 
-		$this->mail_count = 0;
-		add_filter(
-			'wp_mail',
-			function ( $atts ) {
-				++$this->mail_count;
-				$this->last_mail = $atts;
-				return $atts;
-			}
-		);
+		$this->catch_mail();
 		add_filter( 'wp_redirect', array( $this, 'throw_on_redirect' ) );
 
 		// The page only registers the script when the JS has been built, which CI doesn't do.
@@ -111,6 +94,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$_POST    = array();
 		$_REQUEST = array();
 		unset( $GLOBALS['post'] );
+		$this->remove_entry_files();
 		parent::tearDown();
 	}
 
@@ -287,7 +271,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$message = $this->request_token( 'active@example.com' );
 
 		$this->assertStringContainsString( 'class="success"', $message );
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 		$this->assertTrue( $this->tokens->has_recent_token( $member_id, (int) $this->competition->id, 'colour' ) );
 	}
 
@@ -299,7 +283,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'value="active@example.com"', $html );
 
 		$this->request_token( 'active@example.com' );
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	public function test_voting_link_template_fills_in_every_merge_tag(): void {
@@ -318,11 +302,12 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->request_token( 'mary@example.com' );
 
-		$this->assertStringContainsString( 'Your voting link for Token Comp', $this->last_mail['subject'] );
-		$this->assertStringContainsString( 'Hi Mary Murphy,', $this->last_mail['message'] );
-		$this->assertStringContainsString( 'December 31, 2099', $this->last_mail['message'] );
-		$this->assertStringContainsString( 'token=', $this->last_mail['message'] );
-		$this->assertDoesNotMatchRegularExpression( '/\{[a-z_]+\}/', $this->last_mail['subject'] . $this->last_mail['message'] );
+		$mail = $this->last_mail();
+		$this->assertStringContainsString( 'Your voting link for Token Comp', $mail['subject'] );
+		$this->assertStringContainsString( 'Hi Mary Murphy,', $mail['message'] );
+		$this->assertStringContainsString( 'December 31, 2099', $mail['message'] );
+		$this->assertStringContainsString( 'token=', $mail['message'] );
+		$this->assertDoesNotMatchRegularExpression( '/\{[a-z_]+\}/', $mail['subject'] . $mail['message'] );
 	}
 
 	public function test_voting_link_with_nothing_saved_sends_the_email_the_screen_shows(): void {
@@ -330,10 +315,11 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->request_token( 'mary@example.com' );
 
-		$this->assertStringContainsString( 'Vote in Token Comp', $this->last_mail['subject'] );
-		$this->assertStringContainsString( 'Hi Mary Murphy,', $this->last_mail['message'] );
-		$this->assertStringContainsString( 'Voting is open in Token Comp.', $this->last_mail['message'] );
-		$this->assertStringContainsString( 'token=', $this->last_mail['message'] );
+		$mail = $this->last_mail();
+		$this->assertStringContainsString( 'Vote in Token Comp', $mail['subject'] );
+		$this->assertStringContainsString( 'Hi Mary Murphy,', $mail['message'] );
+		$this->assertStringContainsString( 'Voting is open in Token Comp.', $mail['message'] );
+		$this->assertStringContainsString( 'token=', $mail['message'] );
 	}
 
 	public function test_voting_link_sends_its_saved_template_even_when_saved_switched_off(): void {
@@ -351,9 +337,10 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->request_token( 'mary@example.com' );
 
-		$this->assertSame( 1, $this->mail_count );
-		$this->assertStringContainsString( 'Saved subject', $this->last_mail['subject'] );
-		$this->assertStringContainsString( 'Saved body for Mary Murphy', $this->last_mail['message'] );
+		$this->assertCount( 1, $this->sent_mail );
+		$mail = $this->last_mail();
+		$this->assertStringContainsString( 'Saved subject', $mail['subject'] );
+		$this->assertStringContainsString( 'Saved body for Mary Murphy', $mail['message'] );
 	}
 
 	public function test_voting_link_is_logged_under_the_members_name(): void {
@@ -373,7 +360,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$message = $this->request_token( 'inactive@example.com' );
 
 		$this->assertStringContainsString( 'class="success"', $message );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 		$this->assertFalse( $this->tokens->has_recent_token( $member_id, (int) $this->competition->id, 'colour' ) );
 	}
 
@@ -409,7 +396,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$message = $this->request_token( 'voter@example.com' );
 
 		$this->assertStringContainsString( 'If this email is registered, you will receive a voting link shortly.', $message );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 		$this->assertFalse( $this->tokens->has_recent_token( $member_id, (int) $this->competition->id, 'colour' ) );
 	}
 
@@ -419,7 +406,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->request_token( 'voter@example.com' );
 
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	public function test_a_member_without_the_type_cannot_request_a_voting_link(): void {
@@ -428,7 +415,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$message = $this->request_token( 'voter@example.com' );
 
 		$this->assertStringContainsString( 'class="success"', $message );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 		$this->assertFalse( $this->tokens->has_recent_token( $member_id, (int) $this->competition->id, 'colour' ) );
 	}
 
@@ -437,7 +424,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 
 		$this->request_token( 'voter@example.com' );
 
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	/**
@@ -458,7 +445,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$message = $this->request_token( 'active@example.com' );
 
 		$this->assertStringContainsString( 'class="success"', $message );
-		$this->assertSame( 2, $this->mail_count );
+		$this->assertCount( 2, $this->sent_mail );
 		$renewed = $this->tokens->find_valid_token( hash( 'sha256', $this->link_from_last_mail() ) );
 		$this->assertSame( $first_token->id, $renewed->id );
 		$this->assertNull( $this->tokens->find_valid_token( hash( 'sha256', $first ) ) );
@@ -501,7 +488,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$message = $this->request_token( 'active@example.com' );
 
 		$this->assertStringContainsString( 'If this email is registered, you will receive a voting link shortly.', $message );
-		$this->assertSame( 2, $this->mail_count );
+		$this->assertCount( 2, $this->sent_mail );
 	}
 
 	/**
@@ -528,7 +515,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function link_from_last_mail(): string {
-		$this->assertSame( 1, preg_match( '/token=([0-9a-f]{64})/', $this->last_mail['message'], $matches ) );
+		$this->assertSame( 1, preg_match( '/token=([0-9a-f]{64})/', $this->last_mail()['message'], $matches ) );
 		return $matches[1];
 	}
 
@@ -572,19 +559,11 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 				'filename'       => 'jane-murphy-colour.jpg',
 			)
 		);
-		$folder = wp_upload_dir()['basedir'] . '/competitions/token-comp/colour';
-		wp_mkdir_p( $folder );
-		$files = array( $folder . '/jane-murphy-colour.jpg', $folder . '/jane-murphy-colour-thumb.jpg' );
-		foreach ( $files as $file ) {
-			file_put_contents( $file, 'img' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		}
+		$this->write_entry_files( $entry_id );
 		$_GET['token'] = $this->issue_token( $member );
 
 		$html = $this->shortcode->render();
 
-		foreach ( $files as $file ) {
-			wp_delete_file( $file );
-		}
 		$this->assertStringContainsString( '/photocomp-image/' . $entry_id . '/', $html );
 		$this->assertStringNotContainsString( 'jane-murphy', $html );
 	}

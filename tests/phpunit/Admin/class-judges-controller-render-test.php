@@ -1,6 +1,6 @@
 <?php
 /**
- * Golden-master snapshot tests for Judges_Controller::render().
+ * Tests for Judges_Controller::render().
  *
  * @package PhotoCompetitionManager\Tests\Admin
  */
@@ -17,8 +17,6 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
  */
 class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 
-	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
-
 	/** @var Judges_Repository */
 	private $judges;
 
@@ -32,51 +30,44 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Render the screen with per-run values normalized.
-	 *
-	 * @param int[] $judge_ids Judge IDs to normalize (auto-increment survives rollback).
+	 * The screen's HTML.
 	 */
-	private function render_normalized( array $judge_ids = array() ): string {
+	private function render_screen(): string {
 		ob_start();
 		$this->controller->render();
-		$html = (string) ob_get_clean();
 
-		$html = preg_replace( '/_wpnonce=[a-f0-9]{10}/', '_wpnonce=NONCE', $html );
-		$html = preg_replace( '/(name="photo_competition_judge_nonce" value=")[a-f0-9]{10}(")/', '$1NONCE$2', $html );
-		$html = preg_replace( '/(id="photo_competition_judge_nonce" name="photo_competition_judge_nonce" value=")[a-f0-9]{10}(")/', '$1NONCE$2', $html );
-		$html = preg_replace( '/(name="_wp_http_referer" value=")[^"]*(")/', '$1REFERER$2', $html );
-
-		foreach ( $judge_ids as $id ) {
-			$pattern = preg_quote( (string) $id, '/' );
-			$html    = preg_replace( '/judge=' . $pattern . '(?!\d)/', 'judge=ID', $html );
-			$html    = preg_replace( '/name="judge_id" value="' . $pattern . '"/', 'name="judge_id" value="ID"', $html );
-		}
-
-		return (string) preg_replace( '/&#0*38;/', '&amp;', $html );
-	}
-
-	/**
-	 * Assert live output equals the stored snapshot (see Matches_Snapshot).
-	 *
-	 * @param string $scenario  Snapshot scenario name.
-	 * @param int[]  $judge_ids Judge IDs to normalize.
-	 */
-	private function assert_matches_snapshot( string $scenario, array $judge_ids = array() ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/judges-render', $scenario, $this->render_normalized( $judge_ids ) );
+		return (string) ob_get_clean();
 	}
 
 	public function test_with_no_judges_it_offers_the_add_form_and_no_table(): void {
-		$html = $this->render_normalized();
+		$html = $this->render_screen();
 
 		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="create_judge"]]' ) );
 	}
 
-	public function test_render_list_with_judges(): void {
-		$a = $this->judges->create( 'Ann Judge', 'ann@example.com' );
-		$b = $this->judges->create( 'Bob <b>Judge</b>', 'bob@example.com' );
+	public function test_the_list_shows_each_judge_with_links_to_edit_and_delete_them(): void {
+		$rows = array(
+			'ann@example.com' => array( 'Ann Judge', $this->judges->create( 'Ann Judge', 'ann@example.com' ) ),
+			'bob@example.com' => array( 'Bob <b>Judge</b>', $this->judges->create( 'Bob Judge', 'bob@example.com' ) ),
+		);
+		// Stored raw, past create()'s sanitising, so the template is what keeps it from being markup.
+		global $wpdb;
+		$wpdb->update( $this->judges->table(), array( 'name' => 'Bob <b>Judge</b>' ), array( 'id' => $rows['bob@example.com'][1] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
-		$this->assert_matches_snapshot( 'list-with-judges', array( $a, $b ) );
+		$html = $this->render_screen();
+
+		$this->assertSame( 2, $this->count_matching( $html, '//tbody/tr' ) );
+		foreach ( $rows as $email => list( $name, $id ) ) {
+			$row = '//tbody/tr[td[1]="' . $name . '"][td[2]="' . $email . '"]';
+			foreach ( array( 'edit', 'delete' ) as $action ) {
+				$href = admin_url( 'admin.php?page=photo-competition-manager-judges&judge_action=' . $action . '&judge=' . $id );
+				$this->assertSame( 1, $this->count_matching( $html, $row . '//a[@href="' . $href . '"]' ), "{$name} {$action}" );
+			}
+		}
+		// A name is shown as text, never as markup.
+		$this->assertSame( 0, $this->count_matching( $html, '//td//b' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_judge_nonce"]]//input[@name="photo_competition_action"][@value="create_judge"]' ) );
 	}
 
 	public function test_editing_a_judge_fills_the_form_with_theirs(): void {
@@ -88,10 +79,10 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$html = $this->render_normalized( array( $id ) );
+		$html = $this->render_screen();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="update_judge"]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_id"][@value="ID"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_id"][@value="' . $id . '"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_name"][@value="Ann Judge"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_email"][@value="ann@example.com"]' ) );
 	}
@@ -104,7 +95,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$html = $this->render_normalized();
+		$html = $this->render_screen();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-judges' ) . '"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
@@ -119,9 +110,9 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$html = $this->render_normalized( array( $id ) );
+		$html = $this->render_screen();
 
-		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_judge"]][.//input[@name="judge_id"][@value="ID"]]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_judge"]][.//input[@name="judge_id"][@value="' . $id . '"]]' ) );
 		// The question names the judge, so the admin deletes the right one.
 		$this->assertStringContainsString( 'Ann Judge', $html );
 		$this->assertStringContainsString( 'ann@example.com', $html );

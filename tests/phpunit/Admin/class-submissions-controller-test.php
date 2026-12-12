@@ -14,6 +14,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Submissions_Controller;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
@@ -432,7 +433,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_bulk_delete_submissions_success(): void {
 		$image_id = $this->seed_image( $this->competition_id );
-		$this->votes->create_anonymous_ballot( $this->competition_id, 'colour', 111, array( $image_id => 5 ) );
+		Vote_Fixtures::cast_by_link( $this->competition_id, 'colour', 111, array( $image_id => 5 ) );
 
 		$this->set_post(
 			array(

@@ -625,24 +625,15 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]' ) );
 	}
 
-	public function test_render_edit_general_tab(): void {
-		// action=edit with no tab= (defaults to 'general'): the General tab
-		// is nav-tab-active, Settings is not, and the general form's date
-		// inputs are populated (format_date_for_input's non-empty branch)
-		// since both open_date and close_date are set.
+	public function test_the_general_tab_is_the_default_and_fills_the_form_with_the_competitions_details(): void {
 		$comp_id = $this->seed_competition(
 			'Spring Show',
 			'spring-show',
 			array(
 				'open_date'  => '2026-04-01 00:00:00',
 				'close_date' => '2026-04-30 00:00:00',
-			),
-			array(
-				'created_at' => '2026-01-01 00:00:00',
-				'updated_at' => '2026-01-01 00:00:00',
 			)
 		);
-
 		$this->set_query(
 			array(
 				'action'      => 'edit',
@@ -650,7 +641,18 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'edit-general-tab', array( $comp_id ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]/a[contains(@class, "nav-tab-active")][contains(@href, "tab=general")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]/a[contains(@class, "nav-tab-active")]' ) );
+		$this->assertSame( 3, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]/a[contains(@href, "competition=' . $comp_id . '&tab=")]' ) );
+		$form = '//form[.//input[@name="photo_competition_action"][@value="update_competition"]]';
+		$this->assertSame( 1, $this->count_matching( $html, $form . '[.//input[@name="photo_competition_nonce"]][.//input[@name="competition_id"][@value="' . $comp_id . '"]]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="competition_title"][@value="Spring Show"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="competition_slug"][@value="spring-show"]' ) );
+		// The stored times are cut to the date the date inputs take.
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="competition_open_date"][@type="date"][@value="2026-04-01"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="competition_close_date"][@type="date"][@value="2026-04-30"]' ) );
 	}
 
 	/**

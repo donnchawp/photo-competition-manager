@@ -8,10 +8,11 @@
 namespace PhotoCompetitionManager\Tests\Repository;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
-use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Repository\Members_Repository;
 use WP_UnitTestCase;
 
 class Images_Repository_Test extends WP_UnitTestCase {
@@ -482,8 +483,7 @@ class Images_Repository_Test extends WP_UnitTestCase {
 				'filename'       => 'testuser-colour-1.jpg',
 			)
 		);
-		$votes    = new Votes_Repository();
-		$votes->create_ballot( $this->competition_id, 'colour', 'Voter', array( $image_id => 7 ) );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $image_id => 7 ), 'Voter' );
 
 		// Break only the DELETE of the image row, after whatever runs before it.
 		$images_table = $wpdb->prefix . 'photocomp_images';
@@ -498,7 +498,7 @@ class Images_Repository_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertNotNull( $this->images_repo->find( $image_id ) );
-		$this->assertCount( 1, $votes->find_by_image( $image_id ) );
+		$this->assertCount( 1, ( new Votes_Repository() )->find_by_image( $image_id ) );
 	}
 
 	public function test_delete_rejects_invalid_id(): void {

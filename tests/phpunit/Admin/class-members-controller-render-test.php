@@ -28,6 +28,7 @@ use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
 
 	/** @var Competitions_Repository */
 	private $competitions;
@@ -222,16 +223,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_member( 'Ada Lovelace', 'ada@example.com' );
-		$bodies = array();
-		add_filter(
-			'pre_wp_mail',
-			function ( $short_circuit, $atts ) use ( &$bodies ) {
-				$bodies[] = $atts['message'];
-				return true;
-			},
-			10,
-			2
-		);
+		$this->catch_mail();
 
 		ob_start();
 		$this->controller->render();
@@ -240,8 +232,8 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$jobs->process_batch( ( new Upload_Link_Service() )->queue_reminders( $comp_id, $jobs ) );
 
 		$this->assertSame( 1, preg_match( '#<a href="(https://example.com/club-upload/\?[^"]+)" target="_blank"#', $html, $on_page ) );
-		$this->assertCount( 1, $bodies );
-		$this->assertSame( 1, preg_match( '#href="(https://example.com/club-upload/\?[^"]+)"#', $bodies[0], $in_email ) );
+		$this->assertCount( 1, $this->sent_mail );
+		$this->assertSame( 1, preg_match( '#href="(https://example.com/club-upload/\?[^"]+)"#', $this->last_mail()['message'], $in_email ) );
 		$this->assertSame( html_entity_decode( $on_page[1] ), html_entity_decode( $in_email[1] ) );
 	}
 
@@ -331,15 +323,10 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 1, $this->count_matching( $html, '//tbody/tr/td[.="Ada Lovelace"]' ) );
 	}
 
-	public function test_render_edit_existing_member(): void {
-		// member_action=edit with a valid member ID, and an active/open
-		// competition present at the same time (the notice bar and the edit
-		// form both render; the members list/create/import forms do not).
-		// The member has committee=1 and grade=advanced, exercising the
-		// checked()/selected() true branches in the edit form.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-		$ada     = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1, 'committee' => 1 ) );
-
+	public function test_editing_a_member_fills_the_form_with_theirs_and_shows_no_list(): void {
+		$this->seed_competition( 'Spring Show', 'spring-show' );
+		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1, 'committee' => 1 ) );
+		$this->seed_member( 'Bob Byrne', 'bob@example.com' );
 		$this->set_query(
 			array(
 				'page'          => 'photo-competition-manager-members',
@@ -348,7 +335,21 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'edit-existing-member', array( $comp_id ), array( $ada ) );
+		$html = $this->render_normalized();
+
+		$form = '//form[.//input[@name="photo_competition_action"][@value="update_member"]]';
+		$this->assertSame( 1, $this->count_matching( $html, $form . '[.//input[@name="photo_competition_member_nonce"]][.//input[@name="member_id"][@value="' . $ada . '"]]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="member_name"][@value="Ada Lovelace"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="member_email"][@value="ada@example.com"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//select[@name="member_grade"]/option[@selected][@value="advanced"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="member_active"][@checked]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $form . '//input[@name="member_committee"][@checked]' ) );
+		// Only the edit form: no members list, and no add or import form.
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="create_member"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@type="file"]' ) );
+		// The open competition's notice shows above the edit form too, and closing uploads comes back here.
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-info")][.//strong[.="Spring Show:"]]//a[contains(@href, "action=toggle_uploads")][contains(@href, "ref_page=members")]' ) );
 	}
 
 	public function test_the_edit_form_offers_the_past_competitions_choice_only_while_they_are_on(): void {

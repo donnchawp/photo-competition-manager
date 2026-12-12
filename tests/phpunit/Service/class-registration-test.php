@@ -26,6 +26,7 @@ use WP_UnitTestCase;
  */
 class Registration_Test extends WP_UnitTestCase {
 	use Upload_Link_Assertions;
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
 
 	const PAGE = 'https://example.com/register/';
 
@@ -50,13 +51,6 @@ class Registration_Test extends WP_UnitTestCase {
 	 * @var array<string, int>
 	 */
 	private $types;
-
-	/**
-	 * Emails sent during the test.
-	 *
-	 * @var array<int, array<string, mixed>>
-	 */
-	private $mails = array();
 
 	public function set_up(): void {
 		parent::set_up();
@@ -83,24 +77,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->members      = new Members_Repository();
 		$this->entrants     = new Entrants_Repository();
 
-		add_filter( 'wp_mail', array( $this, 'capture_mail' ) );
-	}
-
-	public function tear_down(): void {
-		remove_filter( 'wp_mail', array( $this, 'capture_mail' ) );
-		parent::tear_down();
-	}
-
-	/**
-	 * Record an email.
-	 *
-	 * @param array<string, mixed> $atts wp_mail() arguments.
-	 * @return array<string, mixed>
-	 */
-	public function capture_mail( array $atts ): array {
-		$this->mails[] = $atts;
-
-		return $atts;
+		$this->catch_mail();
 	}
 
 	/**
@@ -180,10 +157,10 @@ class Registration_Test extends WP_UnitTestCase {
 	 * @return string Key, or '' when no link was emailed.
 	 */
 	private function register( object $competition, string $email = 'new@example.com', string $grade = 'beginner', ?callable $clock = null ): string {
-		$before = count( $this->mails );
+		$before = count( $this->sent_mail );
 		$this->assertTrue( ( new Registration( $clock ) )->request( (int) $competition->id, 'New Person', $email, $grade, self::PAGE ) );
 
-		$sent = array_slice( $this->mails, $before );
+		$sent = array_slice( $this->sent_mail, $before );
 		if ( ! $sent ) {
 			return '';
 		}
@@ -192,23 +169,6 @@ class Registration_Test extends WP_UnitTestCase {
 		parse_str( (string) wp_parse_url( html_entity_decode( $match[0] ?? '' ), PHP_URL_QUERY ), $args );
 
 		return (string) ( $args[ Registration::QUERY_ARG ] ?? '' );
-	}
-
-	/**
-	 * Emails sent to an address.
-	 *
-	 * @param string $to Address.
-	 * @return array<int, array<string, mixed>>
-	 */
-	private function mails_to( string $to ): array {
-		return array_values(
-			array_filter(
-				$this->mails,
-				function ( $mail ) use ( $to ) {
-					return $to === $mail['to'];
-				}
-			)
-		);
 	}
 
 	public function test_only_competitions_open_for_registration_are_listed(): void {
@@ -295,7 +255,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertSame( 'invalid_name', $registration->request( (int) $competition->id, ' ', 'new@example.com', 'beginner', self::PAGE )->get_error_code() );
 		$this->assertSame( 'invalid_email', $registration->request( (int) $competition->id, 'New', 'not an address', 'beginner', self::PAGE )->get_error_code() );
 		$this->assertSame( 'invalid_grade', $registration->request( (int) $competition->id, 'New', 'new@example.com', 'advanced', self::PAGE )->get_error_code() );
-		$this->assertSame( array(), $this->mails );
+		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	public function test_registering_for_a_competition_not_open_for_registration_is_refused(): void {
@@ -304,7 +264,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$result = ( new Registration() )->request( (int) $competition->id, 'New', 'new@example.com', 'beginner', self::PAGE );
 
 		$this->assertSame( 'registration_closed', $result->get_error_code() );
-		$this->assertSame( array(), $this->mails );
+		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	public function test_confirming_as_a_new_address_creates_a_member_tagged_with_the_type_and_an_unpaid_entrant(): void {
@@ -602,7 +562,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->register( $competition, 'new@example.com' );
 
 		$this->assertSame( '', $this->register( $competition, 'NEW@example.com' ) );
-		$this->assertCount( 1, $this->mails );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	public function test_the_entrant_is_emailed_the_fee_how_to_pay_and_their_upload_link(): void {
@@ -612,8 +572,8 @@ class Registration_Test extends WP_UnitTestCase {
 				'payment_instructions' => 'Pay by PayPal to treasurer@example.com',
 			)
 		);
-		$key         = $this->register( $competition );
-		$this->mails = array();
+		$key             = $this->register( $competition );
+		$this->sent_mail = array();
 
 		( new Registration() )->confirm( $key );
 
@@ -632,8 +592,8 @@ class Registration_Test extends WP_UnitTestCase {
 				'close' => 30,
 			)
 		);
-		$key         = $this->register( $competition );
-		$this->mails = array();
+		$key             = $this->register( $competition );
+		$this->sent_mail = array();
 
 		( new Registration() )->confirm( $key );
 

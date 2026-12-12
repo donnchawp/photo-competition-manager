@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
@@ -169,9 +170,9 @@ class Results_Analytics_Test extends WP_UnitTestCase {
 				'entry_status'   => 'disqualified',
 			)
 		);
-		$this->votes->create_ballot( $competition_id, 'colour', 'Judge 1', array( $entered => 8 ) );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Judge 2', array( $entered => 6 ) );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Judge 1', array( $disqualified => 10 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $entered => 8 ), 'Judge 1' );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $entered => 6 ), 'Judge 2' );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $disqualified => 10 ), 'Judge 1' );
 
 		$summary   = $this->analytics->get_competition_summary( $competition_id );
 		$breakdown = $this->analytics->get_category_breakdown( $this->competitions->find( $competition_id ), 'colour' );

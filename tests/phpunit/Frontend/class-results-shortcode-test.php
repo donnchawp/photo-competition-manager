@@ -17,6 +17,7 @@ use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Support\Competition_Settings;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
@@ -26,12 +27,21 @@ use WP_UnitTestCase;
  */
 class Results_Shortcode_Test extends WP_UnitTestCase {
 
+	use Entry_Files;
+
 	/**
 	 * The competition setUp() creates.
 	 *
 	 * @var int
 	 */
 	private $competition_id;
+
+	/**
+	 * Ann's entry, which setUp() creates.
+	 *
+	 * @var int
+	 */
+	private $entry_id;
 
 	/**
 	 * Create a competition with visible results and one graded entry.
@@ -76,7 +86,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 			)
 		);
 
-		( new Images_Repository() )->create(
+		$this->entry_id = (int) ( new Images_Repository() )->create(
 			array(
 				'competition_id' => $this->competition_id,
 				'member_id'      => $member_id,
@@ -123,12 +133,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	 * are named after the member, so it goes through the name-free image permalink (#257).
 	 */
 	public function test_hidden_names_keep_the_member_out_of_the_image_url(): void {
-		$folder = wp_upload_dir()['basedir'] . '/competitions/results-comp/colour';
-		wp_mkdir_p( $folder );
-		$files = array( $folder . '/ann-example-colour.jpg', $folder . '/ann-example-colour-thumb.jpg' );
-		foreach ( $files as $file ) {
-			file_put_contents( $file, 'img' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		}
+		$this->write_entry_files( $this->entry_id );
 
 		$html = ( new Results_Shortcode() )->render(
 			array(
@@ -137,9 +142,6 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 			)
 		);
 
-		foreach ( $files as $file ) {
-			wp_delete_file( $file );
-		}
 		$this->assertStringContainsString( 'class="result-thumbnail"', $html );
 		$this->assertStringNotContainsString( 'ann-example', $html );
 	}
@@ -346,10 +348,11 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Clear the share parameter set by the share link tests.
+	 * Clear the share parameter set by the share link tests, and remove entry files.
 	 */
 	public function tearDown(): void {
 		unset( $_GET['share'] );
+		$this->remove_entry_files();
 
 		parent::tearDown();
 	}
