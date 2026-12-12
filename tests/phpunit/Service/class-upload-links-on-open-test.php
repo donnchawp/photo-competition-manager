@@ -21,6 +21,8 @@ use WP_UnitTestCase;
 
 class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
+
 	/**
 	 * @var Competitions_Repository
 	 */
@@ -36,20 +38,6 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 	 */
 	private $type_id;
 
-	/**
-	 * Recipients of every email sent.
-	 *
-	 * @var string[]
-	 */
-	private $sent_to = array();
-
-	/**
-	 * Body of the last email sent.
-	 *
-	 * @var string
-	 */
-	private $last_message = '';
-
 	public function set_up(): void {
 		parent::set_up();
 
@@ -58,19 +46,7 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		$this->competitions = new Competitions_Repository();
 		$this->entrants     = new Entrants_Repository();
 
-		add_filter( 'wp_mail', array( $this, 'capture_mail' ) );
-	}
-
-	public function tear_down(): void {
-		remove_filter( 'wp_mail', array( $this, 'capture_mail' ) );
-		parent::tear_down();
-	}
-
-	public function capture_mail( array $atts ): array {
-		$this->sent_to[]    = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
-		$this->last_message = (string) $atts['message'];
-
-		return $atts;
+		$this->catch_mail();
 	}
 
 	/**
@@ -146,7 +122,7 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertEqualsCanonicalizing( array( 'ann@example.com', 'bob@example.com' ), $this->sent_to );
+		$this->assertEqualsCanonicalizing( array( 'ann@example.com', 'bob@example.com' ), $this->mail_recipients() );
 	}
 
 	public function test_an_entrant_already_sent_a_link_is_not_sent_another(): void {
@@ -154,25 +130,25 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		$this->entrant( $competition, 'ann@example.com' );
 		$bob = $this->entrant( $competition, 'bob@example.com' );
 		( new Upload_Link_Service() )->send_to_member( (int) $competition->id, $bob, true );
-		$this->sent_to = array();
+		$this->catch_mail();
 
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array( 'ann@example.com' ), $this->sent_to );
+		$this->assertSame( array( 'ann@example.com' ), $this->mail_recipients() );
 	}
 
 	public function test_an_entrant_who_confirmed_while_uploads_were_open_is_not_sent_another(): void {
 		$competition  = $this->competition();
 		$registration = new Registration();
 		$registration->request( (int) $competition->id, 'Cat', 'cat@example.com', 'beginner', 'https://example.com/register/' );
-		preg_match( '#https://example\.com/register/[^"\s<]*#', $this->last_message, $match );
+		preg_match( '#https://example\.com/register/[^"\s<]*#', $this->last_mail()['message'], $match );
 		parse_str( (string) wp_parse_url( html_entity_decode( $match[0] ?? '' ), PHP_URL_QUERY ), $args );
 		$this->assertSame( 'registered', $registration->confirm( (string) ( $args[ Registration::QUERY_ARG ] ?? '' ) )['status'] );
-		$this->sent_to = array();
+		$this->catch_mail();
 
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array(), $this->sent_to );
+		$this->assertSame( array(), $this->mail_recipients() );
 	}
 
 	public function test_it_sends_once_however_often_it_fires(): void {
@@ -180,13 +156,13 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		$this->entrant( $competition, 'ann@example.com' );
 		$this->on_open()->send( (int) $competition->id );
 		$this->entrant( $competition, 'bob@example.com' );
-		$this->sent_to = array();
+		$this->catch_mail();
 
 		$this->on_open()->send( (int) $competition->id );
 		Workflow_Fixtures::close_uploads( (int) $competition->id );
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array(), $this->sent_to );
+		$this->assertSame( array(), $this->mail_recipients() );
 	}
 
 	public function test_a_competition_open_to_everyone_in_its_type_sends_nothing(): void {
@@ -195,7 +171,7 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array(), $this->sent_to );
+		$this->assertSame( array(), $this->mail_recipients() );
 	}
 
 	public function test_selected_entrants_without_registration_send_nothing(): void {
@@ -204,7 +180,7 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array(), $this->sent_to );
+		$this->assertSame( array(), $this->mail_recipients() );
 	}
 
 	public function test_firing_before_uploads_open_sends_nothing_and_still_sends_once_they_do(): void {
@@ -212,12 +188,12 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		$this->entrant( $competition, 'ann@example.com' );
 
 		$this->on_open()->send( (int) $competition->id );
-		$this->assertSame( array(), $this->sent_to );
+		$this->assertSame( array(), $this->mail_recipients() );
 
 		$this->competitions->update( (int) $competition->id, array( 'open_date' => gmdate( 'Y-m-d H:i:s', time() - 60 ) ) );
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array( 'ann@example.com' ), $this->sent_to );
+		$this->assertSame( array( 'ann@example.com' ), $this->mail_recipients() );
 	}
 
 	public function test_the_send_is_in_the_competitions_event_log(): void {
@@ -237,7 +213,7 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 		$this->on_open()->send( (int) $competition->id );
 		$this->on_open()->schedule( $this->competitions->find( (int) $competition->id ) );
 
-		$this->assertSame( array(), $this->sent_to );
+		$this->assertSame( array(), $this->mail_recipients() );
 		$this->assertCount( 1, $this->scheduled( Upload_Links_On_Open::HOOK ) );
 	}
 
@@ -255,11 +231,11 @@ class Upload_Links_On_Open_Test extends WP_UnitTestCase {
 			),
 			array( 'member_id' => $ann )
 		);
-		$this->sent_to = array();
+		$this->catch_mail();
 
 		$this->on_open()->send( (int) $competition->id );
 
-		$this->assertSame( array( 'ann@example.com' ), $this->sent_to );
+		$this->assertSame( array( 'ann@example.com' ), $this->mail_recipients() );
 	}
 
 	public function test_saving_an_open_competition_without_registration_schedules_nothing(): void {

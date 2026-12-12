@@ -62,3 +62,4 @@ require_once __DIR__ . '/fixtures/trait-entry-files.php';
 require_once __DIR__ . '/fixtures/class-html.php';
 require_once __DIR__ . '/fixtures/trait-matches-snapshot.php';
 require_once __DIR__ . '/fixtures/trait-upload-link-assertions.php';
+require_once __DIR__ . '/fixtures/trait-sent-mail.php';

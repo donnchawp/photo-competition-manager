@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Sent_Mail;
 use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
@@ -30,6 +31,8 @@ use WP_UnitTestCase;
 
 class Email_Job_Manager_Test extends WP_UnitTestCase {
 
+	use Sent_Mail;
+
 	const SHARE_ARGS = array( 'share_url' => 'https://example.com/results?share=abc' );
 
 	/**
@@ -51,20 +54,6 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private $competition_id;
-
-	/**
-	 * Addresses wp_mail() was asked to send to.
-	 *
-	 * @var array<int, string>
-	 */
-	private $recipients = array();
-
-	/**
-	 * Message bodies wp_mail() was asked to send, keyed by recipient.
-	 *
-	 * @var array<string, string>
-	 */
-	private $bodies = array();
 
 	public function set_up(): void {
 		parent::set_up();
@@ -96,29 +85,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->recipients = array();
-		$this->bodies     = array();
-		add_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10, 2 );
-	}
-
-	public function tear_down(): void {
-		remove_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10 );
-		remove_filter( 'pre_wp_mail', '__return_false' );
-		parent::tear_down();
-	}
-
-	/**
-	 * Record the recipient and report the mail as sent.
-	 *
-	 * @param null|bool            $short_circuit Filter value.
-	 * @param array<string, mixed> $atts          wp_mail() arguments.
-	 * @return bool
-	 */
-	public function capture_mail( $short_circuit, array $atts ): bool {
-		$to                  = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : $atts['to'];
-		$this->recipients[]  = $to;
-		$this->bodies[ $to ] = (string) $atts['message'];
-		return true;
+		$this->catch_mail();
 	}
 
 	/**
@@ -214,9 +181,9 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		$this->assertStringContainsString( '1 of 2 (Beginner)', $this->bodies['first@example.com'] );
-		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->bodies['second@example.com'] );
-		$this->assertStringContainsString( '1 of 1 (Advanced)', $this->bodies['advanced@example.com'] );
+		$this->assertStringContainsString( '1 of 2 (Beginner)', $this->mail_to( 'first@example.com' ) );
+		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->mail_to( 'second@example.com' ) );
+		$this->assertStringContainsString( '1 of 1 (Advanced)', $this->mail_to( 'advanced@example.com' ) );
 	}
 
 	public function test_results_email_still_goes_to_an_ungraded_member(): void {
@@ -225,8 +192,8 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		$this->assertArrayHasKey( 'ungraded@example.com', $this->bodies );
-		$this->assertArrayHasKey( 'graded@example.com', $this->bodies );
+		$this->assertContains( 'ungraded@example.com', $this->mail_recipients() );
+		$this->assertContains( 'graded@example.com', $this->mail_recipients() );
 	}
 
 	public function test_results_email_shows_the_entrys_vote_statistics(): void {
@@ -237,7 +204,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		$text = preg_replace( '/\s+/', ' ', wp_strip_all_tags( $this->bodies['scored@example.com'] ) );
+		$text = preg_replace( '/\s+/', ' ', wp_strip_all_tags( $this->mail_to( 'scored@example.com' ) ) );
 		$this->assertStringContainsString( 'Final Score: 27 Total Votes: 4 Average Score: 6.75 Median Score: 6.50 Score Range: 5 - 9', $text );
 		$this->assertMatchesRegularExpression( '/Vote # Score( \d \d){4} /', $text );
 	}
@@ -252,8 +219,8 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->members->delete( $winner );
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		$this->assertSame( array( 'runner-up@example.com' ), $this->recipients );
-		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->bodies['runner-up@example.com'] );
+		$this->assertSame( array( 'runner-up@example.com' ), $this->mail_recipients() );
+		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->mail_to( 'runner-up@example.com' ) );
 	}
 
 	public function test_results_email_gives_the_recorded_score_after_votes_are_cleared(): void {
@@ -263,7 +230,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		( new Competition_Workflow() )->reset_category( $this->competition_id, 'colour', true );
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		$text = preg_replace( '/\s+/', ' ', wp_strip_all_tags( $this->bodies['scored@example.com'] ) );
+		$text = preg_replace( '/\s+/', ' ', wp_strip_all_tags( $this->mail_to( 'scored@example.com' ) ) );
 		$this->assertStringContainsString( 'Final Score: 9 Total Votes: 1', $text );
 		// The votes behind the record are gone, so there's nothing to break
 		// the score down from: an average of 0 beside it would be wrong.
@@ -282,7 +249,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		( new Entries() )->remove( Actor::admin(), $this->competition_id, (int) $removed->id );
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
-		$this->assertSame( 1, substr_count( $this->bodies['two-entries@example.com'], 'Final Score:' ) );
+		$this->assertSame( 1, substr_count( $this->mail_to( 'two-entries@example.com' ), 'Final Score:' ) );
 	}
 
 	public function test_results_email_does_not_reload_the_entry_or_member(): void {
@@ -294,7 +261,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->vote_for( $this->seed_entrant( 'four@example.com' ), 3 );
 		$for_four = $this->entry_and_member_reads_to_send_results();
 
-		$this->assertCount( 6, $this->recipients );
+		$this->assertCount( 6, $this->mail_recipients() );
 		$this->assertGreaterThan( 0, $for_two, 'No entry or member reads were recorded' );
 		$this->assertSame( $for_two, $for_four, 'Entries or members were loaded once per recipient' );
 	}
@@ -349,7 +316,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->manager->process_batch( $job_id );
 
 		$job = $this->manager->get_job( $job_id );
-		$this->assertSame( array( 'active@example.com' ), $this->recipients );
+		$this->assertSame( array( 'active@example.com' ), $this->mail_recipients() );
 		$this->assertSame( 1, $job['sent_count'] );
 		$this->assertSame( 0, $job['failed_count'] );
 		$this->assertSame( 1, $job['total_count'] );
@@ -366,7 +333,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->manager->process_batch( $job_id );
 
 		$job = $this->manager->get_job( $job_id );
-		$this->assertSame( array( 'stays@example.com' ), $this->recipients );
+		$this->assertSame( array( 'stays@example.com' ), $this->mail_recipients() );
 		$this->assertSame( 0, $job['failed_count'] );
 		$this->assertSame( 1, $job['total_count'] );
 		$this->assertSame( array(), $job['error_log'] );
@@ -456,7 +423,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$job_id = $this->manager->queue( 'results_published', $this->competition_id, array( $this->seed_member( 'a@example.com' ) ), self::SHARE_ARGS );
 
 		$this->assertSame( 'pending', $this->manager->get_job( $job_id )['status'] );
-		$this->assertSame( array(), $this->recipients );
+		$this->assertSame( array(), $this->mail_recipients() );
 	}
 
 	public function test_queue_returns_running_job_instead_of_duplicating_it(): void {
@@ -469,7 +436,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->assertSame( $first, $second );
 
 		$this->manager->process_batch( $first );
-		$this->assertSame( array( 'a@example.com' ), $this->recipients );
+		$this->assertSame( array( 'a@example.com' ), $this->mail_recipients() );
 	}
 
 	public function test_a_background_run_sends_the_whole_job(): void {
@@ -481,7 +448,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->run_in_background( $job_id );
 
-		$this->assertCount( 6, $this->recipients );
+		$this->assertCount( 6, $this->mail_recipients() );
 		$this->assertFalse( wp_next_scheduled( Email_Job_Manager::BACKGROUND_HOOK, array( $job_id ) ) );
 	}
 
@@ -493,11 +460,11 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$job_id = $this->manager->queue( 'results_published', $this->competition_id, $member_ids, self::SHARE_ARGS );
 
 		$this->manager->run_in_background( $job_id, 0 );
-		$this->assertCount( 5, $this->recipients );
+		$this->assertCount( 5, $this->mail_recipients() );
 		$this->assertNotFalse( wp_next_scheduled( Email_Job_Manager::BACKGROUND_HOOK, array( $job_id ) ) );
 
 		$this->manager->run_in_background( $job_id );
-		$this->assertCount( 6, array_unique( $this->recipients ) );
+		$this->assertCount( 6, array_unique( $this->mail_recipients() ) );
 	}
 
 	public function test_queue_starts_new_job_once_previous_one_finished(): void {
@@ -538,14 +505,14 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$job = $this->manager->process_batch( $job_id );
 
-		$this->assertCount( 5, $this->recipients );
+		$this->assertCount( 5, $this->mail_recipients() );
 		$this->assertSame( 'processing', $job['status'] );
 		$this->assertCount( 5, $job['processed_ids'] );
 
 		$this->manager->process_batch( $job_id );
 		$job = $this->manager->process_batch( $job_id );
 
-		$this->assertCount( 12, $this->recipients );
+		$this->assertCount( 12, $this->mail_recipients() );
 		$this->assertSame( 12, $job['sent_count'] );
 		$this->assertSame( 'completed', $job['status'] );
 	}
@@ -562,7 +529,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$second = $this->manager->create_job( 'upload_reminder', $this->competition_id, array( $alice, $bob ), $args );
 		$this->manager->process_batch( $second );
 
-		$this->assertSame( array( 'alice@example.com', 'bob@example.com' ), $this->recipients );
+		$this->assertSame( array( 'alice@example.com', 'bob@example.com' ), $this->mail_recipients() );
 		$this->assertSame( 2, $this->manager->get_job( $first )['sent_count'] );
 		$this->assertSame( 0, $this->manager->get_job( $second )['sent_count'] );
 		$this->assertSame( 2, $this->manager->get_job( $second )['skipped_count'] );
@@ -574,8 +541,8 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $job_id );
 
-		$this->assertSame( array( 'a@example.com' ), $this->recipients );
-		$this->assertStringContainsString( 'href="https://example.com/results?share=abc"', $this->bodies['a@example.com'] );
+		$this->assertSame( array( 'a@example.com' ), $this->mail_recipients() );
+		$this->assertStringContainsString( 'href="https://example.com/results?share=abc"', $this->mail_to( 'a@example.com' ) );
 		$this->assertSame( 1, $this->manager->get_job( $job_id )['sent_count'] );
 	}
 
@@ -593,7 +560,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $job_id );
 
-		$this->assertStringContainsString( 'See https://example.com/results?share=abc', $this->bodies['a@example.com'] );
+		$this->assertStringContainsString( 'See https://example.com/results?share=abc', $this->mail_to( 'a@example.com' ) );
 	}
 
 	public function test_voting_opened_job_sends_notification(): void {
@@ -609,9 +576,9 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $job_id );
 
-		$this->assertSame( array( 'a@example.com' ), $this->recipients );
-		$this->assertStringContainsString( 'href="https://example.com/vote/"', $this->bodies['a@example.com'] );
-		$this->assertStringContainsString( 'Voting closes on Friday 3 April.', $this->bodies['a@example.com'] );
+		$this->assertSame( array( 'a@example.com' ), $this->mail_recipients() );
+		$this->assertStringContainsString( 'href="https://example.com/vote/"', $this->mail_to( 'a@example.com' ) );
+		$this->assertStringContainsString( 'Voting closes on Friday 3 April.', $this->mail_to( 'a@example.com' ) );
 		$this->assertSame( 1, $this->manager->get_job( $job_id )['sent_count'] );
 	}
 
@@ -628,7 +595,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->manager->process_batch( $job_id );
 
 		$job = $this->manager->get_job( $job_id );
-		$this->assertSame( array(), $this->recipients );
+		$this->assertSame( array(), $this->mail_recipients() );
 		$this->assertSame( 'completed', $job['status'] );
 		$this->assertSame( 2, $job['skipped_count'] );
 		$this->assertSame( 0, $job['failed_count'] );
@@ -662,24 +629,23 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		// One member votes, with a link they asked for, before the job gets to them.
 		( new Voting_Link_Service() )->send_requested( $competition, $this->members->find( $voted ), 'https://example.com/vote/' );
-		preg_match( '/token=([0-9a-f]{64})/', $this->bodies['voted@example.com'], $matches );
+		preg_match( '/token=([0-9a-f]{64})/', $this->mail_to( 'voted@example.com' ), $matches );
 		$ballots = new Ballots();
 		$ballots->cast( $competition, 'colour', $ballots->link_voter( $competition, $matches[1] ), array( $entry_id => 9 ) );
-		$this->recipients = array();
+		$this->catch_mail();
 
 		$this->manager->process_batch( $job_id );
 
 		$job = $this->manager->get_job( $job_id );
-		$this->assertSame( array( 'waiting@example.com' ), $this->recipients );
-		$this->assertMatchesRegularExpression( '#https://example\.com/vote/\?token=[0-9a-f]{64}#', $this->bodies['waiting@example.com'] );
+		$this->assertSame( array( 'waiting@example.com' ), $this->mail_recipients() );
+		$this->assertMatchesRegularExpression( '#https://example\.com/vote/\?token=[0-9a-f]{64}#', $this->mail_to( 'waiting@example.com' ) );
 		$this->assertSame( 1, $job['sent_count'] );
 		$this->assertSame( 1, $job['skipped_count'] );
 		$this->assertSame( 0, $job['failed_count'] );
 	}
 
 	public function test_failed_send_is_counted_and_logged(): void {
-		remove_filter( 'pre_wp_mail', array( $this, 'capture_mail' ), 10 );
-		add_filter( 'pre_wp_mail', '__return_false' );
+		$this->fail_mail();
 		$member_id = $this->seed_member( 'a@example.com' );
 		$job_id    = $this->manager->create_job( 'results_published', $this->competition_id, array( $member_id ), array( 'share_url' => 'https://example.com/r' ) );
 
@@ -704,7 +670,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$this->manager->process_batch( $job_id );
 
-		$this->assertSame( array( 'active@example.com' ), $this->recipients );
+		$this->assertSame( array( 'active@example.com' ), $this->mail_recipients() );
 		$this->assertSame( 'completed', $this->manager->get_job( $job_id )['status'] );
 	}
 
@@ -715,7 +681,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$job = $this->manager->process_batch( $job_id );
 
-		$this->assertSame( array(), $this->recipients );
+		$this->assertSame( array(), $this->mail_recipients() );
 		$this->assertSame( 'pending', $job['status'] );
 	}
 
@@ -725,7 +691,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$job = $this->manager->process_batch( $job_id );
 
-		$this->assertSame( array( 'a@example.com' ), $this->recipients );
+		$this->assertSame( array( 'a@example.com' ), $this->mail_recipients() );
 		$this->assertSame( 'completed', $job['status'] );
 		global $wpdb;
 		$lock_rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s", 'photo_comp_email_lock_' . $job_id ) );
@@ -738,7 +704,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 
 		$job = $this->manager->process_batch( $job_id );
 
-		$this->assertSame( array( 'a@example.com' ), $this->recipients );
+		$this->assertSame( array( 'a@example.com' ), $this->mail_recipients() );
 		$this->assertSame( 'completed', $job['status'] );
 	}
 

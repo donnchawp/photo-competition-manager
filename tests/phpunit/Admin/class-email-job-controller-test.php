@@ -18,6 +18,8 @@ use PhotoCompetitionManager\Service\Email_Job_Manager;
 
 class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
+
 	/**
 	 * @var Email_Job_Manager
 	 */
@@ -32,13 +34,6 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 	 * @var int
 	 */
 	private $competition_id;
-
-	/**
-	 * Emails wp_mail() was asked to send.
-	 *
-	 * @var int
-	 */
-	private $mail_count = 0;
 
 	public function set_up(): void {
 		parent::set_up();
@@ -57,23 +52,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->mail_count = 0;
-		add_filter( 'pre_wp_mail', array( $this, 'count_mail' ) );
-	}
-
-	public function tear_down(): void {
-		remove_filter( 'pre_wp_mail', array( $this, 'count_mail' ) );
-		parent::tear_down();
-	}
-
-	/**
-	 * Count the mail and report it as sent.
-	 *
-	 * @return bool
-	 */
-	public function count_mail(): bool {
-		++$this->mail_count;
-		return true;
+		$this->catch_mail();
 	}
 
 	/**
@@ -122,10 +101,10 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertTrue( $json['success'] );
 		// One batch, not the whole job: the script asks for the next.
-		$this->assertGreaterThan( 0, $this->mail_count );
-		$this->assertLessThan( 12, $this->mail_count );
+		$this->assertGreaterThan( 0, count( $this->sent_mail ) );
+		$this->assertLessThan( 12, count( $this->sent_mail ) );
 		$this->assertStringContainsString( 'data-job-id="' . $job_id . '"', $json['data']['html'] );
-		$this->assertStringContainsString( "Progress: {$this->mail_count} of 12 emails sent", $json['data']['html'] );
+		$this->assertStringContainsString( 'Progress: ' . count( $this->sent_mail ) . ' of 12 emails sent', $json['data']['html'] );
 	}
 
 	public function test_send_batch_returns_finished_notice_on_last_batch(): void {
@@ -133,7 +112,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 
 		$json = $this->send_batch( $job_id );
 
-		$this->assertSame( 2, $this->mail_count );
+		$this->assertCount( 2, $this->sent_mail );
 		$this->assertStringContainsString( 'Sent 2 of 2 emails.', $json['data']['html'] );
 		$this->assertStringNotContainsString( 'photo-comp-email-job', $json['data']['html'], 'A finished notice has nothing for the script to send.' );
 	}
@@ -180,7 +159,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 		$json = $this->send_batch( $job_id );
 
 		$this->assertFalse( $json['success'] );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	public function test_send_batch_rejects_bad_nonce(): void {

@@ -21,6 +21,7 @@ use WP_UnitTestCase;
 
 class Upload_Link_Service_Test extends WP_UnitTestCase {
 	use Upload_Link_Assertions;
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
 
 	/**
 	 * @var Upload_Link_Service
@@ -37,16 +38,6 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 	 */
 	private $members;
 
-	/**
-	 * @var int
-	 */
-	private $mail_count = 0;
-
-	/**
-	 * @var array<string, mixed>|null
-	 */
-	private $last_mail = null;
-
 	public function setUp(): void {
 		parent::setUp();
 		$this->service = new Upload_Link_Service();
@@ -55,15 +46,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => 'https://example.com/upload/' ) ) ) );
 
-		$this->mail_count = 0;
-		add_filter(
-			'wp_mail',
-			function ( $atts ) {
-				++$this->mail_count;
-				$this->last_mail = $atts;
-				return $atts;
-			}
-		);
+		$this->catch_mail();
 	}
 
 	private function make_open_competition(): int {
@@ -135,7 +118,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$result = $this->service->send_to_member( $competition_id, $member_id, true );
 		$this->assertWPError( $result );
 		$this->assertSame( 'inactive_member', $result->get_error_code() );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_send_to_member_success_and_rate_limit() {
@@ -144,11 +127,11 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$first = $this->service->send_to_member( $competition_id, $member_id );
 		$this->assertTrue( $first );
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 
 		$second = $this->service->send_to_member( $competition_id, $member_id );
 		$this->assertTrue( $second );
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	public function test_send_to_member_sends_the_upload_link_email_the_screen_shows() {
@@ -157,9 +140,9 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assertSame( 'alice@example.com', $this->last_mail['to'] );
-		$this->assertStringContainsString( 'Here is your link to upload images for Open Comp.', $this->last_mail['message'] );
-		$this->assert_upload_link_for( $this->last_mail['message'], 'https://example.com/upload/', $member_id, $competition_id );
+		$this->assertSame( 'alice@example.com', $this->last_mail()['to'] );
+		$this->assertStringContainsString( 'Here is your link to upload images for Open Comp.', $this->last_mail()['message'] );
+		$this->assert_upload_link_for( $this->last_mail()['message'], 'https://example.com/upload/', $member_id, $competition_id );
 	}
 
 	public function test_upload_link_email_in_judged_competition_has_no_voting_line() {
@@ -170,10 +153,10 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assertSame( 1, $this->mail_count );
-		$this->assertStringNotContainsString( 'you can vote at', $this->last_mail['message'] );
-		$this->assertStringNotContainsString( 'example.com/vote', $this->last_mail['message'] );
-		$this->assertStringNotContainsString( '<p></p>', $this->last_mail['message'] );
+		$this->assertCount( 1, $this->sent_mail );
+		$this->assertStringNotContainsString( 'you can vote at', $this->last_mail()['message'] );
+		$this->assertStringNotContainsString( 'example.com/vote', $this->last_mail()['message'] );
+		$this->assertStringNotContainsString( '<p></p>', $this->last_mail()['message'] );
 	}
 
 	public function test_upload_link_email_in_judged_competition_ignores_voting_page_in_an_edited_template() {
@@ -194,8 +177,8 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assertSame( 1, $this->mail_count );
-		$this->assertStringNotContainsString( 'example.com/vote', $this->last_mail['message'] );
+		$this->assertCount( 1, $this->sent_mail );
+		$this->assertStringNotContainsString( 'example.com/vote', $this->last_mail()['message'] );
 	}
 
 	public function test_upload_link_email_in_member_competition_keeps_voting_line() {
@@ -205,7 +188,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assertStringContainsString( 'Once voting opens, you can vote at <a href="https://example.com/vote/">', $this->last_mail['message'] );
+		$this->assertStringContainsString( 'Once voting opens, you can vote at <a href="https://example.com/vote/">', $this->last_mail()['message'] );
 	}
 
 	public function test_upload_link_email_says_whether_the_members_images_show_in_the_past_competitions(): void {
@@ -224,7 +207,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->service->send_to_member( $competition_id, $member_id );
 
 		// What the paragraph says is tested on Member_Visibility.
-		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $archive_page ) ) . '"', $this->last_mail['message'] );
+		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $archive_page ) ) . '"', $this->last_mail()['message'] );
 	}
 
 	public function test_send_to_member_links_the_pages_the_rule_finds() {
@@ -251,8 +234,8 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assert_upload_link_for( $this->last_mail['message'], 'https://example.com/club-upload/', $member_id, $competition_id );
-		$this->assertStringContainsString( 'you can vote at <a href="https://example.com/club-vote/">', $this->last_mail['message'] );
+		$this->assert_upload_link_for( $this->last_mail()['message'], 'https://example.com/club-upload/', $member_id, $competition_id );
+		$this->assertStringContainsString( 'you can vote at <a href="https://example.com/club-vote/">', $this->last_mail()['message'] );
 	}
 
 	public function test_send_to_member_refuses_when_no_upload_page_can_be_found() {
@@ -264,7 +247,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'no_upload_page', $result->get_error_code() );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_send_by_email_fails_visibly_when_no_upload_page_can_be_found() {
@@ -273,7 +256,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->make_member( 'Bob', 'bob@example.com' );
 
 		$this->assertFalse( $this->service->send_by_email( $competition_id, 'bob@example.com' ) );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_send_by_email_logs_why_it_failed_when_no_upload_page_can_be_found() {
@@ -290,7 +273,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 	public function test_send_to_member_send_failed() {
 		$competition_id = $this->make_open_competition();
 		$member_id      = $this->make_member( 'Alice', 'alice@example.com' );
-		add_filter( 'pre_wp_mail', '__return_false' );
+		$this->fail_mail();
 
 		$result = $this->service->send_to_member( $competition_id, $member_id );
 		$this->assertWPError( $result );
@@ -308,7 +291,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 	public function test_send_by_email_send_failure_returns_false() {
 		$competition_id = $this->make_open_competition();
 		$this->make_member( 'Bob', 'bob@example.com' );
-		add_filter( 'pre_wp_mail', '__return_false' );
+		$this->fail_mail();
 
 		$result = $this->service->send_by_email( $competition_id, 'bob@example.com' );
 		$this->assertFalse( $result );
@@ -320,7 +303,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$result = $this->service->send_by_email( $competition_id, 'dave@example.com' );
 		$this->assertTrue( $result );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_send_by_email_non_send_error_is_success() {
@@ -337,7 +320,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'sent', $this->service->send_reminder( $competition_id, $member_id ) );
 		$this->assertSame( 'skipped', $this->service->send_reminder( $competition_id, $member_id ) );
-		$this->assertSame( 1, $this->mail_count );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	public function test_send_reminder_returns_send_error() {
@@ -393,7 +376,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$job = $jobs->get_job( $job_id );
 		$this->assertSame( 'upload_reminder', $job['type'] );
 		$this->assertSame( array( $alice ), $job['member_ids'] );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_reminders_refuse_when_no_upload_page_can_be_found() {
@@ -463,7 +446,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'not_an_entrant', $result->get_error_code() );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 		$this->assertSame( array(), ( new Upload_Token_Repository() )->get_tracking_by_competition( $competition_id ) );
 	}
 
@@ -494,8 +477,8 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $entrant, true );
 
-		$this->assertStringContainsString( 'The entry fee is €20.', $this->last_mail['message'] );
-		$this->assertStringContainsString( 'Pay the treasurer by PayPal.', $this->last_mail['message'] );
+		$this->assertStringContainsString( 'The entry fee is €20.', $this->last_mail()['message'] );
+		$this->assertStringContainsString( 'Pay the treasurer by PayPal.', $this->last_mail()['message'] );
 	}
 
 	public function test_reminders_with_no_one_who_may_enter_is_no_members() {
@@ -521,7 +504,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'not_an_entrant', $result->get_error_code() );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_request_link_by_email_for_non_entrant_sends_nothing() {
@@ -529,7 +512,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->make_typed_member( 'Ann', $types['Individual'] );
 
 		$this->assertTrue( $this->service->send_by_email( $competition_id, 'ann@example.com' ) );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertCount( 0, $this->sent_mail );
 	}
 
 	public function test_one_type_site_sends_links_to_all_active_members_as_before() {
@@ -540,7 +523,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->service->send_to_member( $competition_id, $alice, true ) );
 		$this->assertTrue( $this->service->send_by_email( $competition_id, 'bob@example.com' ) );
-		$this->assertSame( 2, $this->mail_count );
+		$this->assertCount( 2, $this->sent_mail );
 
 		$job_id = $this->service->queue_reminders( $competition_id, $jobs );
 		$this->assertSame( array( $alice, $bob ), $jobs->get_job( $job_id )['member_ids'] );
