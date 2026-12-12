@@ -114,6 +114,18 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertSame( 'missing_member', $result->get_error_code() );
 	}
 
+	public function test_send_to_member_missing_email() {
+		global $wpdb;
+		$competition_id = $this->make_open_competition();
+		$member_id      = $this->make_member( 'Alice', 'alice@example.com' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->update( $this->members->table(), array( 'email' => '' ), array( 'id' => $member_id ), array( '%s' ), array( '%d' ) );
+
+		$result = $this->service->send_to_member( $competition_id, $member_id );
+		$this->assertWPError( $result );
+		$this->assertSame( 'missing_email', $result->get_error_code() );
+	}
+
 	public function test_send_to_member_inactive_member() {
 		$competition_id = $this->make_open_competition();
 		$member_id      = $this->make_member( 'Alice', 'alice@example.com', false );
