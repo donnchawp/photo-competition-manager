@@ -105,24 +105,6 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'v', $thumb );
 	}
 
-	public function test_the_query_form_is_served_through_the_registered_query_vars(): void {
-		$vars = ( new Image_Permalink() )->add_query_vars( array() );
-
-		$this->assertContains( Image_Permalink::QUERY_VAR, $vars );
-		$this->assertContains( Image_Permalink::SIZE_QUERY_VAR, $vars );
-	}
-
-	/**
-	 * The rule is added on every init, so a flush after the upgrade step keeps it in the stored rules.
-	 */
-	public function test_the_rewrite_rule_is_registered_on_init_and_the_template_redirect_serves(): void {
-		$permalink = new Image_Permalink();
-		$permalink->register();
-
-		$this->assertNotFalse( has_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) ) );
-		$this->assertNotFalse( has_action( 'template_redirect', array( $permalink, 'maybe_serve' ) ) );
-	}
-
 	public function test_public_urls_are_empty_when_the_file_is_missing(): void {
 		wp_delete_file( $this->written_files[1] );
 
@@ -155,13 +137,18 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id, '' ) );
 	}
 
-	public function test_the_rewrite_rule_maps_the_permalink_to_query_vars(): void {
+	public function test_the_permalink_is_routed_to_the_entry_and_size(): void {
+		// The plugin the test suite loaded has hooked it already.
+		remove_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) );
+		( new Image_Permalink() )->register();
 		Image_Permalink::add_rewrite_rule();
-		global $wp_rewrite;
-		$extra = $wp_rewrite->extra_rules_top;
-		$rule  = '^photocomp-image/([0-9]+)(?:/(thumb))?/?$';
-		$this->assertArrayHasKey( $rule, $extra );
-		$this->assertSame( 1, preg_match( '#' . $rule . '#', 'photocomp-image/12/thumb/', $m ) );
-		$this->assertSame( array( '12', 'thumb' ), array_slice( $m, 1 ) );
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$this->assertNotFalse( has_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) ), 'register() must add the rule on init, or the next flush drops it.' );
+
+		$this->go_to( home_url( '/photocomp-image/12/thumb/' ) );
+
+		$this->assertSame( '12', get_query_var( Image_Permalink::QUERY_VAR ) );
+		$this->assertSame( 'thumb', get_query_var( Image_Permalink::SIZE_QUERY_VAR ) );
 	}
 }

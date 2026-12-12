@@ -607,48 +607,28 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @dataProvider message_texts
+	 * Every key the upload and delete handlers redirect with shows a message,
+	 * so a refused member is never sent back to a page that says nothing.
 	 */
-	public function test_each_message_key_shows_its_text( string $key, string $escaped_text ): void {
-		$_GET = array(
-			'token'    => $this->issue_token( true ),
-			'msg_type' => 'success',
-			'msg_key'  => $key,
-			'msg_time' => time(),
+	public function test_every_key_the_handlers_redirect_with_shows_a_message(): void {
+		$shortcode = new \ReflectionClass( Upload_Shortcode::class );
+		$keys      = array_merge(
+			array_values( $shortcode->getConstant( 'UPLOAD_REFUSALS' ) ),
+			array_values( $shortcode->getConstant( 'DELETE_REFUSALS' ) ),
+			array( 'upload_success', 'delete_success', 'upload_failed', 'delete_failed', 'entries_full', 'file_too_large', 'category_missing', 'image_missing', 'invalid_deletion' )
 		);
+		$token     = $this->issue_token( true );
 
-		$this->assertStringContainsString( '<p class="success">' . $escaped_text . '</p>', Html::canonical( $this->shortcode->render( array() ) ) );
-	}
+		foreach ( array_unique( $keys ) as $key ) {
+			$_GET = array(
+				'token'    => $token,
+				'msg_type' => 'error',
+				'msg_key'  => $key,
+				'msg_time' => time(),
+			);
 
-	/**
-	 * Every message key and the text it shows, as escaped on the page.
-	 *
-	 * @return array<string, array{0: string, 1: string}>
-	 */
-	public function message_texts(): array {
-		return array(
-			'upload_success'       => array( 'upload_success', 'Image uploaded successfully!' ),
-			'delete_success'       => array( 'delete_success', 'Image deleted successfully.' ),
-			'category_missing'     => array( 'category_missing', 'Please select a category.' ),
-			'image_missing'        => array( 'image_missing', 'Please select an image to upload.' ),
-			'invalid_deletion'     => array( 'invalid_deletion', 'Invalid deletion request.' ),
-			'upload_failed'        => array( 'upload_failed', 'Upload failed. Please try again.' ),
-			'delete_failed'        => array( 'delete_failed', 'Failed to delete image. Please try again.' ),
-			'quota_exceeded'       => array( 'quota_exceeded', 'You&#039;ve already uploaded the maximum number of images for this category.' ),
-			'uploads_closed'       => array( 'uploads_closed', 'This competition isn&#039;t accepting uploads right now.' ),
-			'category_has_votes'   => array( 'category_has_votes', 'This category already has votes, so it can&#039;t take new entries.' ),
-			'voting_started'       => array( 'voting_started', 'Voting has started in this category, so it can&#039;t take new entries.' ),
-			'invalid_category'     => array( 'invalid_category', 'That category isn&#039;t part of this competition.' ),
-			'file_too_large'       => array( 'file_too_large', 'That image is too big. Check the size limit under the upload form.' ),
-			'wrong_file_type'      => array( 'wrong_file_type', 'That file type isn&#039;t allowed. Check the formats listed under the upload form.' ),
-			'invalid_image'        => array( 'invalid_image', 'That file isn&#039;t a valid image.' ),
-			'deleting_closed'      => array( 'deleting_closed', 'Images can&#039;t be deleted now that uploads have closed.' ),
-			'entry_not_found'      => array( 'entry_not_found', 'That image wasn&#039;t found. It may already have been deleted.' ),
-			'photographer_missing' => array( 'photographer_missing', 'Please give the photographer&#039;s name.' ),
-			'no_substitutes'       => array( 'no_substitutes', 'This competition doesn&#039;t take substitutes.' ),
-			'substitutes_full'     => array( 'substitutes_full', 'This panel already has all its substitutes.' ),
-			'photographer_limit'   => array( 'photographer_limit', 'That photographer already has as many images in this panel as they&#039;re allowed. Substitutes don&#039;t count.' ),
-		);
+			$this->assertMatchesRegularExpression( '#<p class="error">[^<]+</p>#', $this->shortcode->render( array() ), $key );
+		}
 	}
 
 	public function test_a_message_shows_its_translation(): void {

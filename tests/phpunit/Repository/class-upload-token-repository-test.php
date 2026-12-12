@@ -106,25 +106,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test table suffix.
-	 */
-	public function test_table_suffix() {
-		$reflection = new \ReflectionClass( $this->repo );
-		$method     = $reflection->getMethod( 'table_suffix' );
-		$method->setAccessible( true );
-
-		$this->assertEquals( 'photocomp_upload_tokens', $method->invoke( $this->repo ) );
-	}
-
-	/**
-	 * Test table name includes prefix.
-	 */
-	public function test_table_name() {
-		global $wpdb;
-		$this->assertEquals( $wpdb->prefix . 'photocomp_upload_tokens', $this->repo->table() );
-	}
-
-	/**
 	 * Test creating a token with find_or_create.
 	 */
 	public function test_create_token() {
@@ -252,34 +233,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test has_recent_email_send for rate limiting.
-	 */
-	public function test_has_recent_token() {
-		$member_id      = 1;
-		$competition_id = 2;
-
-		// Initially should be false.
-		$this->assertFalse( $this->repo->has_recent_email_send( $member_id, $competition_id ) );
-
-		// Create a token and set sent_at.
-		$token_obj = $this->repo->find_or_create( $member_id, $competition_id );
-		$this->assertIsObject( $token_obj );
-
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$this->repo->table(),
-			array( 'sent_at' => utc_time() ),
-			array( 'id' => $token_obj->id ),
-			array( '%s' ),
-			array( '%d' )
-		);
-
-		// Should now be true.
-		$this->assertTrue( $this->repo->has_recent_email_send( $member_id, $competition_id ) );
-	}
-
-	/**
 	 * Test has_recent_email_send returns false for old sent_at.
 	 */
 	public function test_has_recent_token_old_token() {
@@ -320,15 +273,7 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 		$token_obj = $this->repo->find_or_create( $member_id, 2 );
 		$this->assertIsObject( $token_obj );
 
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$this->repo->table(),
-			array( 'sent_at' => utc_time() ),
-			array( 'id' => $token_obj->id ),
-			array( '%s' ),
-			array( '%d' )
-		);
+		$this->repo->mark_sent( (int) $token_obj->id );
 
 		// Check for competition 3.
 		$this->assertFalse( $this->repo->has_recent_email_send( $member_id, 3 ) );

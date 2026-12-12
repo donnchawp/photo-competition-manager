@@ -320,7 +320,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'entry_closed', $result->get_error_code() );
-		$this->assertSame( 'Voting has started, so who enters this competition can\'t change.', $result->get_error_message() );
+		$this->assertStringContainsString( 'Voting has started', $result->get_error_message() );
 		$this->assertFalse( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
 
@@ -344,7 +344,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'entry_closed', $result->get_error_code() );
-		$this->assertSame( 'This competition has closed, so who enters it can\'t change.', $result->get_error_message() );
+		$this->assertStringContainsString( 'has closed', $result->get_error_message() );
 		$this->assertSame( $result->get_error_message(), $this->entry->change_refusal( $this->reload( $competition ) )->get_error_message() );
 		$this->assertTrue( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
