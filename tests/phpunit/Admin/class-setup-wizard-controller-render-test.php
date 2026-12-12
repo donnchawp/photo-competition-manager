@@ -38,16 +38,8 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	/**
 	 * Render the page and return normalized HTML.
-	 *
-	 * @param array<int,int> $dynamic_ids Post IDs (e.g. seeded pages) to normalize;
-	 *                                    these are not stable across test runs
-	 *                                    because MySQL does not roll back
-	 *                                    auto-increment counters with the
-	 *                                    transactional test rollback, so
-	 *                                    byte-exact comparison would otherwise
-	 *                                    churn on every run.
 	 */
-	private function render_normalized( array $dynamic_ids = array() ): string {
+	private function render_normalized(): string {
 		ob_start();
 		$this->controller->render();
 		$html = (string) ob_get_clean();
@@ -55,18 +47,6 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// custom-named nonce field (wp_nonce_field( ..., 'photo_competition_nonce' )).
 		$html = preg_replace( '/(_wpnonce=)[a-f0-9]{10}/', '$1NONCE', $html );
 		$html = preg_replace( '/(name="photo_competition_nonce" value=")[a-f0-9]{10}/', '$1NONCE', $html );
-		// Normalize non-deterministic auto-increment post IDs, scoped to the
-		// specific contexts where a page ID legitimately appears in the
-		// "Existing Pages" markup: permalink/edit-link hrefs. A document-wide
-		// digit replacement is too broad and would collide with unrelated
-		// numbers elsewhere on the page.
-		foreach ( $dynamic_ids as $id ) {
-			$id_pattern = preg_quote( (string) $id, '/' );
-			// get_permalink() default structure: ?page_id=<id>.
-			$html = preg_replace( '/page_id=' . $id_pattern . '(?!\d)/', 'page_id=ID', $html );
-			// get_edit_post_link() default structure: post.php?post=<id>&action=edit.
-			$html = preg_replace( '/post=' . $id_pattern . '&(?:#0*38;)?action=edit/', 'post=ID&#038;action=edit', $html );
-		}
 		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
 		// ampersand entity WordPress emits (esc_url uses &#038;, esc_attr
 		// &amp;; core has changed usage between releases).
@@ -77,11 +57,10 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 	/**
 	 * Assert live output equals the stored snapshot (see Matches_Snapshot).
 	 *
-	 * @param string          $scenario    Snapshot scenario name.
-	 * @param array<int,int>  $dynamic_ids Post IDs to normalize before comparing.
+	 * @param string $scenario Snapshot scenario name.
 	 */
-	private function assert_matches_snapshot( string $scenario, array $dynamic_ids = array() ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/setup-wizard-render', $scenario, $this->render_normalized( $dynamic_ids ) );
+	private function assert_matches_snapshot( string $scenario ): void {
+		$this->assert_snapshot( __DIR__ . '/../fixtures/setup-wizard-render', $scenario, $this->render_normalized() );
 	}
 
 	public function test_render_no_existing_settings(): void {

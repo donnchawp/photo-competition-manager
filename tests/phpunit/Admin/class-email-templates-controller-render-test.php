@@ -33,29 +33,16 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 	}
 
 	/**
-	 * Render the page and return normalized HTML.
+	 * Render the page.
 	 */
-	private function render_normalized(): string {
+	private function render_page(): string {
 		ob_start();
 		$this->controller->render();
-		$html = (string) ob_get_clean();
-		// Normalize per-run nonces: _wpnonce=<10 hex> and nonce field values.
-		$html = preg_replace( '/(_wpnonce=)[a-f0-9]{10}/', '$1NONCE', $html );
-		$html = preg_replace( '/(name="_wpnonce" value=")[a-f0-9]{10}/', '$1NONCE', $html );
-		// Drop the core stylesheet <link> tags wp_editor() prints. It prints
-		// them only for the first editor in the PHP process, so whether they
-		// appear depends on which test ran first (#89). They come from WordPress
-		// core, not the controller.
-		$html = preg_replace( '/<link\b[^>]*\brel=[\'"]stylesheet[\'"][^>]*>\n?/', '', $html );
-		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
-		// ampersand entity WordPress emits (esc_url uses &#038;, esc_attr
-		// &amp;; core has changed usage between releases).
-		$html = preg_replace( '/&#0*38;/', '&amp;', $html );
-		return $html;
+		return (string) ob_get_clean();
 	}
 
 	public function test_only_notifications_can_be_switched_off(): void {
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'name="templates[voting_opened][enabled]"', $html );
 		$this->assertStringContainsString( 'name="templates[submission_confirmed][enabled]"', $html );
@@ -92,7 +79,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'Edited', $this->card( $html, 'voting_link' ) );
 		$this->assertStringNotContainsString( 'Edited', $this->card( $html, 'upload_reminder' ) );
@@ -110,7 +97,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 		$saved['results_published']['subject'] = 'Results are in for {competition_title}';
 		update_option( 'photo_comp_email_templates', $saved );
 
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'Edited', $this->card( $html, 'results_published' ) );
 		$this->assertStringContainsString( 'value="Results are in for {competition_title}"', $this->card( $html, 'results_published' ) );
@@ -128,7 +115,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$card = $this->card( $this->render_normalized(), 'voting_link' );
+		$card = $this->card( $this->render_page(), 'voting_link' );
 
 		$this->assertStringContainsString( '>Restore default</button>', $card );
 		// A screen reader says which template each Restore default button is for.
@@ -159,7 +146,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[upload_reminder][subject]"][@value="Custom subject for {competition_title}"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//textarea[@name="templates[upload_reminder][body]"][contains(., \'Custom body with a "quote" & an ampersand.\')]' ) );

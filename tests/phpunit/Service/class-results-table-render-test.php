@@ -351,9 +351,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$thumb_path = $folder . '/' . pathinfo( $filename, PATHINFO_FILENAME ) . '-thumb.' . pathinfo( $filename, PATHINFO_EXTENSION );
 		file_put_contents( $thumb_path, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
-		// A fixed modified time, so the URL's ?v= stays the same between runs.
-		touch( $thumb_path, 1767225600 );
-
 		$this->written_files[] = $thumb_path;
 	}
 }

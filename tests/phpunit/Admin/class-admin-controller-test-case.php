@@ -25,6 +25,20 @@ use function PhotoCompetitionManager\Support\utc_time;
 abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 
 	/**
+	 * The page count_matching() last parsed.
+	 *
+	 * @var string|null
+	 */
+	private $parsed_html = null;
+
+	/**
+	 * XPath over $parsed_html.
+	 *
+	 * @var \DOMXPath|null
+	 */
+	private $parsed_xpath = null;
+
+	/**
 	 * Administrator user ID with the plugin capability.
 	 *
 	 * @var int
@@ -200,13 +214,18 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	 * @return int
 	 */
 	protected function count_matching( string $html, string $xpath ): int {
-		$document = new \DOMDocument();
-		$previous = libxml_use_internal_errors( true );
-		$document->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
-		libxml_clear_errors();
-		libxml_use_internal_errors( $previous );
+		// Tests ask several questions of one page, so parse each page once.
+		if ( $html !== $this->parsed_html ) {
+			$document = new \DOMDocument();
+			$previous = libxml_use_internal_errors( true );
+			$document->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
+			libxml_clear_errors();
+			libxml_use_internal_errors( $previous );
+			$this->parsed_html  = $html;
+			$this->parsed_xpath = new \DOMXPath( $document );
+		}
 
-		return ( new \DOMXPath( $document ) )->query( $xpath )->length;
+		return $this->parsed_xpath->query( $xpath )->length;
 	}
 
 	/**

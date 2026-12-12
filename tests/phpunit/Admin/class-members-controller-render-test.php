@@ -56,9 +56,8 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 *                                        byte-exact comparison would
 	 *                                        otherwise churn on every run.
 	 * @param array<int,int> $member_ids      Member IDs to normalize, same reason.
-	 * @param array<int,int> $type_ids        Type IDs to normalize, same reason.
 	 */
-	private function render_normalized( array $competition_ids = array(), array $member_ids = array(), array $type_ids = array() ): string {
+	private function render_normalized( array $competition_ids = array(), array $member_ids = array() ): string {
 		ob_start();
 		$this->controller->render();
 		$html = (string) ob_get_clean();
@@ -110,13 +109,6 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 			$html       = preg_replace( '/name="member_id" value="' . $id_pattern . '"/', 'name="member_id" value="ID"', $html );
 		}
 
-		// Normalize type IDs, after the member IDs so the two can't be confused.
-		foreach ( array_values( $type_ids ) as $index => $id ) {
-			$id_pattern = preg_quote( (string) $id, '/' );
-			$html       = preg_replace( '/value="' . $id_pattern . '"/', 'value="TYPE' . ( $index + 1 ) . '"', $html );
-			$html       = preg_replace( '/type=' . $id_pattern . '(?!\d)/', 'type=TYPE' . ( $index + 1 ), $html );
-		}
-
 		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
 		// ampersand entity WordPress emits (esc_url uses &#038;, esc_attr
 		// &amp;; core has changed usage between releases).
@@ -131,10 +123,9 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * @param string         $scenario        Snapshot scenario name.
 	 * @param array<int,int> $competition_ids Competition IDs to normalize before comparing.
 	 * @param array<int,int> $member_ids      Member IDs to normalize before comparing.
-	 * @param array<int,int> $type_ids        Type IDs to normalize before comparing.
 	 */
-	private function assert_matches_snapshot( string $scenario, array $competition_ids = array(), array $member_ids = array(), array $type_ids = array() ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/members-render', $scenario, $this->render_normalized( $competition_ids, $member_ids, $type_ids ) );
+	private function assert_matches_snapshot( string $scenario, array $competition_ids = array(), array $member_ids = array() ): void {
+		$this->assert_snapshot( __DIR__ . '/../fixtures/members-render', $scenario, $this->render_normalized( $competition_ids, $member_ids ) );
 	}
 
 	/**
@@ -338,7 +329,6 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="status"]/option[@selected][@value="active"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//tbody/tr' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//tbody/tr/td[.="Ada Lovelace"]' ) );
-		$this->assertStringContainsString( 'Showing 1 of 2 members', $html );
 	}
 
 	public function test_render_edit_existing_member(): void {

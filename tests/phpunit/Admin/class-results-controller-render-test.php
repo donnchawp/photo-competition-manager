@@ -324,6 +324,19 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
+	/**
+	 * The page is a heading and one notice: no competition picker and no
+	 * results table.
+	 *
+	 * @param string $html Rendered page.
+	 */
+	private function assert_shows_only_a_notice( string $html ): void {
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+	}
+
 	/*
 	 * -----------------------------------------------------------------
 	 * Scenarios.
@@ -333,10 +346,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_with_no_competitions_there_are_no_results_to_show(): void {
 		$html = $this->render_normalized();
 
-		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assert_shows_only_a_notice( $html );
 	}
 
 	public function test_an_unknown_competition_shows_no_results(): void {
@@ -345,10 +355,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_normalized();
 
-		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//select' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assert_shows_only_a_notice( $html );
 	}
 
 	public function test_render_overview_happy_path(): void {
@@ -803,9 +810,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_normalized();
 
-		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
-		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assert_shows_only_a_notice( $html );
 	}
 
 	public function test_render_email_job_notice_for_a_finished_results_link_job(): void {
