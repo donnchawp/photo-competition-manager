@@ -225,6 +225,148 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( 'another_category_voting', $this->workflow->open_voting( $id, 'colour' )->get_error_code() );
 	}
 
+	public function test_voting_one_category_at_a_time_opens_only_after_the_preview(): void {
+		$id = $this->ready_to_open( 'colour' );
+
+		$this->assertSame( 'wrong_stage', $this->workflow->open_voting( $id, 'mono' )->get_error_code() );
+	}
+
+	/**
+	 * Members vote from home over several days, so there's no slideshow to
+	 * preview the categories with first.
+	 */
+	public function test_a_competition_taking_several_categories_opens_voting_without_a_preview(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+
+		$this->assertTrue( $this->workflow->open_voting( $id, 'mono' ) );
+		$this->assertSame( array( 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
+	public function test_a_competition_taking_several_categories_cant_be_moved_to_a_slideshow_stage_it_skips(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->assertSame( 'wrong_stage', $this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED )->get_error_code() );
+		$this->assertSame( 'wrong_stage', $this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_SLIDESHOW_SHOWN )->get_error_code() );
+	}
+
+	public function test_a_competition_taking_several_categories_opens_a_second_while_the_first_takes_votes(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->assertTrue( $this->workflow->open_voting( $id, 'mono' ) );
+		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
+	public function test_a_competition_taking_several_categories_cant_open_one_while_another_competition_is_voting(): void {
+		$other = $this->ready_to_open( 'colour' );
+		$this->workflow->open_voting( $other, 'colour' );
+
+		$id = $this->ready_to_open(
+			'colour',
+			array_merge(
+				$this->taking_several(),
+				array(
+					'open_date'  => utc_time( 10 * DAY_IN_SECONDS ),
+					'close_date' => utc_time( 11 * DAY_IN_SECONDS ),
+				)
+			)
+		);
+		$this->set_dates( $id, '-1 day', '+1 day' );
+
+		$this->assertSame( 'another_category_voting', $this->workflow->open_voting( $id, 'colour' )->get_error_code() );
+	}
+
+	public function test_the_competition_taking_votes_is_found_with_every_open_category(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_all_voting( $id );
+
+		$this->assertSame( $id, (int) $this->workflow->competition_accepting_votes()->id );
+	}
+
+	public function test_opening_voting_in_all_categories_leaves_one_already_taking_votes_open(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
+		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
+	public function test_opening_voting_in_all_categories_leaves_a_finished_category_closed(): void {
+		$id = $this->ready_to_open( 'mono', $this->taking_several() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_DONE );
+
+		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
+		$this->assertSame( array( 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+		$this->assertSame( Competition_Workflow::STAGE_DONE, $this->workflow->stage( $this->row( $id ), 'colour' ) );
+	}
+
+	public function test_opening_voting_in_all_categories_skips_a_category_with_no_entries(): void {
+		$id = $this->create_competition( $this->taking_several() );
+		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
+		$this->workflow->close_uploads( $id );
+
+		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
+		$this->assertSame( array( 'colour' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
+	public function test_opening_voting_in_all_categories_is_refused_when_none_is_left_to_open(): void {
+		$id = $this->create_competition( $this->taking_several() );
+		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
+		Entry_Fixtures::insert_entry( $id, 'mono', 2, array() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_DONE );
+		Workflow_Fixtures::set_stage( $id, 'mono', Competition_Workflow::STAGE_DONE );
+
+		$this->assertSame( 'nothing_to_open', $this->workflow->open_all_voting( $id )->get_error_code() );
+	}
+
+	public function test_opening_voting_in_all_categories_opens_every_one(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+
+		$this->assertTrue( $this->workflow->open_all_voting( $id ) );
+		$this->assertSame( array( 'colour', 'mono' ), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
+	public function test_opening_voting_in_all_categories_is_refused_one_category_at_a_time(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->advance( $id, 'mono', Competition_Workflow::STAGE_PREVIEWED );
+
+		$this->assertSame( 'one_category_at_a_time', $this->workflow->open_all_voting( $id )->get_error_code() );
+		$this->assertSame( array(), $this->workflow->categories_accepting_votes( $this->row( $id ) ) );
+	}
+
+	public function test_closing_voting_in_all_categories_moves_each_to_critique(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_all_voting( $id );
+
+		$this->assertTrue( $this->workflow->close_all_voting( $id ) );
+
+		$competition = $this->row( $id );
+		$this->assertSame( array(), $this->workflow->categories_accepting_votes( $competition ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $competition, 'colour' ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $competition, 'mono' ) );
+	}
+
+	/**
+	 * Members voting from home can run past the close date: the admin must
+	 * still be able to close voting and finish the competition.
+	 */
+	public function test_closing_voting_in_all_categories_works_after_the_close_date(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		$this->workflow->open_all_voting( $id );
+		$this->set_dates( $id, '-2 days', '-1 hour' );
+
+		$this->assertTrue( $this->workflow->close_all_voting( $id ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $this->workflow->stage( $this->row( $id ), 'mono' ) );
+	}
+
+	public function test_closing_voting_in_all_categories_is_refused_when_none_is_taking_votes(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+
+		$this->assertSame( 'nothing_to_close', $this->workflow->close_all_voting( $id )->get_error_code() );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $this->row( $id ), 'mono' ) );
+	}
+
 	public function test_a_closed_competition_still_voting_does_not_block_another(): void {
 		$other = $this->ready_to_open( 'colour' );
 		$this->workflow->open_voting( $other, 'colour' );
@@ -411,7 +553,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertTrue( $this->workflow->reset_category( $id, 'colour', false ) );
 
 		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $this->row( $id ), 'colour' ) );
-		$this->assertNull( $this->workflow->category_accepting_votes() );
+		$this->assertNull( $this->workflow->competition_accepting_votes() );
 		$this->assertCount( 2, ( new Votes_Repository() )->find_by_competition( $id, 'colour' ) );
 	}
 
@@ -445,6 +587,19 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $competition, 'mono' ) );
 		$this->assertSame( array(), ( new Votes_Repository() )->find_by_competition( $id ) );
 		$this->assertTrue( $this->workflow->uploads_closed( $competition ), 'A reset leaves uploads closed.' );
+	}
+
+	public function test_resetting_the_competition_can_keep_its_votes(): void {
+		$id = $this->ready_to_open( 'colour', $this->taking_several() );
+		Entry_Fixtures::insert_entry( $id, 'mono', 4, array( 7 ) );
+		$this->workflow->open_all_voting( $id );
+
+		$this->assertTrue( $this->workflow->reset_competition( $id, false ) );
+
+		$competition = $this->row( $id );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $competition, 'colour' ) );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, $this->workflow->stage( $competition, 'mono' ) );
+		$this->assertCount( 1, ( new Votes_Repository() )->find_by_competition( $id ) );
 	}
 
 	public function test_closing_the_competition_ends_it_now_and_closes_voting(): void {
@@ -723,7 +878,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$both        = json_decode( $this->row( $id )->settings, true );
 
 		$this->competitions->update( $id, array( 'settings' => $colour_only ) );
-		$this->assertNull( $this->workflow->category_accepting_votes(), 'A removed category is ignored.' );
+		$this->assertNull( $this->workflow->competition_accepting_votes(), 'A removed category is ignored.' );
 
 		$this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
 		$this->competitions->update( $id, array( 'settings' => $both ) );
@@ -751,6 +906,31 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Row data for a competition whose categories can take votes at once.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function taking_several(): array {
+		return array(
+			'settings' => array(
+				'categories' => array(
+					array(
+						'slug'  => 'colour',
+						'label' => 'Colour',
+						'quota' => 1,
+					),
+					array(
+						'slug'  => 'mono',
+						'label' => 'Mono',
+						'quota' => 1,
+					),
+				),
+				'voting'     => array( 'several_categories' => true ),
+			),
+		);
+	}
+
+	/**
 	 * A competition with uploads closed, an entry in each category, and the
 	 * given category previewed, so voting can open on it.
 	 *
@@ -764,7 +944,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Entry_Fixtures::insert_entry( $id, 'mono', 2, array() );
 		$this->workflow->close_uploads( $id );
-		$this->workflow->advance( $id, $category_slug, Competition_Workflow::STAGE_PREVIEWED );
+		Workflow_Fixtures::set_stage( $id, $category_slug, Competition_Workflow::STAGE_PREVIEWED );
 
 		return $id;
 	}
@@ -774,22 +954,22 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
 
 		$this->assertNull( $this->workflow->voting_links_sent_at( $this->row( $id ), 'colour' ) );
-		$this->assertTrue( $this->workflow->record_voting_links_sent( $id, 'colour' ) );
+		$this->assertTrue( $this->workflow->record_voting_links_sent( $id, array( 'colour' ) ) );
 		$this->assertNotNull( $this->workflow->voting_links_sent_at( $this->row( $id ), 'colour' ) );
-		$this->assertWPError( $this->workflow->record_voting_links_sent( $id, 'colour' ) );
+		$this->assertWPError( $this->workflow->record_voting_links_sent( $id, array( 'colour' ) ) );
 
 		$this->workflow->reset_category( $id, 'colour', false );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
 
 		$this->assertNull( $this->workflow->voting_links_sent_at( $this->row( $id ), 'colour' ) );
-		$this->assertTrue( $this->workflow->record_voting_links_sent( $id, 'colour' ) );
+		$this->assertTrue( $this->workflow->record_voting_links_sent( $id, array( 'colour' ) ) );
 	}
 
 	public function test_resetting_the_competition_lets_every_categorys_links_be_sent_again(): void {
 		$id = $this->create_competition();
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
-		$this->workflow->record_voting_links_sent( $id, 'colour' );
+		$this->workflow->record_voting_links_sent( $id, array( 'colour' ) );
 
 		$this->workflow->reset_competition( $id );
 
@@ -799,7 +979,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	public function test_voting_links_are_sent_only_for_a_category_taking_votes(): void {
 		$id = $this->create_competition();
 
-		$this->assertWPError( $this->workflow->record_voting_links_sent( $id, 'colour' ) );
+		$this->assertWPError( $this->workflow->record_voting_links_sent( $id, array( 'colour' ) ) );
 	}
 
 	public function test_finalising_entries_keeps_the_order_the_ballot_showed(): void {

@@ -5,7 +5,7 @@
  * Reads $data keys: comp_id, category_slug, category_label,
  * total_categories, image_count, prereq_refusal, current_step,
  * steps, open_voting_hint, voting_open_here, open_voting_url,
- * close_voting_url, reset_url, has_votes.
+ * close_voting_url, reset_panel (HTML, empty when Reset isn't offered).
  *
  * @package PhotoCompetitionManager
  */
@@ -29,29 +29,10 @@ $is_ready = '' === $data['prereq_refusal'];
 					</h2>
 				<?php endif; ?>
 
-				<?php if ( $data['current_step'] > 1 || $data['has_votes'] ) : ?>
-					<a href="#" class="photo-comp-reset-toggle">
-						<?php esc_html_e( 'Reset', 'photo-competition-manager' ); ?>
-					</a>
-					<div class="photo-comp-reset-panel" style="display: none;">
-						<p>
-						<?php
-						/* translators: %s: Category name */
-						printf( esc_html__( 'Reset %s back to step 1?', 'photo-competition-manager' ), '<strong>' . esc_html( $data['category_label'] ) . '</strong>' );
-						?>
-						</p>
-						<label>
-							<input type="checkbox" class="photo-comp-reset-clear-votes" />
-							<?php esc_html_e( 'Also clear all votes for this category', 'photo-competition-manager' ); ?>
-						</label>
-						<div class="photo-comp-reset-actions">
-							<a href="<?php echo esc_url( $data['reset_url'] ); ?>" class="button button-small photo-comp-reset-confirm" data-base-url="<?php echo esc_url( $data['reset_url'] ); ?>" data-clear-url="<?php echo esc_url( $data['reset_url'] . '&clear_votes=1' ); ?>">
-								<?php esc_html_e( 'Reset', 'photo-competition-manager' ); ?>
-							</a>
-							<a href="#" class="button button-small button-link photo-comp-reset-cancel"><?php esc_html_e( 'Cancel', 'photo-competition-manager' ); ?></a>
-						</div>
-					</div>
-				<?php endif; ?>
+				<?php
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Pre-escaped partial HTML.
+				echo $data['reset_panel'];
+				?>
 
 				<?php if ( ! $is_ready ) : ?>
 					<div class="notice notice-warning inline photo-comp-prereq-notice">

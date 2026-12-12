@@ -745,7 +745,9 @@ class Competition_Workflow {
 	 *
 	 * Only the slideshow moves are allowed: not started to previewed, voting
 	 * to slideshow shown, and critique to done. Opening and closing voting
-	 * have their own transitions.
+	 * have their own transitions. A stage the competition skips is refused.
+	 *
+	 * @since 0.7.0 Refuses a stage the competition skips.
 	 *
 	 * @param object $competition   Competition row.
 	 * @param string $category_slug Category slug.
@@ -753,7 +755,9 @@ class Competition_Workflow {
 	 * @return true|WP_Error 'unknown_category' or 'wrong_stage'.
 	 */
 	public function can_advance( object $competition, string $category_slug, string $to ) {
-		return $this->require_stage( $competition, $category_slug, array_keys( self::ADVANCES, $to, true ) );
+		$from = in_array( $to, $this->skipped_stages( $competition ), true ) ? array() : array_keys( self::ADVANCES, $to, true );
+
+		return $this->require_stage( $competition, $category_slug, $from );
 	}
 
 	/**
@@ -803,11 +807,75 @@ class Competition_Workflow {
 	/**
 	 * Whether voting may open on a category.
 	 *
+	 * @since 0.7.0 A competition taking several categories at once can open one while another takes votes, and without a preview.
+	 *
 	 * @param object $competition   Competition row.
 	 * @param string $category_slug Category slug.
 	 * @return true|WP_Error
 	 */
 	public function can_open_voting( object $competition, string $category_slug ) {
+		$ready = $this->can_open_voting_in( $competition );
+
+		if ( true !== $ready ) {
+			return $ready;
+		}
+
+		$at_stage = $this->require_stage( $competition, $category_slug, $this->stages_voting_opens_from( $competition ) );
+
+		if ( true !== $at_stage ) {
+			return $at_stage;
+		}
+
+		if ( ! $this->judged_entries( $competition, $category_slug ) ) {
+			return new WP_Error( 'no_images', __( 'That category has no images to vote on.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * The stages a competition's categories never reach. Members of a
+	 * competition taking several categories at once vote from home over days,
+	 * so there's no slideshow for the room before or during voting: no
+	 * Previewed, and no Slideshow shown.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string[]
+	 */
+	public function skipped_stages( object $competition ): array {
+		return Ballots::takes_several_categories( $competition )
+			? array( self::STAGE_PREVIEWED, self::STAGE_SLIDESHOW_SHOWN )
+			: array();
+	}
+
+	/**
+	 * The stages a category can open for voting from: Previewed, and Not
+	 * started too when the competition skips the preview.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string[]
+	 */
+	private function stages_voting_opens_from( object $competition ): array {
+		return in_array( self::STAGE_PREVIEWED, $this->skipped_stages( $competition ), true )
+			? array( self::STAGE_NOT_STARTED, self::STAGE_PREVIEWED )
+			: array( self::STAGE_PREVIEWED );
+	}
+
+	/**
+	 * Whether the competition is in a state to open voting on any category:
+	 * open, ready to start voting, and no category it can't share voting with
+	 * is taking votes.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error
+	 */
+	private function can_open_voting_in( object $competition ) {
 		if ( ! $this->is_open( $competition ) ) {
 			return new WP_Error( 'competition_closed', __( 'This competition is closed, so voting can\'t open.', 'photo-competition-manager' ) );
 		}
@@ -818,21 +886,87 @@ class Competition_Workflow {
 			return $ready;
 		}
 
-		$at_stage = $this->require_stage( $competition, $category_slug, array( self::STAGE_PREVIEWED ) );
+		// Competitions saved before only one could take votes may still overlap, so every open one is checked.
+		foreach ( $this->competitions->all_open() as $other ) {
+			if ( empty( $this->categories_accepting_votes( $other ) ) ) {
+				continue;
+			}
 
-		if ( true !== $at_stage ) {
-			return $at_stage;
-		}
-
-		if ( ! $this->judged_entries( $competition, $category_slug ) ) {
-			return new WP_Error( 'no_images', __( 'That category has no images to vote on.', 'photo-competition-manager' ) );
-		}
-
-		if ( null !== $this->category_accepting_votes() ) {
-			return new WP_Error( 'another_category_voting', __( 'Close voting in the other category first.', 'photo-competition-manager' ) );
+			if ( (int) $other->id !== (int) $competition->id || ! Ballots::takes_several_categories( $competition ) ) {
+				return new WP_Error( 'another_category_voting', __( 'Close voting in the other category first.', 'photo-competition-manager' ) );
+			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether voting may open on every category of a competition taking
+	 * several at once that hasn't been voted on yet. Categories taking votes,
+	 * finished or without entries are left as they are.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'one_category_at_a_time', 'nothing_to_open', or why voting can't open in the competition.
+	 */
+	public function can_open_all_voting( object $competition ) {
+		if ( ! Ballots::takes_several_categories( $competition ) ) {
+			return new WP_Error( 'one_category_at_a_time', __( 'This competition opens voting one category at a time.', 'photo-competition-manager' ) );
+		}
+
+		$ready = $this->can_open_voting_in( $competition );
+
+		if ( true !== $ready ) {
+			return $ready;
+		}
+
+		if ( empty( $this->categories_to_open( $competition ) ) ) {
+			return new WP_Error( 'nothing_to_open', __( 'Every category with entries is already taking votes or finished, so there\'s nothing left to open.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * The categories that haven't been voted on yet and have entries, so
+	 * voting can open on them. One taking votes or finished is left alone,
+	 * and so is one without entries.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return array<int, string> Category slugs.
+	 */
+	public function categories_to_open( object $competition ): array {
+		return array_values(
+			array_filter(
+				$this->category_slugs( $competition ),
+				fn( string $slug ) => ! $this->has_voting_started( $competition, $slug ) && ! empty( $this->judged_entries( $competition, $slug ) )
+			)
+		);
+	}
+
+	/**
+	 * Open voting on every category of a competition taking several at once.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return true|WP_Error See can_open_all_voting().
+	 */
+	public function open_all_voting( int $competition_id ) {
+		return $this->transition(
+			$competition_id,
+			fn( $competition ) => $this->can_open_all_voting( $competition ),
+			function ( array $state, object $competition ) {
+				foreach ( $this->categories_to_open( $competition ) as $slug ) {
+					$state = $this->with_stage( $state, $slug, self::STAGE_VOTING );
+				}
+
+				return $state;
+			}
+		);
 	}
 
 	/**
@@ -876,6 +1010,31 @@ class Competition_Workflow {
 			$competition_id,
 			fn( $competition ) => $this->can_close_voting( $competition, $category_slug ),
 			fn( array $state ) => $this->with_stage( $state, $category_slug, self::STAGE_CRITIQUE )
+		);
+	}
+
+	/**
+	 * Close voting on every category of a competition that is taking votes,
+	 * moving each on to critique.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return true|WP_Error 'nothing_to_close' when no category is taking votes.
+	 */
+	public function close_all_voting( int $competition_id ) {
+		return $this->transition(
+			$competition_id,
+			fn( $competition ) => empty( $this->categories_at_voting( $competition ) )
+				? new WP_Error( 'nothing_to_close', __( 'No category is taking votes, so there\'s nothing to close.', 'photo-competition-manager' ) )
+				: true,
+			function ( array $state, object $competition ) {
+				foreach ( $this->categories_at_voting( $competition ) as $slug ) {
+					$state = $this->with_stage( $state, $slug, self::STAGE_CRITIQUE );
+				}
+
+				return $state;
+			}
 		);
 	}
 
@@ -931,32 +1090,55 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Record that a category's voting links were emailed. Only once while it
-	 * takes votes: sending again would replace the links of members part-way
-	 * through voting. Resetting the category allows it again.
+	 * The competition's categories taking votes whose voting links haven't been emailed.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return array<int, string>
+	 */
+	public function categories_awaiting_links( object $competition ): array {
+		return array_values(
+			array_filter(
+				$this->categories_accepting_votes( $competition ),
+				fn( $slug ) => null === $this->voting_links_sent_at( $competition, $slug )
+			)
+		);
+	}
+
+	/**
+	 * Record that categories' voting links were emailed. Only once per
+	 * category while it takes votes: sending again would replace the links
+	 * of members part-way through voting. Resetting the category allows it again.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Takes a list of categories, recorded together or not at all.
 	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category_slug  Category slug.
+	 * @param int                $competition_id Competition ID.
+	 * @param array<int, string> $category_slugs Category slugs.
 	 * @return true|WP_Error 'not_accepting_votes', or 'voting_links_already_sent'.
 	 */
-	public function record_voting_links_sent( int $competition_id, string $category_slug ) {
+	public function record_voting_links_sent( int $competition_id, array $category_slugs ) {
 		return $this->transition(
 			$competition_id,
-			function ( $competition ) use ( $category_slug ) {
-				if ( ! $this->is_accepting_votes( $competition, $category_slug ) ) {
-					return new WP_Error( 'not_accepting_votes', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
-				}
+			function ( $competition ) use ( $category_slugs ) {
+				foreach ( $category_slugs as $category_slug ) {
+					if ( ! $this->is_accepting_votes( $competition, $category_slug ) ) {
+						return new WP_Error( 'not_accepting_votes', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
+					}
 
-				if ( null !== $this->voting_links_sent_at( $competition, $category_slug ) ) {
-					return new WP_Error( 'voting_links_already_sent', __( 'Voting links for this category have already been sent. Send a link to one member instead.', 'photo-competition-manager' ) );
+					if ( null !== $this->voting_links_sent_at( $competition, $category_slug ) ) {
+						return new WP_Error( 'voting_links_already_sent', __( 'Voting links for this category have already been sent. Send a link to one member instead.', 'photo-competition-manager' ) );
+					}
 				}
 
 				return true;
 			},
-			function ( array $state ) use ( $category_slug ) {
-				$state['links_sent'][ $category_slug ] = utc_time();
+			function ( array $state ) use ( $category_slugs ) {
+				foreach ( $category_slugs as $category_slug ) {
+					$state['links_sent'][ $category_slug ] = utc_time();
+				}
+
 				return $state;
 			}
 		);
@@ -990,13 +1172,17 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Reset every category to not started, and delete all the competition's
-	 * votes and voting tokens. Uploads and results stay as they are.
+	 * Reset every category to not started, and by default delete all the
+	 * competition's votes and voting tokens. Uploads and results stay as
+	 * they are.
 	 *
-	 * @param int $competition_id Competition ID.
+	 * @since 0.7.0 Can keep the votes.
+	 *
+	 * @param int  $competition_id Competition ID.
+	 * @param bool $clear_votes    Whether to delete the votes and voting tokens.
 	 * @return true|WP_Error
 	 */
-	public function reset_competition( int $competition_id ) {
+	public function reset_competition( int $competition_id, bool $clear_votes = true ) {
 		$result = $this->transition(
 			$competition_id,
 			fn() => true,
@@ -1007,7 +1193,7 @@ class Competition_Workflow {
 			}
 		);
 
-		if ( true === $result ) {
+		if ( true === $result && $clear_votes ) {
 			$this->votes->delete_by_competition( $competition_id );
 			$this->voting_tokens->delete_by_competition( $competition_id );
 		}
@@ -1059,23 +1245,20 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * The one category in the club accepting votes, if any.
+	 * The competition with categories accepting votes, if any.
 	 *
-	 * Only one category can accept votes at a time, across all competitions.
-	 * Competitions saved before only one could be open may still overlap, so
-	 * every open competition is checked.
+	 * Only one competition takes votes at a time. Competitions saved before
+	 * that rule may still overlap, so every open competition is checked and
+	 * the first found is returned.
 	 *
-	 * @return array{competition: object, category: string}|null
+	 * @since 0.7.0 Replaces category_accepting_votes(), as several of its categories can take votes.
+	 *
+	 * @return object|null Competition row; categories_accepting_votes() lists its open categories.
 	 */
-	public function category_accepting_votes(): ?array {
+	public function competition_accepting_votes(): ?object {
 		foreach ( $this->competitions->all_open() as $competition ) {
-			$categories = $this->categories_accepting_votes( $competition );
-
-			if ( ! empty( $categories ) ) {
-				return array(
-					'competition' => $competition,
-					'category'    => $categories[0],
-				);
+			if ( ! empty( $this->categories_accepting_votes( $competition ) ) ) {
+				return $competition;
 			}
 		}
 
@@ -1089,10 +1272,19 @@ class Competition_Workflow {
 	 * @return array<int, string>
 	 */
 	public function categories_accepting_votes( object $competition ): array {
-		if ( ! $this->is_open( $competition ) ) {
-			return array();
-		}
+		return $this->is_open( $competition ) ? $this->categories_at_voting( $competition ) : array();
+	}
 
+	/**
+	 * The categories at a voting stage, whether or not the competition is
+	 * still open: voting can be closed after the close date.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string[] Category slugs.
+	 */
+	public function categories_at_voting( object $competition ): array {
 		$voting = array_filter(
 			$this->state( $competition )['stages'],
 			fn( $stage ) => in_array( $stage, self::VOTING_STAGES, true )

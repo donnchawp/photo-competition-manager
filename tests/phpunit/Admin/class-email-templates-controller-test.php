@@ -237,7 +237,7 @@ class Email_Templates_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_a_button_label_with_a_quote_is_unchanged_when_posted_without_entities(): void {
 		$translate = static function ( $translation, $text ) {
-			return 'Vote now' === $text ? "Don't wait, vote" : $translation;
+			return 'Go to the voting page' === $text ? "Don't wait, vote" : $translation;
 		};
 		$locale = static function () {
 			return 'xx_QUOTE';
@@ -248,8 +248,8 @@ class Email_Templates_Controller_Test extends Admin_Controller_Test_Case {
 
 		$form = $this->unchanged_form();
 		// The editor posts the quote as a plain character, not as the default's entity.
-		$this->assertStringContainsString( 'Don&#039;t wait, vote', $form['voting_link']['body'] );
-		$form['voting_link']['body'] = str_replace( '&#039;', "'", $form['voting_link']['body'] );
+		$this->assertStringContainsString( 'Don&#039;t wait, vote', $form['voting_opened']['body'] );
+		$form['voting_opened']['body'] = str_replace( '&#039;', "'", $form['voting_opened']['body'] );
 		$this->save_form( $form );
 		remove_filter( 'gettext', $translate, 10 );
 		remove_filter( 'determine_locale', $locale );

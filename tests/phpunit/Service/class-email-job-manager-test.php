@@ -742,10 +742,10 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$competition = $competitions->find( $competition_id );
 		$voted       = $this->seed_member( 'voted@example.com' );
 		$waiting     = $this->seed_member( 'waiting@example.com' );
-		$job_id      = $this->manager->create_job( 'voting_link', $competition_id, array( $voted, $waiting ), array( 'category' => 'colour' ) );
+		$job_id      = $this->manager->create_job( 'voting_link', $competition_id, array( $voted, $waiting ), array( 'categories' => array( 'colour' ) ) );
 
 		// One member votes, with a link they asked for, before the job gets to them.
-		( new Voting_Link_Service() )->send_requested( $competition, $this->members->find( $voted ), 'colour', 'https://example.com/vote/' );
+		( new Voting_Link_Service() )->send_requested( $competition, $this->members->find( $voted ), 'https://example.com/vote/' );
 		preg_match( '/token=([0-9a-f]{64})/', $this->bodies['voted@example.com'], $matches );
 		$ballots = new Ballots();
 		$ballots->cast( $competition, 'colour', $ballots->link_voter( $competition, $matches[1] ), array( $entry_id => 9 ) );
