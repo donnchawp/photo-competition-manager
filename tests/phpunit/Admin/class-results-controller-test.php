@@ -92,32 +92,31 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->competitions = new Competitions_Repository();
 		$this->images       = new Images_Repository();
 		$this->members      = new Members_Repository();
-		$votes              = new Votes_Repository();
-
-		$analytics   = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
-		$ranking     = new Results_Ranking( $this->images, $votes, $this->members );
-		$email       = new Email_Service();
-		$job_manager = new Email_Job_Manager(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			$email
-		);
-
-		$this->controller = new Results_Controller(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			$job_manager
-		);
+		$this->controller   = $this->build_controller();
 
 		$this->competition_id = $this->create_competition();
+	}
+
+	/**
+	 * Build the controller on this test's repositories.
+	 *
+	 * @param Recorded_Results_Repository|null $record Where results are recorded; the real table by default.
+	 * @return Results_Controller
+	 */
+	private function build_controller( ?Recorded_Results_Repository $record = null ): Results_Controller {
+		$votes     = new Votes_Repository();
+		$analytics = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
+		$ranking   = new Results_Ranking( $this->images, $votes, $this->members, null, null, $record );
+
+		return new Results_Controller(
+			$this->competitions,
+			$this->images,
+			$this->members,
+			$votes,
+			$analytics,
+			$ranking,
+			new Email_Job_Manager( $this->competitions, $this->images, $this->members, $votes, $analytics, $ranking, new Email_Service() )
+		);
 	}
 
 	/**
@@ -1153,8 +1152,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_grades_panel_says_when_the_results_could_not_be_recorded(): void {
 		$this->seed_member_with_image( $this->competition_id, 'colour' );
-		$votes   = new Votes_Repository();
-		$record  = new class() extends Recorded_Results_Repository {
+		$record = new class() extends Recorded_Results_Repository {
 			/**
 			 * Refuse to record.
 			 *
@@ -1165,17 +1163,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 				return new WP_Error( 'record_failed', 'The disk is full.' );
 			}
 		};
-		$ranking = new Results_Ranking( $this->images, $votes, $this->members, null, null, $record );
-		$analytics        = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
-		$this->controller = new Results_Controller(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			new Email_Job_Manager( $this->competitions, $this->images, $this->members, $votes, $analytics, $ranking, new Email_Service() )
-		);
+		$this->controller = $this->build_controller( $record );
 
 		$this->assertStringContainsString( 'The disk is full.', $this->render_screen( $this->competition_id ) );
 	}

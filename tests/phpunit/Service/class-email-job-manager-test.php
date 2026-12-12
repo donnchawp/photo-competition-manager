@@ -223,9 +223,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
 		$this->assertArrayHasKey( 'ungraded@example.com', $this->bodies );
-		$this->assertStringContainsString( 'Final Score:', $this->bodies['ungraded@example.com'] );
-		$this->assertStringNotContainsString( 'Rank:', $this->bodies['ungraded@example.com'] );
-		$this->assertStringContainsString( 'Rank:', $this->bodies['graded@example.com'] );
+		$this->assertArrayHasKey( 'graded@example.com', $this->bodies );
 	}
 
 	public function test_results_email_shows_the_entrys_vote_statistics(): void {

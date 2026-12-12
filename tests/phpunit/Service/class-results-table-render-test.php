@@ -11,6 +11,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
@@ -162,6 +163,19 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		// Only the colour entry has a thumbnail on disk.
 		$this->assertSame( 1, preg_match_all( '/<img /', $html ) );
 		$this->assertStringContainsString( '/colour/ada-colour-thumb.jpg', $html );
+	}
+
+	public function test_results_table_for_an_ungraded_member_leaves_out_the_rank(): void {
+		// A grade the club no longer lists puts the entry in the ungraded group.
+		$member = Member_Fixtures::insert_with_grade( 'Ada', 'ada@example.com', 'retired' );
+		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
+		$this->vote( 'colour', $colour, 'Judge A', 9, '2026-01-01 10:00:00' );
+		$this->vote( 'colour', $colour, 'Judge B', 6, '2026-01-01 10:01:00' );
+
+		$text = wp_strip_all_tags( $this->results_table_for( $member ) );
+
+		$this->assertStringContainsString( 'Final Score: 15', preg_replace( '/\s+/', ' ', $text ) );
+		$this->assertStringNotContainsString( 'Rank:', $text );
 	}
 
 	public function test_detailed_results_in_judged_competition_show_total_only(): void {
