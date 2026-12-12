@@ -84,11 +84,19 @@ class Email_Service {
 		$html_tags   = array_keys( $types, 'html', true );
 
 		// Tags are filled in after wpautop(), so an HTML value isn't reformatted.
-		// An HTML tag on its own line comes out of wpautop() as a paragraph,
-		// which it would be invalid inside, so that paragraph is unwrapped.
-		$body = $this->sendable_body( $template['body'] );
+		// An HTML value can't go inside a paragraph, so the paragraph an HTML tag
+		// is in is split around it, and dropped when the tag is all it holds.
+		// One with other markup is left alone, rather than split through it.
+		$body = $this->sendable_body( $this->with_replacing_tags( $kind, $template['body'] ) );
 		foreach ( $html_tags as $tag ) {
-			$body = preg_replace( '#<p[^>]*>\s*' . preg_quote( $tag, '#' ) . '\s*</p>#', $tag, $body );
+			$body = preg_replace_callback(
+				'#<p(\s[^>]*)?>([^<]*)' . preg_quote( $tag, '#' ) . '([^<]*)</p>#',
+				static function ( array $m ) use ( $tag ): string {
+					$wrap = static fn( string $text ): string => '' === trim( $text ) ? '' : '<p' . $m[1] . '>' . trim( $text ) . '</p>';
+					return $wrap( $m[2] ) . $tag . $wrap( $m[3] );
+				},
+				$body
+			);
 		}
 
 		$filled = array();
@@ -192,6 +200,36 @@ class Email_Service {
 
 		return sanitize_text_field( $subject ) === sanitize_text_field( $definition['subject'] )
 			&& $comparable( $body ) === $comparable( $definition['body'] );
+	}
+
+	/**
+	 * A saved body with each tag that replaced an older one put in, for a
+	 * template saved before the new tag existed. A link button for the old
+	 * tag becomes the new tag, and so does the old tag on its own; without
+	 * either, the new tag goes last. Sentences of the old default body that
+	 * no longer hold are reworded.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $kind Email kind.
+	 * @param string $body Template body.
+	 * @return string
+	 */
+	private function with_replacing_tags( string $kind, string $body ): string {
+		foreach ( Email_Kinds::tags( $kind ) as $tag => $definition ) {
+			if ( empty( $definition['replaces'] ) || false !== strpos( $body, $tag ) ) {
+				continue;
+			}
+
+			$replaced = preg_replace( '#<a\b[^>]*\bhref=(["\'])' . preg_quote( $definition['replaces'], '#' ) . '\1[^>]*>.*?</a>#is', $tag, $body, -1, $count );
+			if ( ! $count ) {
+				$replaced = str_replace( $definition['replaces'], $tag, $body, $count );
+			}
+			$body = $count ? $replaced : $body . "\n\n" . $tag;
+			$body = strtr( $body, $definition['rewords'] ?? array() );
+		}
+
+		return $body;
 	}
 
 	/**

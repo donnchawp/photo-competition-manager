@@ -212,7 +212,6 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$_POST['photo_competition_voting_nonce']         = $nonce;
 		$_REQUEST['photo_competition_voting_nonce']      = $nonce;
 		$_POST['member_email']                           = $email;
-		$_POST['category']                               = 'colour';
 
 		return $this->shortcode->render();
 	}
@@ -297,7 +296,6 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$html = $this->request_token( 'active@example.com', 'stale' );
 
 		$this->assertStringContainsString( 'value="active@example.com"', $html );
-		$this->assertMatchesRegularExpression( '/<option value="colour"\s*selected/', $html, 'the category picked' );
 
 		$this->request_token( 'active@example.com' );
 		$this->assertSame( 1, $this->mail_count );
@@ -725,7 +723,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( $permalink, $this->check_open_url( $html ) );
 
 		unset( $_GET['token'] );
-		$this->assertStringContainsString( '<option value="mono">', $this->shortcode->render() );
+		$this->assertStringContainsString( 'photo_competition_request_voting_token', $this->shortcode->render() );
 	}
 
 	public function test_check_open_button_has_no_token_without_one(): void {
@@ -813,6 +811,43 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'name="category" value="colour"', $html );
 		$this->assertStringNotContainsString( 'colour-entrant', $html );
 		$this->assertStringNotContainsString( 'photo_competition_request_voting_token', $html );
+	}
+
+	public function test_a_judge_who_scored_one_open_category_is_shown_the_next(): void {
+		$token    = $this->make_judged_with_judge();
+		$repo     = new Competitions_Repository();
+		$settings = json_decode( $this->competition->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$repo->update( (int) $this->competition->id, array( 'settings' => $settings ) );
+		$this->set_open_categories( array( 'colour', 'mono' ) );
+		$this->view_page();
+
+		$this->assertStringContainsString( 'ballot=cast', $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 5 ) ) );
+
+		$_POST = array();
+		$html  = $this->shortcode->render();
+		$this->assertStringContainsString( 'name="category" value="mono"', $html );
+		$this->assertStringContainsString( 'ballot=cast', $this->submit_judge_ballot( $token, 'mono', array( $this->images['mono'] => 5 ) ) );
+		$this->assertSame( 2, $this->vote_count() );
+	}
+
+	public function test_a_judge_is_told_which_open_categories_wait_after_this_one(): void {
+		$token    = $this->make_judged_with_judge();
+		$repo     = new Competitions_Repository();
+		$settings = json_decode( $this->competition->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$repo->update( (int) $this->competition->id, array( 'settings' => $settings ) );
+		$this->set_open_categories( array( 'colour', 'mono' ) );
+		$this->view_page();
+		$_GET['judge'] = $token;
+
+		$this->assertStringContainsString( 'Mono', $this->shortcode->render() );
+
+		$this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 5 ) );
+		$_POST = array();
+		$this->assertStringNotContainsString( 'Colour', $this->shortcode->render() );
 	}
 
 	public function test_judge_page_uses_scoring_wording_and_member_page_keeps_voting_wording(): void {

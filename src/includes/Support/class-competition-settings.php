@@ -186,6 +186,7 @@ class Competition_Settings {
 				'password'            => '',
 				'click_image_to_zoom' => false, // Whether images are clickable to open full-size in voting form.
 				'ui_type'             => 'default',
+				'several_categories'  => false, // Whether several categories can take votes at once.
 			),
 			'slideshow'       => array(
 				'duration_seconds'    => 10,
@@ -654,6 +655,17 @@ class Competition_Settings {
 	 */
 	public static function grade_labels(): array {
 		return array_column( self::club_grades(), 'label', 'slug' );
+	}
+
+	/**
+	 * A competition's categories as slug => label.
+	 *
+	 * @since 0.7.0
+	 * @param array<string, mixed> $settings Parsed competition settings.
+	 * @return array<string, string>
+	 */
+	public static function category_labels( array $settings ): array {
+		return array_column( self::get_categories( $settings ), 'label', 'slug' );
 	}
 
 	/**
