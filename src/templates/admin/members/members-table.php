@@ -129,7 +129,7 @@ foreach ( $data['rows'] as $member_row ) {
 		$actions[] = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( $member_row->voting_link_url ),
-			esc_html__( 'Send Voting Link', 'photo-competition-manager' )
+			esc_html__( 'Send Voting Links', 'photo-competition-manager' )
 		);
 	}
 

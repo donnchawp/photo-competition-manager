@@ -182,7 +182,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * @return array{0:int,1:int,2:int} Competition, Ann and Bob IDs.
 	 */
 	private function seed_fee_competition( string $fee ): array {
-		$comp_id = $this->competitions->create(
+		$comp_id  = $this->competitions->create(
 			array(
 				'type_id'    => Type_Fixtures::id(),
 				'title'      => 'Spring Show',
@@ -346,9 +346,9 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_render_step_durations_come_from_the_competition(): void {
 		update_option( 'photo_comp_default_settings', Competition_Settings::encode( array( 'slideshow' => array( 'preview_duration' => 77 ) ) ) );
-		$comp_id = $this->competitions->create(
+		$comp_id   = $this->competitions->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Spring Show',
 				'slug'     => 'spring-show',
 				'settings' => array(
@@ -515,7 +515,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$comp_id   = $this->competitions->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Spring Show',
 				'slug'     => 'spring-show',
 				'settings' => array(
@@ -672,11 +672,89 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'action=email_voting_links', str_replace( '&#038;', '&amp;', $html ) );
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
 
-		( new Competition_Workflow() )->record_voting_links_sent( $comp_id, 'colour' );
+		( new Competition_Workflow() )->record_voting_links_sent( $comp_id, array( 'colour' ) );
 		$html = $this->render_html();
 
 		$this->assertStringNotContainsString( 'action=email_voting_links', str_replace( '&#038;', '&amp;', $html ) );
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
+	}
+
+	/**
+	 * A competition taking several categories at once runs as one list of
+	 * steps: open voting in every category, close it in every category, then
+	 * critique each one. There are no category tabs and no slideshow before
+	 * the critique, and a category without entries is left out.
+	 */
+	public function test_a_competition_taking_several_categories_runs_as_one_list_of_steps(): void {
+		$comp_id = $this->competitions->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'Several Show',
+				'slug'     => 'several-show',
+				'settings' => array(
+					'categories' => array(
+						array(
+							'slug'  => 'colour',
+							'label' => 'Colour',
+						),
+						array(
+							'slug'  => 'mono',
+							'label' => 'Mono',
+						),
+						array(
+							'slug'  => 'nature',
+							'label' => 'Nature',
+						),
+					),
+					'voting'     => array( 'several_categories' => true ),
+				),
+			)
+		);
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 1, array() );
+		Entry_Fixtures::insert_entry( $comp_id, 'mono', 2, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+
+		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
+
+		$this->assertStringNotContainsString( 'photo-comp-category-tabs', $html );
+		$this->assertStringNotContainsString( 'action=open_category_voting', $html );
+		$this->assertSame( 3, preg_match_all( '/class="photo-comp-step\b/', $html ) );
+		$this->assertSame( 1, substr_count( $html, 'action=open_all_voting' ), 'Opening is a step, not also a status bar button.' );
+		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=open_all_voting/s', $html );
+		$this->assertStringNotContainsString( 'photo-comp-reset-toggle', $html );
+
+		$workflow->open_all_voting( $comp_id );
+		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
+
+		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=close_all_voting/s', $html );
+		$this->assertStringNotContainsString( 'action=close_category_voting', $html );
+		$this->assertSame( 2, substr_count( $html, 'photo-comp-voting-dot' ) );
+		$this->assertStringContainsString( 'action=reset_all_voting', $html );
+
+		$workflow->close_all_voting( $comp_id );
+		$html = $this->render_html();
+
+		$this->assertSame( array( 'colour', 'mono' ), $this->critique_buttons( $html ) );
+
+		$workflow->advance( $comp_id, 'colour', Competition_Workflow::STAGE_DONE );
+
+		$this->assertSame( array( 'mono' ), $this->critique_buttons( $this->render_html() ) );
+	}
+
+	/**
+	 * The categories offered a critique on the page, and each one's Done
+	 * button that finishes it.
+	 *
+	 * @param string $html Rendered page.
+	 * @return array<int, string> Category slugs, in page order.
+	 */
+	private function critique_buttons( string $html ): array {
+		preg_match_all( '/class="[^"]*photo-competition-manager-start-slideshow[^"]*"[^>]*data-category="([^"]+)"/', $html, $starts );
+		preg_match_all( '/class="[^"]*photo-comp-continue-step[^"]*"[^>]*data-category="([^"]+)"\s+data-next-step="6"/', $html, $done );
+		$this->assertSame( $starts[1], $done[1], 'Each category with a critique has a button to finish it.' );
+
+		return $starts[1];
 	}
 
 	public function test_render_offers_no_voting_links_when_members_vote_with_the_password(): void {
@@ -694,8 +772,8 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * results are published, so they work while the club's results are private.
 	 */
 	public function test_render_results_buttons_carry_the_share_link(): void {
-		$hash    = '0123456789abcdef0123456789abcdef';
-		$comp_id = $this->competitions->create(
+		$hash      = '0123456789abcdef0123456789abcdef';
+		$comp_id   = $this->competitions->create(
 			array(
 				'type_id'    => Type_Fixtures::id(),
 				'title'      => 'Spring Show',
@@ -916,7 +994,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	private function seed_judged_competition(): int {
 		$comp_id   = $this->competitions->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Judged Show',
 				'slug'     => 'judged-show',
 				'settings' => array(
