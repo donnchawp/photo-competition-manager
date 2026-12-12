@@ -161,12 +161,24 @@ class Voting_Controller {
 					'nonce'  => fn() => 'photo_competition_hide_results_' . $this->query_int( 'competition' ),
 					'handle' => fn() => $this->handle_hide_results( $focus ),
 				),
+				'open_all_voting'       => array(
+					'nonce'  => fn() => 'photo_competition_open_all_voting_' . $this->query_int( 'competition' ),
+					'handle' => fn() => $this->handle_open_all_voting( $focus ),
+				),
+				'close_all_voting'      => array(
+					'nonce'  => fn() => 'photo_competition_close_all_voting_' . $this->query_int( 'competition' ),
+					'handle' => fn() => $this->handle_close_all_voting( $focus ),
+				),
+				'reset_all_voting'      => array(
+					'nonce'  => fn() => 'photo_competition_reset_all_voting_' . $this->query_int( 'competition' ),
+					'handle' => fn() => $this->handle_reset_all_voting( $focus ),
+				),
 				'email_voting_links'    => array(
-					'nonce'  => fn() => 'photo_competition_email_voting_links_' . $this->query_int( 'competition' ) . '_' . $this->query_text( 'category' ),
+					'nonce'  => fn() => 'photo_competition_email_voting_links_' . $this->query_int( 'competition' ),
 					'handle' => fn() => $this->handle_email_voting_links( $focus ),
 				),
 				'send_voting_link'      => array(
-					'nonce'  => fn() => 'photo_competition_send_voting_link_' . $this->query_int( 'competition' ) . '_' . $this->query_text( 'category' ),
+					'nonce'  => fn() => 'photo_competition_send_voting_link_' . $this->query_int( 'competition' ),
 					'handle' => fn() => $this->handle_send_voting_link( $focus ),
 				),
 			)
@@ -189,32 +201,78 @@ class Voting_Controller {
 			'voting_opened',
 			__( 'Voting opened successfully.', 'photo-competition-manager' ),
 			$focus,
-			function () use ( $competition ) {
-				return $this->queue_voting_opened_notifications( $competition );
-			}
+			$this->voting_opened_notifier( $competition )
 		);
 	}
 
 	/**
-	 * Email every member who may enter, and so vote, their link for a category taking votes.
+	 * Open voting in every category of a competition taking several at once,
+	 * and notify members.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $focus Focus-panel key to preserve across the redirect.
+	 * @return void
+	 */
+	private function handle_open_all_voting( string $focus ): void {
+		$competition_id = $this->query_int( 'competition' );
+		$competition    = $this->load_competition_or_fail( $competition_id );
+
+		$this->finish_voting_update(
+			$this->workflow->open_all_voting( $competition_id ),
+			'voting_opened',
+			__( 'Voting opened in every category.', 'photo-competition-manager' ),
+			$focus,
+			$this->voting_opened_notifier( $competition )
+		);
+	}
+
+	/**
+	 * What to do once voting opens: tell members, but only when none of the
+	 * competition's categories was taking votes. The voting page lists every
+	 * open category, so one opened alongside needs no second email.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row, as it was before voting opened.
+	 * @return callable|null
+	 */
+	private function voting_opened_notifier( object $competition ): ?callable {
+		if ( ! empty( $this->workflow->categories_accepting_votes( $competition ) ) ) {
+			return null;
+		}
+
+		return function () use ( $competition ) {
+			return $this->queue_voting_opened_notifications( $competition );
+		};
+	}
+
+	/**
+	 * Email every member who may enter, and so vote, their links for the
+	 * open categories whose links haven't been emailed yet: one email each.
 	 * Only once per category: a second send would replace the links of
 	 * members part-way through voting.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Covers every open category.
 	 *
 	 * @param string $focus Focus-panel key to preserve across the redirect.
 	 * @return void
 	 */
 	private function handle_email_voting_links( string $focus ): void {
 		$competition_id = $this->query_int( 'competition' );
-		$category_slug  = $this->query_text( 'category' );
 		$competition    = $this->load_competition_or_fail( $competition_id );
 
 		if ( '' === Competition_Settings::page_url( 'voting_page', $competition ) ) {
 			$this->fail_voting( 'no_voting_page', __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) );
 		}
 
-		$member_ids = array_map( 'intval', wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $competition, $category_slug ), 'id' ) );
+		$categories = $this->workflow->categories_awaiting_links( $competition );
+		if ( empty( $categories ) ) {
+			$this->fail_voting( 'voting_links_already_sent', __( 'Voting links for the open categories have already been sent. Send a link to one member instead.', 'photo-competition-manager' ) );
+		}
+
+		$member_ids = array_map( 'intval', wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $competition, $categories ), 'id' ) );
 
 		// With nobody to email, the button stays for when there is.
 		if ( empty( $member_ids ) ) {
@@ -222,12 +280,12 @@ class Voting_Controller {
 		}
 
 		$this->finish_voting_update(
-			$this->workflow->record_voting_links_sent( $competition_id, $category_slug ),
+			$this->workflow->record_voting_links_sent( $competition_id, $categories ),
 			'voting_links_queued',
 			__( 'Voting links are being emailed to members who may vote.', 'photo-competition-manager' ),
 			$focus,
-			function () use ( $competition, $category_slug, $member_ids ) {
-				$job_id = $this->email_jobs->queue( 'voting_link', (int) $competition->id, $member_ids, array( 'category' => $category_slug ) );
+			function () use ( $competition, $categories, $member_ids ) {
+				$job_id = $this->email_jobs->queue( 'voting_link', (int) $competition->id, $member_ids, array( 'categories' => $categories ) );
 
 				return $job_id ? $job_id : null;
 			}
@@ -235,22 +293,22 @@ class Voting_Controller {
 	}
 
 	/**
-	 * Email one member a new link for a category taking votes, when theirs
-	 * never arrived.
+	 * Email one member new links for the categories taking votes, when
+	 * theirs never arrived.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Covers every open category.
 	 *
 	 * @param string $focus Focus-panel key to preserve across the redirect.
 	 * @return void
 	 */
 	private function handle_send_voting_link( string $focus ): void {
 		$competition_id = $this->query_int( 'competition' );
-		$category_slug  = $this->query_text( 'category' );
 		$competition    = $this->load_competition_or_fail( $competition_id );
 		$member         = $this->members->find( $this->query_int( 'member' ) );
 
 		$result = $member
-			? ( new Voting_Link_Service( $this->competitions, $this->members ) )->send_from_admin( $competition, $member, $category_slug )
+			? ( new Voting_Link_Service( $this->competitions, $this->members ) )->send_from_admin( $competition, $member, $this->workflow->categories_accepting_votes( $competition ) )
 			: new \WP_Error( 'member_not_found', __( 'Member not found.', 'photo-competition-manager' ) );
 
 		$this->finish_voting_update(
@@ -277,6 +335,52 @@ class Voting_Controller {
 			$this->workflow->close_voting( $competition_id, $category_slug ),
 			'voting_closed',
 			__( 'Voting closed successfully.', 'photo-competition-manager' ),
+			$focus
+		);
+	}
+
+	/**
+	 * Close voting in every category of the competition taking votes.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $focus Focus-panel key to preserve across the redirect.
+	 * @return void
+	 */
+	private function handle_close_all_voting( string $focus ): void {
+		$competition_id = $this->query_int( 'competition' );
+		$this->load_competition_or_fail( $competition_id );
+
+		$this->finish_voting_update(
+			$this->workflow->close_all_voting( $competition_id ),
+			'voting_closed',
+			__( 'Voting closed in every category.', 'photo-competition-manager' ),
+			$focus
+		);
+	}
+
+	/**
+	 * Reset every category of the competition back to the first step,
+	 * optionally clearing all its votes and tokens.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $focus Focus-panel key to preserve across the redirect.
+	 * @return void
+	 */
+	private function handle_reset_all_voting( string $focus ): void {
+		$competition_id = $this->query_int( 'competition' );
+		$clear_votes    = 1 === $this->query_int( 'clear_votes' );
+		$this->load_competition_or_fail( $competition_id );
+
+		$message = $clear_votes
+			? __( 'Every category reset to step 1 and all votes cleared.', 'photo-competition-manager' )
+			: __( 'Every category reset to step 1. Existing votes were kept.', 'photo-competition-manager' );
+
+		$this->finish_voting_update(
+			$this->workflow->reset_competition( $competition_id, $clear_votes ),
+			'category_reset',
+			$message,
 			$focus
 		);
 	}
@@ -547,31 +651,18 @@ class Voting_Controller {
 			$top3_page    = Competition_Settings::share_url( $active_competition, 'top3_page' );
 		}
 
-		// Find the category accepting votes, checking the current competition
-		// first, since that's the voting members can reach. Only one
-		// category in the club can accept votes, but competitions saved
-		// before that rule may still overlap.
-		$voting_open_globally = false;
-		$open_competition_id  = null;
-		$open_category_slug   = null;
-		$open_here            = $this->workflow->categories_accepting_votes( $active_competition );
-		$open                 = ! empty( $open_here )
-			? array(
-				'competition' => $active_competition,
-				'category'    => $open_here[0],
-			)
-			: $this->workflow->category_accepting_votes();
+		// Find the competition taking votes, checking the current one first,
+		// since that's the voting members can reach. Only one competition
+		// takes votes, but competitions saved before that rule may still overlap.
+		$open_here          = $this->workflow->categories_accepting_votes( $active_competition );
+		$voting_competition = ! empty( $open_here ) ? $active_competition : $this->workflow->competition_accepting_votes();
 
-		if ( $open ) {
-			$voting_open_globally = true;
-			$open_competition_id  = (int) $open['competition']->id;
-			$open_category_slug   = $open['category'];
-
-			if ( $open_competition_id !== (int) $active_competition->id ) {
-				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-				echo $this->render_template( 'admin/voting/notice-voting-open-elsewhere.php', array( 'title' => ( new Competition_Labels() )->title_for_everyone( $open['competition'] ) ) );
-			}
+		if ( $voting_competition && (int) $voting_competition->id !== (int) $active_competition->id ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_template( 'admin/voting/notice-voting-open-elsewhere.php', array( 'title' => ( new Competition_Labels() )->title_for_everyone( $voting_competition ) ) );
 		}
+
+		$voting_open_globally = null !== $voting_competition;
 
 		// Build list of the competition's categories with images.
 		$image_counts   = array_count_values( wp_list_pluck( $images, 'category' ) );
@@ -619,10 +710,10 @@ class Voting_Controller {
 			}
 		}
 
-		// Try voting open category.
-		if ( ! $active_category_data && (int) $active_competition->id === $open_competition_id ) {
+		// Try the first category taking votes.
+		if ( ! $active_category_data && ! empty( $open_here ) ) {
 			foreach ( $all_categories as $cat_data ) {
-				if ( ( $cat_data['category']['slug'] ?? '' ) === $open_category_slug ) {
+				if ( ( $cat_data['category']['slug'] ?? '' ) === $open_here[0] ) {
 					$active_category_data = $cat_data;
 					break;
 				}
@@ -640,9 +731,15 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_competition_status_bar( $active_competition );
 
-		// Render category tabs (attached to the workflow card postbox).
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_category_tabs( $all_categories, $current_key, $voting_open_globally, $open_competition_id, $open_category_slug );
+		// A competition taking several categories at once runs as one list of
+		// steps for all of them, so it has no tabs.
+		$as_one = Ballots::takes_several_categories( $active_competition );
+
+		if ( ! $as_one ) {
+			// Render category tabs (attached to the workflow card postbox).
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_category_tabs( $all_categories, $current_key, $open_here );
+		}
 
 		// Check completion: all categories must have completed critique (step 6).
 		$all_complete = true;
@@ -657,16 +754,22 @@ class Voting_Controller {
 		if ( $all_complete && ! $voting_open_globally ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_competition_complete( $active_competition, $all_categories, $active_settings, $results_page, $top3_page );
+		} elseif ( $as_one ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_competition_steps( $active_competition, $all_categories, $active_settings, $open_here );
 		} else {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ) );
 		}
 
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_judges_progress( $active_competition, $open_here[0] ?? '' );
+		// Judges' progress for every category taking votes.
+		foreach ( $open_here as $progress_slug ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_judges_progress( $active_competition, $progress_slug );
+		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo $this->render_voting_links( $active_competition, $open_here[0] ?? '', $current_key );
+		echo $this->render_voting_links( $active_competition, $open_here, $current_key );
 
 		// Render Quick Actions.
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
@@ -717,47 +820,53 @@ class Voting_Controller {
 	}
 
 	/**
-	 * Render the voting links card: email every voter their link for the
-	 * category taking votes, once, and send one member a new link.
+	 * Render the voting links card: email every voter their links for the
+	 * categories taking votes, once per category, and send one member new links.
 	 *
 	 * Only a competition whose members vote with emailed links, with a
 	 * category accepting votes, shows it.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Covers every category taking votes.
 	 *
-	 * @param object $competition   Competition row.
-	 * @param string $category_slug Slug of the category accepting votes, or ''.
-	 * @param string $focus         Focus-panel key to come back to.
+	 * @param object             $competition Competition row.
+	 * @param array<int, string> $open        Slugs of the categories accepting votes.
+	 * @param string             $focus       Focus-panel key to come back to.
 	 * @return string
 	 */
-	private function render_voting_links( object $competition, string $category_slug, string $focus ): string {
-		if ( '' === $category_slug || ! Ballots::votes_by_link( $competition ) ) {
+	private function render_voting_links( object $competition, array $open, string $focus ): string {
+		if ( empty( $open ) || ! Ballots::votes_by_link( $competition ) ) {
 			return '';
 		}
 
-		$category       = Competition_Settings::find_category( Competition_Settings::parse( $competition->settings ), $category_slug );
-		$category_label = (string) ( $category['label'] ?? $category_slug );
-
+		$labels         = Competition_Settings::category_labels( Competition_Settings::parse( $competition->settings ) );
 		$competition_id = (int) $competition->id;
-		$sent_at        = $this->workflow->voting_links_sent_at( $competition, $category_slug );
-		$email_all_url  = null === $sent_at
-			? wp_nonce_url(
+		$unsent         = $this->workflow->categories_awaiting_links( $competition );
+		$email_all_url  = empty( $unsent )
+			? ''
+			: wp_nonce_url(
 				add_query_arg(
 					array(
 						'page'        => 'photo-competition-manager-voting',
 						'action'      => 'email_voting_links',
 						'competition' => $competition_id,
-						'category'    => $category_slug,
 						'focus'       => $focus,
 					),
 					admin_url( 'admin.php' )
 				),
-				'photo_competition_email_voting_links_' . $competition_id . '_' . $category_slug
-			)
-			: '';
+				'photo_competition_email_voting_links_' . $competition_id
+			);
+
+		$sent = array();
+		foreach ( array_diff( $open, $unsent ) as $slug ) {
+			$sent[] = array(
+				'label'   => (string) ( $labels[ $slug ] ?? $slug ),
+				'sent_at' => $this->format_datetime( $this->workflow->voting_links_sent_at( $competition, $slug ) ),
+			);
+		}
 
 		$members = array();
-		foreach ( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $competition, $category_slug ) as $member ) {
+		foreach ( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $competition, $open ) as $member ) {
 			$members[] = array(
 				'id'   => (int) $member->id,
 				'name' => (string) $member->name,
@@ -767,18 +876,17 @@ class Voting_Controller {
 		return $this->render_template(
 			'admin/voting/voting-links.php',
 			array(
-				'category_label' => $category_label,
-				'email_all_url'  => $email_all_url,
-				'sent_at'        => $this->format_datetime( $sent_at ),
-				'members'        => $members,
-				'form_args'      => array(
+				'unsent_labels' => array_map( fn( $slug ) => (string) ( $labels[ $slug ] ?? $slug ), $unsent ),
+				'email_all_url' => $email_all_url,
+				'sent'          => $sent,
+				'members'       => $members,
+				'form_args'     => array(
 					'page'        => 'photo-competition-manager-voting',
 					'action'      => 'send_voting_link',
 					'competition' => $competition_id,
-					'category'    => $category_slug,
 					'focus'       => $focus,
 				),
-				'nonce_action'   => 'photo_competition_send_voting_link_' . $competition_id . '_' . $category_slug,
+				'nonce_action'  => 'photo_competition_send_voting_link_' . $competition_id,
 			)
 		);
 	}
@@ -920,29 +1028,48 @@ class Voting_Controller {
 	}
 
 	/**
+	 * The Reset link and its confirmation panel.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $reset_url   Reset action URL, without clear_votes.
+	 * @param string $question    Escaped HTML confirmation question.
+	 * @param string $clear_label Label of the checkbox that also clears votes.
+	 * @return string
+	 */
+	private function render_reset_panel( string $reset_url, string $question, string $clear_label ): string {
+		return $this->render_template(
+			'admin/voting/reset-panel.php',
+			array(
+				'reset_url'   => $reset_url,
+				'question'    => $question,
+				'clear_label' => $clear_label,
+			)
+		);
+	}
+
+	/**
 	 * Render category tabs for switching between categories.
 	 *
 	 * Uses WordPress nav-tab-wrapper styling. Skips rendering if only 1 category.
 	 *
-	 * @param array       $all_categories       Array of category data with competition info.
-	 * @param string      $current_key          Currently active category key.
-	 * @param bool        $voting_open_globally Whether voting is open globally.
-	 * @param int|null    $open_competition_id  Competition ID with voting open.
-	 * @param string|null $open_category_slug   Category slug with voting open.
+	 * @since 0.7.0 Marks every category taking votes.
+	 *
+	 * @param array              $all_categories Array of category data with competition info.
+	 * @param string             $current_key    Currently active category key.
+	 * @param array<int, string> $open           Slugs of the competition's categories taking votes.
 	 * @return string
 	 */
-	private function render_category_tabs( array $all_categories, string $current_key, bool $voting_open_globally, ?int $open_competition_id, ?string $open_category_slug ): string {
+	private function render_category_tabs( array $all_categories, string $current_key, array $open ): string {
 		if ( count( $all_categories ) < 2 ) {
 			return ''; // Single category: no tabs.
 		}
 		return $this->render_template(
 			'admin/voting/category-tabs.php',
 			array(
-				'all_categories'       => $all_categories,
-				'current_key'          => $current_key,
-				'voting_open_globally' => $voting_open_globally,
-				'open_competition_id'  => $open_competition_id,
-				'open_category_slug'   => $open_category_slug,
+				'all_categories' => $all_categories,
+				'current_key'    => $current_key,
+				'open'           => $open,
 			)
 		);
 	}
@@ -1090,12 +1217,111 @@ class Voting_Controller {
 				'voting_open_here' => $voting_open_here,
 				'open_voting_url'  => $open_voting_url,
 				'close_voting_url' => $close_voting_url,
-				'reset_url'        => $reset_url,
-				// A reset that kept its votes leaves the category at step 1 with votes, and
-				// its voted entries can't move out, nor any entry move in, until they're cleared,
-				// so Reset stays on offer.
-				'has_votes'        => $this->votes->has_votes_in_category( $comp_id, $category_slug ),
+				// Reset is offered once the category has moved on, read from its stage, since a
+				// category taking votes with others starts past step 1. A reset that kept its
+				// votes leaves it Not started with votes, and its voted entries can't move out,
+				// nor any entry move in, until they're cleared, so Reset stays on offer then too.
+				'reset_panel'      => Competition_Workflow::STAGE_NOT_STARTED !== $this->workflow->stage( $competition, $category_slug )
+					|| $this->votes->has_votes_in_category( $comp_id, $category_slug )
+					? $this->render_reset_panel(
+						$reset_url,
+						/* translators: %s: Category name */
+						sprintf( esc_html__( 'Reset %s back to step 1?', 'photo-competition-manager' ), '<strong>' . esc_html( $category_label ) . '</strong>' ),
+						__( 'Also clear all votes for this category', 'photo-competition-manager' )
+					)
+					: '',
 				'steps'            => $steps,
+			)
+		);
+	}
+
+	/**
+	 * Render the one list of steps a competition taking several categories at
+	 * once runs through: open voting in every category, close it in every
+	 * category, then critique each one, in any order.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object             $competition    Competition row.
+	 * @param array              $all_categories The categories with entries, as render() builds them.
+	 * @param array              $settings       The competition's settings.
+	 * @param array<int, string> $open           Slugs of the categories taking votes.
+	 * @return string
+	 */
+	private function render_competition_steps( object $competition, array $all_categories, array $settings, array $open ): string {
+		$comp_id    = (int) $competition->id;
+		$categories = array();
+		$stages     = array();
+
+		foreach ( $all_categories as $cat_data ) {
+			$slug         = (string) ( $cat_data['category']['slug'] ?? '' );
+			$stage        = $this->workflow->stage( $competition, $slug );
+			$stages[]     = $stage;
+			$categories[] = array(
+				'slug'         => $slug,
+				'label'        => (string) ( $cat_data['category']['label'] ?? '' ),
+				'image_count'  => (int) $cat_data['image_count'],
+				'taking_votes' => in_array( $slug, $open, true ),
+				'critiqued'    => Competition_Workflow::STAGE_DONE === $stage,
+			);
+		}
+
+		// The step is the furthest every category has reached: any still to
+		// open keeps it at Open voting, and any still taking votes at Close voting.
+		$current_step = 3;
+		if ( array_intersect( $stages, array( Competition_Workflow::STAGE_NOT_STARTED, Competition_Workflow::STAGE_PREVIEWED ) ) ) {
+			$current_step = 1;
+		} elseif ( ! empty( $open ) ) {
+			$current_step = 2;
+		}
+
+		$ready_check    = $this->workflow->can_start_voting( $competition );
+		$prereq_refusal = is_wp_error( $ready_check ) ? $ready_check->get_error_message() : '';
+		$open_check     = '' === $prereq_refusal && 1 === $current_step ? $this->workflow->can_open_all_voting( $competition ) : true;
+
+		$with_entries = array_column( $categories, 'slug' );
+		$left_out     = array();
+		foreach ( Competition_Settings::get_categories( $settings ) as $cat ) {
+			if ( ! in_array( (string) ( $cat['slug'] ?? '' ), $with_entries, true ) ) {
+				$left_out[] = (string) ( $cat['label'] ?? '' );
+			}
+		}
+
+		$action_url = function ( string $action ) use ( $comp_id ): string {
+			return wp_nonce_url(
+				add_query_arg(
+					array(
+						'page'        => 'photo-competition-manager-voting',
+						'action'      => $action,
+						'competition' => $comp_id,
+					),
+					admin_url( 'admin.php' )
+				),
+				'photo_competition_' . $action . '_' . $comp_id
+			);
+		};
+
+		return $this->render_template(
+			'admin/voting/competition-steps.php',
+			array(
+				'comp_id'           => $comp_id,
+				'judged'            => Ballots::is_judged( $competition ),
+				'current_step'      => $current_step,
+				'prereq_refusal'    => $prereq_refusal,
+				'open_refusal'      => is_wp_error( $open_check ) ? $open_check->get_error_message() : '',
+				'open_all_url'      => $action_url( 'open_all_voting' ),
+				'close_all_url'     => $action_url( 'close_all_voting' ),
+				'reset_panel'       => ! empty( array_diff( $stages, array( Competition_Workflow::STAGE_NOT_STARTED ) ) )
+					|| $this->votes->has_votes( $comp_id )
+					? $this->render_reset_panel(
+						$action_url( 'reset_all_voting' ),
+						esc_html__( 'Reset every category back to step 1?', 'photo-competition-manager' ),
+						__( 'Also clear all votes', 'photo-competition-manager' )
+					)
+					: '',
+				'categories'        => $categories,
+				'left_out'          => $left_out,
+				'critique_duration' => $settings['slideshow']['critique_duration'] ?? 0,
 			)
 		);
 	}

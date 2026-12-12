@@ -100,14 +100,15 @@ class Voting_Shortcode_Password_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Post a colour ballot, the way template_redirect sees it.
+	 * Post a ballot, the way template_redirect sees it.
 	 *
 	 * @param array<int,int> $votes    Image ID => score.
 	 * @param string         $voter    Voter name.
 	 * @param string         $password Voting password.
+	 * @param string         $category Category slug.
 	 * @return string The redirect target when the ballot is cast or already cast, otherwise the rendered page.
 	 */
-	private function submit_ballot( array $votes, string $voter = 'Ann Voter', string $password = self::PASSWORD ): string {
+	private function submit_ballot( array $votes, string $voter = 'Ann Voter', string $password = self::PASSWORD, string $category = 'colour' ): string {
 		$nonce     = wp_create_nonce( 'photo_competition_vote' );
 		$shortcode = new Voting_Shortcode();
 
@@ -116,7 +117,7 @@ class Voting_Shortcode_Password_Test extends WP_UnitTestCase {
 		$_REQUEST['photo_competition_vote_nonce'] = $nonce;
 		$_POST['voter_name']                      = $voter;
 		$_POST['voting_password']                 = $password;
-		$_POST['category']                        = 'colour';
+		$_POST['category']                        = $category;
 		$_POST['votes']                           = array_map( 'strval', $votes );
 
 		try {
@@ -232,5 +233,22 @@ class Voting_Shortcode_Password_Test extends WP_UnitTestCase {
 
 		$_GET['ballot'] = 'already_cast';
 		$this->assertSame( 1, substr_count( $this->view(), 'Your votes for this category have already been recorded.' ) );
+	}
+
+	public function test_with_several_categories_open_a_voter_casts_a_ballot_in_each(): void {
+		$competitions = new Competitions_Repository();
+		$settings     = json_decode( $competitions->find( $this->competition_id )->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$competitions->update( $this->competition_id, array( 'settings' => $settings ) );
+		Workflow_Fixtures::set_stage( $this->competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
+
+		$page = $this->view();
+		$this->assertStringContainsString( 'name="votes[' . $this->images['colour'][0] . ']"', $page );
+		$this->assertStringContainsString( 'name="votes[' . $this->images['mono'][0] . ']"', $page );
+
+		$this->assertStringContainsString( 'ballot=cast', $this->submit_ballot( $this->full_ballot() ) );
+		$this->assertStringContainsString( 'ballot=cast', $this->submit_ballot( array( $this->images['mono'][0] => 9 ), 'Ann Voter', self::PASSWORD, 'mono' ) );
+		$this->assertSame( 3, $this->vote_count() );
 	}
 }

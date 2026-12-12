@@ -543,7 +543,9 @@ class Email_Job_Manager {
 				return $this->upload_links->send_reminder( (int) $competition->id, (int) $member->id );
 
 			case 'voting_link':
-				$sent = $this->voting_links->send_from_admin( $competition, $member, (string) $args['category'] );
+				// Jobs queued before 0.7.0 name one category.
+				$categories = $args['categories'] ?? array( (string) $args['category'] );
+				$sent       = $this->voting_links->send_from_admin( $competition, $member, $categories );
 				if ( is_wp_error( $sent ) ) {
 					return Voting_Link_Service::is_refusal( $sent ) ? 'skipped' : $sent;
 				}
