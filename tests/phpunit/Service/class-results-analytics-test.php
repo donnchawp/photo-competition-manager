@@ -124,7 +124,7 @@ class Results_Analytics_Test extends WP_UnitTestCase {
 			)
 		);
 		$image_id       = Entry_Fixtures::insert_scored_entry( $competition_id, 'colour', 'Entrant', 'beginner', array( 9, 7, 6, 5 ) );
-		$member_id      = (int) $this->images->find( $image_id )->member_id;
+		$member_id      = (int) $this->members->find_by_email( 'entrant@example.com' )->id;
 
 		$details = $this->analytics->get_image_details( $image_id );
 

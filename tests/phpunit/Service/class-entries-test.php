@@ -229,7 +229,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voter_id       = $this->create_member( 'John Roe', 'john@example.com' );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'colour', array( 0, 0, 200 ) );
 		Workflow_Fixtures::close_uploads( $competition_id );
-		$this->start_voting( $competition_id, 'colour', $voted_id );
+		$this->cast_a_vote( $competition_id, 'colour', $voted_id );
 
 		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
 
@@ -257,7 +257,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 200, 0 ) );
 		Workflow_Fixtures::close_uploads( $competition_id );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
-		$this->start_voting( $competition_id, 'mono', $voted_id );
+		$this->cast_a_vote( $competition_id, 'mono', $voted_id );
 
 		$entry_id = $this->add( Actor::admin(), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
@@ -285,7 +285,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voter_id       = $this->create_member( 'John Roe', 'john@example.com' );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'colour', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
-		$this->start_voting( $competition_id, 'colour', $voted_id );
+		$this->cast_a_vote( $competition_id, 'colour', $voted_id );
 
 		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
 
@@ -573,7 +573,7 @@ class Entries_Test extends WP_UnitTestCase {
 		Workflow_Fixtures::close_uploads( $competition_id );
 
 		// What a reset that keeps the votes leaves behind: the stage is Not started, the votes remain.
-		$this->start_voting( $competition_id, 'colour', $entry_id );
+		$this->cast_a_vote( $competition_id, 'colour', $entry_id );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
 
@@ -589,7 +589,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
-		$this->start_voting( $competition_id, 'mono', $voted_id );
+		$this->cast_a_vote( $competition_id, 'mono', $voted_id );
 		$this->assertTrue( ( new Competition_Workflow( $this->competitions_repo ) )->reset_category( $competition_id, 'mono', false ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
@@ -607,7 +607,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
-		$this->start_voting( $competition_id, 'mono', $voted_id );
+		$this->cast_a_vote( $competition_id, 'mono', $voted_id );
 		$this->assertTrue( ( new Competition_Workflow( $this->competitions_repo ) )->reset_category( $competition_id, 'mono', true ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
@@ -1159,7 +1159,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$lee_id         = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $lee_id );
 		// A category reset keeping its votes: voting isn't under way, but the votes still know the numbers.
-		$this->start_voting( $competition_id, 'colour', $entry_id );
+		$this->cast_a_vote( $competition_id, 'colour', $entry_id );
 
 		$result = $this->entries->regenerate_numbers( Actor::admin(), $competition_id );
 
@@ -2048,14 +2048,14 @@ class Entries_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Start voting in a category by casting a vote on one of its entries.
+	 * Cast a vote on an entry, whatever stage its category is at.
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category       Category slug.
 	 * @param int    $image_id       Entry voted for.
 	 */
-	private function start_voting( int $competition_id, string $category, int $image_id ): void {
-		( new Votes_Repository() )->create_ballot( $competition_id, $category, 'A Voter', array( $image_id => 5 ) );
+	private function cast_a_vote( int $competition_id, string $category, int $image_id ): void {
+		$this->assertIsInt( ( new Votes_Repository() )->create_ballot( $competition_id, $category, 'A Voter', array( $image_id => 5 ) ) );
 	}
 
 	/**
