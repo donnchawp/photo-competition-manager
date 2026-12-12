@@ -24,7 +24,7 @@ trait Entry_Files {
 	 *
 	 * @var string[]
 	 */
-	private $entry_files = array();
+	private $written_entry_files = array();
 
 	/**
 	 * Folders write_entry_files() made, deepest first.
@@ -69,7 +69,7 @@ trait Entry_Files {
 		$this->entry_folders = array_merge( $made, $this->entry_folders );
 
 		foreach ( $files as $file ) {
-			$this->entry_files[] = $file;
+			$this->written_entry_files[] = $file;
 			file_put_contents( $file, 'img' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		}
 
@@ -80,13 +80,13 @@ trait Entry_Files {
 	 * Remove the files and folders write_entry_files() made.
 	 */
 	private function remove_entry_files(): void {
-		array_map( 'wp_delete_file', $this->entry_files );
+		array_map( 'wp_delete_file', $this->written_entry_files );
 		foreach ( $this->entry_folders as $folder ) {
 			if ( is_dir( $folder ) && array() === array_diff( scandir( $folder ), array( '.', '..' ) ) ) {
 				rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 			}
 		}
-		$this->entry_files   = array();
-		$this->entry_folders = array();
+		$this->written_entry_files = array();
+		$this->entry_folders       = array();
 	}
 }

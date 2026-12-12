@@ -87,6 +87,7 @@ class Vote_Fixtures {
 	 */
 	private static function record( $result, int $competition_id, string $category, array $voter, array $scores, string $cast_at ): void {
 		Assert::assertIsInt( $result, is_wp_error( $result ) ? 'The ballot was refused: ' . $result->get_error_code() : '' );
+		Assert::assertSame( count( $scores ), $result, 'Some of the ballot was already recorded for this voter.' );
 
 		if ( '' === $cast_at ) {
 			return;
@@ -98,6 +99,7 @@ class Vote_Fixtures {
 		$images = implode( ',', array_map( 'intval', array_keys( $scores ) ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$dated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET created_at = %s WHERE competition_id = %d AND category = %s AND {$column} = %s AND image_id IN ({$images})", $cast_at, $competition_id, $category, current( $voter ) ) );
-		Assert::assertSame( $result, $dated, 'The ballot was not dated.' );
+		// MySQL counts only rows that changed, so a time already stored counts as 0.
+		Assert::assertNotFalse( $dated, 'The ballot was not dated: ' . $wpdb->last_error );
 	}
 }

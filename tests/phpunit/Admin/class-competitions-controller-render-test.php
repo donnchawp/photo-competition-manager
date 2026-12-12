@@ -644,6 +644,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_normalized();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]/a[contains(@class, "nav-tab-active")][.="General"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]/a[contains(@class, "nav-tab-active")]' ) );
 		$this->assertSame( 3, $this->count_matching( $html, '//*[contains(@class, "nav-tab-wrapper")]/a[contains(@href, "competition=' . $comp_id . '&tab=")]' ) );
 		$form = '//form[.//input[@name="photo_competition_action"][@value="update_competition"]]';
 		$this->assertSame( 1, $this->count_matching( $html, $form . '[.//input[@name="photo_competition_nonce"]][.//input[@name="competition_id"][@value="' . $comp_id . '"]]' ) );

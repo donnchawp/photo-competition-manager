@@ -324,6 +324,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_editing_a_member_fills_the_form_with_theirs_and_shows_no_list(): void {
+		$this->seed_competition( 'Spring Show', 'spring-show' );
 		$ada = $this->seed_member( 'Ada Lovelace', 'ada@example.com', array( 'grade' => 'advanced', 'active' => 1, 'committee' => 1 ) );
 		$this->seed_member( 'Bob Byrne', 'bob@example.com' );
 		$this->set_query(
@@ -347,6 +348,8 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="create_member"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//input[@type="file"]' ) );
+		// The open competition's notice shows above the edit form too, and closing uploads comes back here.
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-info")][.//strong[.="Spring Show:"]]//a[.="Close Uploads"][contains(@href, "action=toggle_uploads")][contains(@href, "ref_page=members")]' ) );
 	}
 
 	public function test_the_edit_form_offers_the_past_competitions_choice_only_while_they_are_on(): void {

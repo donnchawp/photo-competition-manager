@@ -49,8 +49,11 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_the_list_shows_each_judge_with_links_to_edit_and_delete_them(): void {
 		$rows = array(
 			'ann@example.com' => array( 'Ann Judge', $this->judges->create( 'Ann Judge', 'ann@example.com' ) ),
-			'bob@example.com' => array( 'Bob Judge', $this->judges->create( 'Bob <b>Judge</b>', 'bob@example.com' ) ),
+			'bob@example.com' => array( 'Bob <b>Judge</b>', $this->judges->create( 'Bob Judge', 'bob@example.com' ) ),
 		);
+		// Stored raw, past create()'s sanitising, so the template is what keeps it from being markup.
+		global $wpdb;
+		$wpdb->update( $this->judges->table(), array( 'name' => 'Bob <b>Judge</b>' ), array( 'id' => $rows['bob@example.com'][1] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		$html = $this->render_screen();
 
