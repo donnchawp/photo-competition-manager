@@ -7,9 +7,11 @@
 
 namespace PhotoCompetitionManager\Tests\Repository;
 
+use PhotoCompetitionManager\Install\Activator;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
+use PhotoCompetitionManager\Tests\Type_Fixtures;
 use WP_UnitTestCase;
 
 class Competition_Types_Repository_Test extends WP_UnitTestCase {
@@ -262,21 +264,17 @@ class Competition_Types_Repository_Test extends WP_UnitTestCase {
 	}
 
 	public function test_reads_the_shape_the_upgrade_writes() {
-		global $wpdb;
+		Type_Fixtures::clear();
 
-		$wpdb->insert(
-			$wpdb->prefix . 'photocomp_competition_types',
-			array(
-				'name'        => 'Individual',
-				'settings'    => wp_json_encode( array( 'categories' => $this->settings()['categories'] ) ),
-				'grade_names' => '{}',
-			)
-		);
+		$type_id = Activator::create_default_type();
 
-		$type = $this->repository->find( (int) $wpdb->insert_id );
-
+		$this->assertIsInt( $type_id );
+		$type = $this->repository->find( $type_id );
 		$this->assertSame( array(), $type->grade_names );
-		$this->assertSame( 'open', $type->settings['categories'][0]['slug'] );
+		global $wpdb;
+		$stored = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT settings FROM %i WHERE id = %d', $this->repository->table(), $type_id ) ), true );
+		$this->assertNotEmpty( $stored['categories'] );
+		$this->assertSame( array_column( $stored['categories'], 'slug' ), array_column( $type->settings['categories'], 'slug' ) );
 	}
 
 	/**

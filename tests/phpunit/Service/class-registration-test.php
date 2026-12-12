@@ -429,7 +429,7 @@ class Registration_Test extends WP_UnitTestCase {
 		);
 		$this->member( 'ann@example.com', 'Individual' );
 
-		$this->assert_refused( $competition, $this->register( $competition, 'ann@example.com' ), 'club' );
+		$this->assert_refused( $competition, $this->register( $competition, 'ann@example.com' ), 'between clubs' );
 		$this->assertSame( $this->types['Individual'], (int) $this->members->find_by_email( 'ann@example.com' )->type_id, 'type unchanged' );
 	}
 
@@ -449,7 +449,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$competition = $this->competition();
 		$this->member( 'club@example.com', 'Interclub' );
 
-		$this->assert_refused( $competition, $this->register( $competition, 'club@example.com' ), 'club' );
+		$this->assert_refused( $competition, $this->register( $competition, 'club@example.com' ), 'individual photographers' );
 	}
 
 	public function test_a_member_of_another_type_is_refused_and_keeps_their_type(): void {

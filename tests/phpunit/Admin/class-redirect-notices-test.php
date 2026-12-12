@@ -20,14 +20,14 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
 class Redirect_Notices_Test extends Admin_Controller_Test_Case {
 
 	public function test_a_notice_queued_before_a_redirect_shows_on_the_page_it_lands_on(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_judge',
 				'judge_name'               => 'Jo Judge',
 				'judge_email'              => 'jo@example.com',
 			)
 		);
-		$this->set_nonce( 'photo_competition_judge_create', 'photo_competition_judge_nonce' );
+		$this->set_post_nonce( 'photo_competition_judge_create', 'photo_competition_judge_nonce' );
 
 		$location = $this->capture_redirect( array( new Judges_Controller( new Judges_Repository() ), 'handle_actions' ) );
 

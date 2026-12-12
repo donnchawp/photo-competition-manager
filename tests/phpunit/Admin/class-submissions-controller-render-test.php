@@ -336,7 +336,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->update( $this->competitions->table(), array( 'settings' => null ), array( 'id' => $comp_id ), array( '%s' ), array( '%d' ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -374,7 +374,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$comp_id = $this->seed_competition( 'No Settings Show', 'no-settings-show' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$this->assertSame( 1, $wpdb->update( $this->competitions->table(), array( 'settings' => null ), array( 'id' => $comp_id ), array( '%s' ), array( '%d' ) ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -461,7 +461,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// opened their voting link -- exercises both tracking-column states.
 		$this->mark_upload_link_opened( $ada, $comp_id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -511,7 +511,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -544,7 +544,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'filename'  => 'ada-photo.jpg',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -579,7 +579,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				)
 			);
 		}
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -596,7 +596,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_the_submitted_photos_come_before_the_submission_status(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_image( $comp_id, array( 'member_id' => $this->seed_member( 'Ada Lovelace', 'ada@example.com' ) ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -615,7 +615,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_with_no_submissions_the_notice_comes_before_the_submission_status(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_member( 'Ada Lovelace', 'ada@example.com' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -665,7 +665,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'entry_status' => 'substitute',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -717,7 +717,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		}
 		Workflow_Fixtures::close_uploads( $comp_id );
 		( new Competition_Workflow( $this->competitions ) )->finalise_entries( $comp_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -747,7 +747,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'filename'  => 'cat.jpg',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -790,7 +790,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		// Ada no longer carries the competition's type.
 		$this->members->set_type( $ada, null );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,

@@ -160,17 +160,26 @@ class Ballots_Test extends WP_UnitTestCase {
 	}
 
 	private function make_judged(): void {
-		$this->competition->settings = wp_json_encode(
-			array_merge(
-				json_decode( $this->competition->settings, true ),
-				array(
-					'voting' => array(
-						'auth_mode'    => 'judges',
-						'score_matrix' => array( 5, 4, 3 ),
-					),
-				)
+		$this->save_settings(
+			array(
+				'voting' => array(
+					'auth_mode'    => 'judges',
+					'score_matrix' => array( 5, 4, 3 ),
+				),
 			)
 		);
+	}
+
+	/**
+	 * Save settings over the competition's and reload it, as an admin's save does.
+	 *
+	 * @param array<string, mixed> $changes Settings to replace, by top-level key.
+	 */
+	private function save_settings( array $changes ): void {
+		$competitions = new Competitions_Repository();
+		$id           = (int) $this->competition->id;
+		$competitions->update( $id, array( 'settings' => array_merge( json_decode( $this->competition->settings, true ), $changes ) ) );
+		$this->competition = $competitions->find( $id );
 	}
 
 	private function judge( string $email ) {
@@ -641,7 +650,9 @@ class Ballots_Test extends WP_UnitTestCase {
 		$this->assertFalse( $this->ballots->has_cast( $this->competition, 'colour', $voter ) );
 		$this->ballots->cast( $this->competition, 'colour', $voter, $this->full_ballot() );
 
-		$this->competition->settings = wp_json_encode( array( 'voting' => array( 'score_matrix' => array( 10, 6, 2 ) ) ) );
+		$voting                 = json_decode( $this->competition->settings, true )['voting'] ?? array();
+		$voting['score_matrix'] = array( 10, 6, 2 );
+		$this->save_settings( array( 'voting' => $voting ) );
 
 		$this->assertTrue( $this->ballots->has_cast( $this->competition, 'colour', $voter ) );
 	}

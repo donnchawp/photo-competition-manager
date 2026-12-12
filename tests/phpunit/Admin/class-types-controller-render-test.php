@@ -123,14 +123,14 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_render_add_form(): void {
-		$this->set_request( array( 'type_action' => 'add' ) );
+		$this->set_query( array( 'type_action' => 'add' ) );
 
 		$this->assert_matches_snapshot( 'add-form' );
 	}
 
 	public function test_render_edit_form(): void {
 		$id = $this->types->create( 'Individual', $this->settings( 'colour' ), array( 'advanced' => 'Senior "A"' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $id,
@@ -158,7 +158,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $used,
@@ -169,7 +169,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( '<input type="checkbox" name="interclub_enabled"', $html );
 		$this->assertStringContainsString( 'make a new type', $html );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $unused,
@@ -185,7 +185,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_render_edit_form_unticks_a_grade_the_type_does_not_use(): void {
 		$id = $this->types->create( 'Interclub', $this->settings( 'colour' ), array(), array( 'beginner' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $id,
@@ -200,7 +200,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_edit_form_with_error(): void {
 		$id = $this->types->create( 'Individual', $this->settings( 'colour' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $id,
@@ -212,7 +212,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_render_edit_type_not_found(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => 999999,
@@ -225,7 +225,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_confirm_delete(): void {
 		$this->types->create( 'Individual', $this->settings( 'colour' ) );
 		$id = $this->types->create( 'Panel', $this->settings( 'prints' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'delete',
 				'type'        => $id,

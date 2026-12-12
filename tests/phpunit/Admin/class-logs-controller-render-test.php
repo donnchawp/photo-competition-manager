@@ -282,7 +282,7 @@ class Logs_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-logs',
 				'competition'    => (string) $comp_a,

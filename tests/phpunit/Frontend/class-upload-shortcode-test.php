@@ -30,7 +30,7 @@ require_once __DIR__ . '/../Admin/class-redirect-exception.php';
  */
 class Upload_Shortcode_Test extends WP_UnitTestCase {
 
-	use \PhotoCompetitionManager\Tests\Temp_Uploads;
+	use \PhotoCompetitionManager\Tests\Photo_Uploads;
 
 	/**
 	 * @var Upload_Shortcode
@@ -95,6 +95,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$_FILES   = array();
 		unset( $GLOBALS['post'] );
 		$GLOBALS['wp_scripts'] = null;
+		$this->remove_tmp_files();
 		parent::tearDown();
 	}
 
@@ -639,6 +640,9 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 	/**
 	 * Post the upload page's own form, and return where it redirects.
 	 *
+	 * As PHP does, a file with no error is a real JPEG on disk, and a failed
+	 * one has no file at all.
+	 *
 	 * @param string               $token      Upload token.
 	 * @param int                  $file_error The uploaded file's PHP error code.
 	 * @param array<string, mixed> $file       Fields of the uploaded file to override.
@@ -652,16 +656,13 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$_POST['photo_competition_nonce']    = $nonce;
 		$_REQUEST['photo_competition_nonce'] = $nonce;
 		$_POST['category']                   = 'colour';
-		$_FILES['image']                     = array_merge(
-			array(
-				'name'     => 'entry.jpg',
-				'type'     => 'image/jpeg',
-				'tmp_name' => '/nonexistent/entry.jpg',
-				'error'    => $file_error,
-				'size'     => 1024,
-			),
-			$file
-		);
+		if ( UPLOAD_ERR_OK === $file_error ) {
+			$this->accept_temp_files_as_uploads();
+			$sent = array_merge( $this->photo( array( 200, 0, 0 ) ), array( 'type' => 'image/jpeg' ) );
+		} else {
+			$sent = $this->failed_upload( $file_error, 'entry.jpg' );
+		}
+		$_FILES['image'] = array_merge( $sent, $file );
 
 		return $this->capture_redirect();
 	}

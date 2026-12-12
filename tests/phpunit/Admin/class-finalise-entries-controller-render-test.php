@@ -71,7 +71,7 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		( new Entrants_Repository() )->add( $this->competition_id, $this->member_id, Entrants_Repository::SOURCE_ADMIN, false );
 		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', $this->member_id, array() );
 		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', $this->member_id, array() );
-		$this->set_request( array( 'competition' => $this->competition_id ) );
+		$this->set_query( array( 'competition' => $this->competition_id ) );
 	}
 
 	public function test_render_while_uploads_are_open(): void {
@@ -94,15 +94,20 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 	}
 
 	public function test_the_printed_run_order_shows_the_image_number_voters_see(): void {
+		// A second member, so with three entries the image numbers (1, 1, 2)
+		// can't all match the run positions (1, 2, 3).
+		$bob = Member_Fixtures::insert_with_grade( 'Bob Printer', 'bob@example.com', 'beginner' );
+		( new Entrants_Repository() )->add( $this->competition_id, $bob, Entrants_Repository::SOURCE_ADMIN, false );
+		Entry_Fixtures::insert_entry( $this->competition_id, 'colour', $bob, array() );
 		$this->workflow->close_uploads( $this->competition_id );
 		$this->workflow->finalise_entries( $this->competition_id );
-		$first = $this->workflow->in_run( $this->competitions->find( $this->competition_id ), 'colour' )[0];
+		$run = $this->workflow->in_run( $this->competitions->find( $this->competition_id ), 'colour' );
 
-		ob_start();
-		( new Finalise_Entries_Controller( $this->competitions ) )->render();
-		$html = (string) ob_get_clean();
+		$html = $this->render_page();
 
-		$this->assertMatchesRegularExpression( '#<td><strong>1</strong></td><td>\#' . (int) $first->random_number . '</td>#', $html );
+		foreach ( array_values( $run ) as $index => $entry ) {
+			$this->assertStringContainsString( '<td><strong>' . ( $index + 1 ) . '</strong></td><td>#' . (int) $entry->random_number . '</td>', $html );
+		}
 	}
 
 	public function test_opened_from_the_menu_it_shows_the_latest_opened_competition(): void {

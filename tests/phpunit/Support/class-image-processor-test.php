@@ -377,7 +377,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assert_has_no_author_metadata( trailingslashit( $directory ) . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 	}
 
-	public function test_processed_entry_has_no_author_metadata_under_gd(): void {
+	/**
+	 * A host without Imagick still takes entries, and they still don't
+	 * name the photographer.
+	 */
+	public function test_a_host_with_only_gd_still_processes_an_entry(): void {
 		$only_gd = static function () {
 			return array( 'WP_Image_Editor_GD' );
 		};
@@ -385,8 +389,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$result = $this->process_fixture( 'with-author.jpg' );
 		remove_filter( 'wp_image_editors', $only_gd, 99 );
 
-		$directory = $this->directories[ count( $this->directories ) - 1 ];
-		$this->assert_has_no_author_metadata( trailingslashit( $directory ) . $result['filename'] );
+		$directory = trailingslashit( $this->directories[ count( $this->directories ) - 1 ] );
+		// GD re-encodes rather than strips, so the author's name is gone too.
+		$this->assert_has_no_author_metadata( $directory . $result['filename'] );
+		$this->assert_has_no_author_metadata( $directory . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 	}
 
 	/**
@@ -479,8 +485,9 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	 * @return array<string, mixed> The process() result.
 	 */
 	private function process_fixture( string $fixture ): array {
-		$temp     = wp_tempnam( 'fixture' );
-		$tmp_file = $temp . '.jpg';
+		// PHP names an uploaded file like /tmp/phpAbC123, with no extension,
+		// and the processor is given that path as it is.
+		$tmp_file = trailingslashit( get_temp_dir() ) . uniqid( 'php' );
 		copy( dirname( __DIR__ ) . '/fixtures/images/' . $fixture, $tmp_file );
 
 		$directory = trailingslashit( get_temp_dir() ) . uniqid( 'image-processor-test-' );
@@ -495,7 +502,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		);
 		$result = $this->processor->process( $file, $directory, 'jane-murphy-colour-1.jpg', 'Jane Murphy', array(), array() );
 		wp_delete_file( $tmp_file );
-		wp_delete_file( $temp );
 
 		$this->assertIsArray( $result );
 		return $result;

@@ -340,7 +340,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// but the requested ID does not resolve: "Competition not found" branch.
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 
-		$this->set_request( array( 'competition' => '999999' ) );
+		$this->set_query( array( 'competition' => '999999' ) );
 
 		$this->assert_matches_snapshot( 'competition-not-found', array( $comp_id ) );
 	}
@@ -425,7 +425,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->votes->create_anonymous( $spring_id, 'colour', 107, $dave_img, 7 );
 		$this->votes->create_anonymous( $spring_id, 'colour', 108, $dave_img, 6 );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $spring_id,
 				'category'    => 'colour',
@@ -446,7 +446,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// zeroes, and every grade's results table is skipped (no results).
 		$comp_id = $this->seed_competition( 'Autumn Exhibition', 'autumn-exhibition' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -517,7 +517,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -547,7 +547,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -555,7 +555,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$this->assertStringContainsString( '<h3>Cup (Advanced)</h3>', $this->render_normalized( array( $comp_id ) ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'image'       => (string) $image,
@@ -577,7 +577,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -594,7 +594,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$comp_id = $this->seed_competition( 'Graded Show', 'graded-show' );
 		$this->seed_image( $comp_id, array( 'member_id' => $this->seed_member( 'Ada Lovelace', 'ada@example.com' ) ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -622,7 +622,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		( new Entries() )->remove_member_entries( Actor::admin(), $ada );
 		$this->members->delete( $ada );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -670,7 +670,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			);
 			$this->votes->create_anonymous( $comp_id, 'colour', 100 + $number, $image_id, $score );
 		}
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -700,7 +700,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		Workflow_Fixtures::publish_results( $comp_id );
 
 		( new Entries() )->remove( Actor::admin(), $comp_id, $orphan );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'category'    => 'colour',
@@ -731,7 +731,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->votes->create( $comp_id, 'colour', 'Grace Hopper', $image, 9 );
 		$this->votes->create_anonymous( $comp_id, 'colour', 202, $image, 7 );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'image'       => (string) $image,
@@ -756,7 +756,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ann    = $judges->create( 'Ann', 'ann@example.com' );
 		$this->votes->create_judge_ballot( $comp_id, 'colour', $ann, array( $image => 8 ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'image'       => (string) $image,
@@ -786,7 +786,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'image'       => (string) $image,
@@ -800,7 +800,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// image= does not resolve to any image: "Image not found" branch.
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'image'       => '999999',
@@ -825,7 +825,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'job_id'      => 'email_job_processing_test',
@@ -851,7 +851,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'job_id'      => 'email_job_completed_test',
@@ -874,7 +874,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'job_id'      => 'email_job_failed_test',
@@ -898,7 +898,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'competition' => (string) $comp_id,
 				'job_id'      => 'email_job_results_share_test',

@@ -45,7 +45,7 @@ class Email_Templates_Controller_Test extends Admin_Controller_Test_Case {
 	 * Seed a save_email_templates request with a valid nonce.
 	 */
 	private function request_save(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'save_email_templates',
 				'templates'                => array(
@@ -57,7 +57,7 @@ class Email_Templates_Controller_Test extends Admin_Controller_Test_Case {
 				),
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_templates' );
+		$this->set_post_nonce( 'photo_competition_email_templates' );
 	}
 
 	public function test_editor_can_save_templates(): void {
@@ -98,13 +98,13 @@ class Email_Templates_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	private function save_form( array $form ): void {
 		$this->become_editor();
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'save_email_templates',
 				'templates'                => $form,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_templates' );
+		$this->set_post_nonce( 'photo_competition_email_templates' );
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 	}
 

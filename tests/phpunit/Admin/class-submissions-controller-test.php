@@ -182,13 +182,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
 		$this->seed_image( $this->competition_id );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'regenerate_numbers',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_regenerate_numbers_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_regenerate_numbers_' . $this->competition_id );
 
 		// Returns without redirecting or registering any settings error.
 		$this->controller->handle_actions();
@@ -208,13 +208,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_regenerate_numbers_success(): void {
 		$this->seed_image( $this->competition_id );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'regenerate_numbers',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_regenerate_numbers_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_regenerate_numbers_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -231,13 +231,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A competition with no images surfaces the repository WP_Error (no_images).
 	 */
 	public function test_regenerate_numbers_no_images_error(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'regenerate_numbers',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_regenerate_numbers_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_regenerate_numbers_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -252,8 +252,8 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing competition_id yields invalid_competition and redirects to the base page.
 	 */
 	public function test_regenerate_numbers_invalid_competition(): void {
-		$this->set_request( array( 'action' => 'regenerate_numbers' ) );
-		$this->set_nonce( 'photo_competition_regenerate_numbers_0' );
+		$this->set_post( array( 'action' => 'regenerate_numbers' ) );
+		$this->set_post_nonce( 'photo_competition_regenerate_numbers_0' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -269,7 +269,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts via wp_die().
 	 */
 	public function test_regenerate_numbers_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'regenerate_numbers',
 				'competition_id' => $this->competition_id,
@@ -293,13 +293,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		$attachment_id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
 		$this->seed_image( $this->competition_id, array( 'original_attachment_id' => $attachment_id ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'delete_original_images',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -321,13 +321,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_image( $this->competition_id, array( 'original_attachment_id' => $attachment_id ) );
 		add_filter( 'pre_delete_attachment', '__return_false' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'delete_original_images',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -347,13 +347,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_image( $this->competition_id, array( 'original_attachment_id' => $attachment_id ) );
 		Workflow_Fixtures::set_stage( $this->competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'delete_original_images',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -372,13 +372,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		// Image without an original_attachment_id.
 		$this->seed_image( $this->competition_id );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'delete_original_images',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_delete_originals_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -393,8 +393,8 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing competition_id yields invalid_competition.
 	 */
 	public function test_delete_original_images_invalid_competition(): void {
-		$this->set_request( array( 'action' => 'delete_original_images' ) );
-		$this->set_nonce( 'photo_competition_delete_originals_0' );
+		$this->set_post( array( 'action' => 'delete_original_images' ) );
+		$this->set_post_nonce( 'photo_competition_delete_originals_0' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -410,7 +410,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts via wp_die().
 	 */
 	public function test_delete_original_images_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'delete_original_images',
 				'competition_id' => $this->competition_id,
@@ -434,14 +434,14 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		$image_id = $this->seed_image( $this->competition_id );
 		$this->votes->create_anonymous( $this->competition_id, 'colour', 111, $image_id, 5 );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'bulk_delete_submissions',
 				'competition_id' => $this->competition_id,
 				'image_ids'      => array( $image_id ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_delete_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_bulk_delete_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -458,13 +458,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * An empty selection yields no_images_selected and deletes nothing.
 	 */
 	public function test_bulk_delete_submissions_no_images_selected(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'bulk_delete_submissions',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_delete_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_bulk_delete_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -489,14 +489,14 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$foreign_img = $this->seed_image( $other );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'bulk_delete_submissions',
 				'competition_id' => $this->competition_id,
 				'image_ids'      => array( $foreign_img ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_bulk_delete_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_bulk_delete_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -514,8 +514,8 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing competition_id yields invalid_competition.
 	 */
 	public function test_bulk_delete_submissions_invalid_competition(): void {
-		$this->set_request( array( 'action' => 'bulk_delete_submissions' ) );
-		$this->set_nonce( 'photo_competition_bulk_delete_0' );
+		$this->set_post( array( 'action' => 'bulk_delete_submissions' ) );
+		$this->set_post_nonce( 'photo_competition_bulk_delete_0' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -531,7 +531,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts via wp_die().
 	 */
 	public function test_bulk_delete_submissions_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'bulk_delete_submissions',
 				'competition_id' => $this->competition_id,
@@ -557,7 +557,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Where it redirected.
 	 */
 	private function post_entry_status( int $image_id, string $entry_status, int $member_id = 0 ): string {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'change_entry_status',
 				'competition_id' => $this->competition_id,
@@ -565,7 +565,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 				'entry_status'   => array( $image_id => $entry_status ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_entry_status_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_entry_status_' . $this->competition_id );
 
 		return $this->capture_redirect(
 			function () {
@@ -602,7 +602,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_an_admin_saves_an_entrys_photographer_from_the_submissions_screen(): void {
 		$image_id = $this->seed_image( $this->competition_id, array( 'photographer' => 'Anne Murphy' ) );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'change_photographer',
 				'competition_id' => $this->competition_id,
@@ -610,7 +610,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 				'photographer'   => 'Ann Murphy',
 			)
 		);
-		$this->set_nonce( 'photo_competition_photographer_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_photographer_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -624,7 +624,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_a_status_change_without_a_nonce_dies(): void {
 		$image_id = $this->seed_image( $this->competition_id );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'change_entry_status',
 				'competition_id' => $this->competition_id,
@@ -655,13 +655,13 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * Missing member/category yields missing_data.
 	 */
 	public function test_admin_upload_missing_data(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'admin_upload',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_admin_upload_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_admin_upload_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -739,7 +739,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param array<string, mixed> $file      The image_file entry, as $_FILES holds it.
 	 */
 	private function post_admin_upload( int $member_id, array $file ): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'admin_upload',
 				'competition_id' => $this->competition_id,
@@ -747,7 +747,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 				'category'       => 'colour',
 			)
 		);
-		$this->set_nonce( 'photo_competition_admin_upload_' . $this->competition_id );
+		$this->set_post_nonce( 'photo_competition_admin_upload_' . $this->competition_id );
 		$_FILES = array( 'image_file' => $file );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
@@ -757,8 +757,8 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing competition_id yields invalid_competition.
 	 */
 	public function test_admin_upload_invalid_competition(): void {
-		$this->set_request( array( 'action' => 'admin_upload' ) );
-		$this->set_nonce( 'photo_competition_admin_upload_0' );
+		$this->set_post( array( 'action' => 'admin_upload' ) );
+		$this->set_post_nonce( 'photo_competition_admin_upload_0' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -774,7 +774,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts via wp_die().
 	 */
 	public function test_admin_upload_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'admin_upload',
 				'competition_id' => $this->competition_id,

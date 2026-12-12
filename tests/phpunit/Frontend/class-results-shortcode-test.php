@@ -104,9 +104,9 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With names hidden, no member cell (and so no Member caption) is rendered.
+	 * With names hidden, the member's name isn't on the page.
 	 */
-	public function test_hidden_names_omit_member_cell(): void {
+	public function test_hidden_names_leave_out_the_members_name(): void {
 		$html = ( new Results_Shortcode() )->render(
 			array(
 				'competition' => 'results-comp',
@@ -114,7 +114,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringNotContainsString( 'data-label="Member"', $html );
+		$this->assertStringNotContainsString( 'Ann Example', $html );
 		$this->assertStringContainsString( 'data-label="Score"', $html );
 	}
 

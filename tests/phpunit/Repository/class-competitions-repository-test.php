@@ -93,9 +93,8 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 
 		$competition_id = $repository->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
-				'title' => 'Winter Showcase',
-				'status'=> 'draft',
+				'type_id' => Type_Fixtures::id(),
+				'title'   => 'Winter Showcase',
 			)
 		);
 

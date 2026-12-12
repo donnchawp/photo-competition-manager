@@ -454,6 +454,7 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 		$this->seed_entry( 'Bob', 'beginner', array( 5 ) );
 		$this->close_competition();
 		$this->ranking->rank_category( $this->competition_id, 'colour' );
+		$this->assertNotNull( ( new Recorded_Results_Repository() )->recorded_at( $this->competition_id ) );
 
 		$this->delete_member_of( $ann );
 

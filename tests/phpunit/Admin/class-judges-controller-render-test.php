@@ -78,7 +78,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_edit_judge(): void {
 		$id = $this->judges->create( 'Ann Judge', 'ann@example.com' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'judge_action' => 'edit',
 				'judge'        => $id,
@@ -89,7 +89,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_render_edit_judge_not_found(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'judge_action' => 'edit',
 				'judge'        => 999999,
@@ -101,7 +101,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_confirm_delete(): void {
 		$id = $this->judges->create( 'Ann Judge', 'ann@example.com' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'judge_action' => 'delete',
 				'judge'        => $id,

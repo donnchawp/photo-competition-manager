@@ -26,10 +26,8 @@ trait Photo_Uploads {
 		$image = imagecreatetruecolor( $width, $height );
 		imagefill( $image, 0, 0, imagecolorallocate( $image, $rgb[0], $rgb[1], $rgb[2] ) );
 
-		// wp_tempnam() creates an empty .tmp file, and the image editor needs a .jpg extension.
-		$tmp_name          = wp_tempnam( 'photo.jpg' );
-		$tmp_file          = $tmp_name . '.jpg';
-		$this->tmp_files[] = $tmp_name;
+		// Like PHP's own upload temp files, its name says nothing about the type.
+		$tmp_file          = wp_tempnam( 'photo' );
 		$this->tmp_files[] = $tmp_file;
 		imagejpeg( $image, $tmp_file, 90 );
 

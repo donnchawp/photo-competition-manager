@@ -72,13 +72,13 @@ class Finalise_Entries_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_finalising_needs_the_competitions_own_nonce(): void {
 		$id = $this->competition_with_an_entry();
 		$this->workflow->close_uploads( $id );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'finalise_entries',
 				'competition_id'           => $id,
 			)
 		);
-		$this->set_nonce( 'photo_comp_finalise_' . ( $id + 1 ), 'photo_comp_finalise_nonce' );
+		$this->set_post_nonce( 'photo_comp_finalise_' . ( $id + 1 ), 'photo_comp_finalise_nonce' );
 
 		$this->expectException( \WPDieException::class );
 		$this->controller->handle_actions();
@@ -121,7 +121,7 @@ class Finalise_Entries_Controller_Test extends Admin_Controller_Test_Case {
 		Entry_Fixtures::insert_entry( $id, 'colour', $member_id, array() );
 		$this->workflow->close_uploads( $id );
 		$action = $this->paid_switch_action( $id );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => $action,
 				'competition_id'           => $id,
@@ -129,7 +129,7 @@ class Finalise_Entries_Controller_Test extends Admin_Controller_Test_Case {
 				'paid'                     => '1',
 			)
 		);
-		$this->set_nonce( 'photo_comp_finalise_' . $id, 'photo_comp_finalise_nonce' );
+		$this->set_post_nonce( 'photo_comp_finalise_' . $id, 'photo_comp_finalise_nonce' );
 
 		// Both controllers handle admin_init, and the Competitions one runs first.
 		( new Competitions_Controller( $this->competitions ) )->handle_actions();
@@ -141,7 +141,7 @@ class Finalise_Entries_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->competition_with_an_entry();
 		$this->workflow->close_uploads( $id );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'finalise_entries',
 				'competition_id'           => $id,
@@ -194,13 +194,13 @@ class Finalise_Entries_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function post( string $action, int $competition_id, array $fields = array() ): string {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => $action,
 				'competition_id'           => $competition_id,
 			) + $fields
 		);
-		$this->set_nonce( 'photo_comp_finalise_' . $competition_id, 'photo_comp_finalise_nonce' );
+		$this->set_post_nonce( 'photo_comp_finalise_' . $competition_id, 'photo_comp_finalise_nonce' );
 
 		return $this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 	}

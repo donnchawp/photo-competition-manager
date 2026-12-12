@@ -269,13 +269,13 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 
 	public function test_a_competition_without_originals_has_nothing_to_export(): void {
 		$this->competition_id = $this->create_competition();
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'         => 'export_originals',
 				'competition_id' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_export_originals', 'photo_competition_export_nonce' );
+		$this->set_post_nonce( 'photo_competition_export_originals', 'photo_competition_export_nonce' );
 
 		$this->expectException( \WPDieException::class );
 		$this->expectExceptionMessage( 'No original images found for this competition.' );
@@ -295,14 +295,14 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		};
 		add_filter( 'upload_dir', $no_zip );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'action'              => 'export_originals',
 				'competition_id'      => $this->competition_id,
 				'delete_after_export' => '1',
 			)
 		);
-		$this->set_nonce( 'photo_competition_export_originals', 'photo_competition_export_nonce' );
+		$this->set_post_nonce( 'photo_competition_export_originals', 'photo_competition_export_nonce' );
 
 		try {
 			( new Export_Screen() )->handle_actions();

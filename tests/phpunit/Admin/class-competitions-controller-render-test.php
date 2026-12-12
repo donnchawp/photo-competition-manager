@@ -422,6 +422,24 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/More than one competition is open: <strong>[^<]*Autumn Show[^<]*<\/strong>/', $html );
 	}
 
+	/**
+	 * A title with the grade placeholder names the grades in the notice,
+	 * not the placeholder.
+	 */
+	public function test_multiple_open_notice_shows_grade_titles_without_the_placeholder(): void {
+		$this->seed_competition( '{grade} 2026', 'grade-2026' );
+		$this->insert_overlapping_competition( 'Plain', 'plain', array( 'type_id' => Type_Fixtures::id() ) );
+
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/More than one competition is open: (.*?)<\/p>/s', $html, $notice ) );
+		$this->assertStringNotContainsString( '{grade}', $notice[1] );
+		$this->assertStringContainsString( '2026', $notice[1] );
+		$this->assertStringContainsString( 'Plain', $notice[1] );
+	}
+
 	public function test_render_no_multiple_competitions_warning_for_one_open(): void {
 		$this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_competition( 'Winter Show', 'winter-show', array( 'close_date' => '2020-01-01 00:00:00' ) );
@@ -449,7 +467,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'error_log'      => array(),
 			)
 		);
-		$this->set_request( array( 'job_id' => 'upload_test' ) );
+		$this->set_query( array( 'job_id' => 'upload_test' ) );
 
 		ob_start();
 		$this->controller->render();
@@ -475,7 +493,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'error_log'      => array(),
 			)
 		);
-		$this->set_request( array( 'job_id' => 'voting_opened_test' ) );
+		$this->set_query( array( 'job_id' => 'voting_opened_test' ) );
 
 		ob_start();
 		$this->controller->render();
@@ -500,7 +518,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'error_log'      => array( 'Failed to send email to Bob (bob@example.com): wp_mail() failed' ),
 			)
 		);
-		$this->set_request( array( 'job_id' => 'upload_failed_test' ) );
+		$this->set_query( array( 'job_id' => 'upload_failed_test' ) );
 
 		ob_start();
 		$this->controller->render();
@@ -526,7 +544,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'error_log'      => array(),
 			)
 		);
-		$this->set_request( array( 'job_id' => 'upload_running_test' ) );
+		$this->set_query( array( 'job_id' => 'upload_running_test' ) );
 
 		ob_start();
 		$this->controller->render();
@@ -558,7 +576,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request( array( 'view' => 'archived' ) );
+		$this->set_query( array( 'view' => 'archived' ) );
 
 		$this->assert_matches_snapshot( 'list-archived-view', array( $comp_id ) );
 	}
@@ -566,7 +584,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_list_archived_view_offers_only_actions_that_apply_to_an_archived_competition(): void {
 		// The edit screen and the results-link action can't find an archived competition, and an archived competition never opens for upload emails.
 		$comp_id = $this->seed_competition( 'Retired Salon', 'retired-salon', array(), array( 'deleted_at' => '2026-03-01 00:00:00' ) );
-		$this->set_request( array( 'view' => 'archived' ) );
+		$this->set_query( array( 'view' => 'archived' ) );
 
 		ob_start();
 		$this->controller->render();
@@ -596,7 +614,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// action=edit with a competition ID that does not resolve: the
 		// "Competition not found" branch, which returns early without
 		// rendering tabs or either form.
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => '999999',
@@ -624,7 +642,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -703,7 +721,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'updated_at' => '2026-01-01 00:00:00',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -721,7 +739,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ids     = $this->use_two_types();
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show', array( 'type_id' => $ids['Team'] ) );
 		Entry_Fixtures::insert_entry( $comp_id, 'open', 1, array() );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -737,7 +755,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_edit_general_tab_with_one_type_has_no_type_field(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -766,7 +784,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -781,7 +799,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'results_page' => 'https://example.com/club-results/' ) ) ) );
 		$comp_id = $this->seed_competition( 'Club Results', 'club-results', array( 'share_hash' => 'clubhash' ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -864,7 +882,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -901,7 +919,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$links->assign( $comp_id, $judges->create( 'Bob', 'bob@example.com' ) );
 		$judges->create( 'Cat', 'cat@example.com' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -914,7 +932,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_judges_panel_links_to_the_judges_screen_when_there_are_none(): void {
 		$comp_id = $this->seed_competition( 'Judged Show', 'judged-show', array( 'settings' => array( 'voting' => array( 'auth_mode' => 'judges' ) ) ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -932,7 +950,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function test_render_no_judges_panel_when_members_score(): void {
 		$comp_id = $this->seed_competition( 'Members Show', 'members-show' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -951,7 +969,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// One type: the entry setting offers "Open to all members", chosen,
 		// and there is no entrant list.
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -972,7 +990,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 		// Closed without voting ever starting, which locks entry too.
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1037,7 +1055,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$entrants->add( $comp_id, $bob );
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', $ann, array() );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1083,7 +1101,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$entrants->set_paid( $comp_id, $ann, false );
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', $ann, array() );
 		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1111,7 +1129,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$workflow = new Competition_Workflow();
 		$workflow->close_uploads( $comp_id );
 		$workflow->finalise_entries( $comp_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1137,7 +1155,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
 		// The fee arrives mid-vote, so the stored setting never takes effect.
 		$this->assertTrue( $entry->set_fee( $this->competitions->find( $comp_id ), '€20', '' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1158,7 +1176,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * @return string
 	 */
 	private function render_tab( int $comp_id, string $tab ): string {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1244,7 +1262,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				)
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1270,7 +1288,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				)
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1315,7 +1333,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'type_id' => $ids['Team'],
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1372,7 +1390,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'type_id' => $ids['Team'],
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1407,7 +1425,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'entry_mode' => 'selected',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1455,7 +1473,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'type_id' => $ids['Team'],
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1483,7 +1501,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		( new Entrants_Repository() )->add( $comp_id, $ann );
 		Entry_Fixtures::insert_entry( $comp_id, 'colour', $ann, array() );
 		Workflow_Fixtures::set_stage( $comp_id, 'colour', Competition_Workflow::STAGE_VOTING );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1525,7 +1543,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'edit',
 				'competition' => (string) $comp_id,
@@ -1533,6 +1551,9 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
+		$html = $this->render_normalized( array( $comp_id ) );
+		$this->assertStringNotContainsString( '$P$', $html );
+		$this->assertStringContainsString( 'name="voting_password_clear"', $html );
 		$this->assert_matches_snapshot( 'edit-settings-tab-legacy-password', array( $comp_id ) );
 	}
 }

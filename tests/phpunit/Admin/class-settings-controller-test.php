@@ -112,7 +112,7 @@ class Settings_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param array<string, string>             $fields Other fields as posted.
 	 */
 	private function save_grades( array $grades, array $fields = array() ): void {
-		$this->set_request(
+		$this->set_post(
 			$fields + array(
 				'photo_competition_action' => 'update_global_settings',
 				'categories'               => array(
@@ -126,7 +126,7 @@ class Settings_Controller_Test extends Admin_Controller_Test_Case {
 				'score_matrix'             => '9, 8, 7, 6, 5',
 			)
 		);
-		$this->set_nonce( 'photo_competition_global_settings', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_global_settings', 'photo_competition_nonce' );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 	}
@@ -555,13 +555,13 @@ class Settings_Controller_Test extends Admin_Controller_Test_Case {
 	 * Settings saves without any category posted.
 	 */
 	public function test_settings_save_without_categories(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_global_settings',
 				'grades'                   => $this->default_grade_rows(),
 			)
 		);
-		$this->set_nonce( 'photo_competition_global_settings', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_global_settings', 'photo_competition_nonce' );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 

@@ -56,16 +56,6 @@ class Archive_Shortcode_Test extends WP_UnitTestCase {
 				'post_content' => '[competition_archive]',
 			)
 		);
-		$this->rebuild_rules();
-	}
-
-	/**
-	 * Rebuild the rules, as the next request does after the page moves.
-	 *
-	 * @return void
-	 */
-	private function rebuild_rules(): void {
-		flush_rewrite_rules( false );
 	}
 
 	/**
@@ -175,7 +165,6 @@ class Archive_Shortcode_Test extends WP_UnitTestCase {
 				'post_parent' => $this->page_id,
 			)
 		);
-		$this->rebuild_rules();
 
 		$this->visit( home_url( '/competitions/rules/' ) );
 
@@ -211,7 +200,6 @@ class Archive_Shortcode_Test extends WP_UnitTestCase {
 				'post_name' => 'past',
 			)
 		);
-		$this->rebuild_rules();
 
 		$this->visit( home_url( '/past/november-2026/' ) );
 
@@ -228,7 +216,6 @@ class Archive_Shortcode_Test extends WP_UnitTestCase {
 				'post_name' => 'past',
 			)
 		);
-		$this->rebuild_rules();
 
 		$this->visit( home_url( '/past/november-2026/' ) );
 		$this->assertTrue( is_page( $this->page_id ) );

@@ -21,17 +21,21 @@ class Plugin_Test extends WP_UnitTestCase {
 	/**
 	 * Upgrades wait for init: they read settings whose defaults are translated, and
 	 * translating while plugins load logs a just-in-time textdomain notice on the
-	 * first request after an update. So loading the plugin mustn't upgrade.
+	 * first request after an update. So loading the plugin mustn't upgrade, but
+	 * must leave the upgrade to run first thing at init.
 	 *
 	 * @return void
 	 */
-	public function test_loading_the_plugin_leaves_the_upgrade_for_later(): void {
+	public function test_loading_the_plugin_leaves_the_upgrade_for_init(): void {
 		update_option( Activator::DB_VERSION_OPTION, Activator::DB_VERSION - 1 );
+		// The plugin the test suite loaded has hooked it already.
+		remove_action( 'init', array( Activator::class, 'maybe_upgrade' ), 0 );
 
 		( new Plugin() )->register();
 		do_action( 'plugins_loaded' );
 
 		$this->assertSame( Activator::DB_VERSION - 1, (int) get_option( Activator::DB_VERSION_OPTION ) );
+		$this->assertSame( 0, has_action( 'init', array( Activator::class, 'maybe_upgrade' ) ) );
 	}
 
 	/**

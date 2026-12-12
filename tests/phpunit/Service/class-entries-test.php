@@ -198,7 +198,10 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->entries->remove( Actor::member( $member_id ), $competition_id, $entry_id ) );
 
-		$this->assertSame( array(), ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'entry_file_not_deleted' ) ) );
+		$logs = new Logs_Repository();
+		foreach ( array( 'entry_file_not_deleted', 'original_not_deleted' ) as $event_type ) {
+			$this->assertSame( array(), $logs->find_by_competition( $competition_id, 50, 0, array( 'event_type' => $event_type ) ), $event_type );
+		}
 	}
 
 	public function test_a_member_cant_add_an_entry_once_uploads_close(): void {
@@ -1196,9 +1199,11 @@ class Entries_Test extends WP_UnitTestCase {
 		$competition_id = $this->create_competition( 'renumber-members-comp', 2 );
 		$ann_id         = $this->create_member( 'Ann', 'ann@example.com' );
 		$bob_id         = $this->create_member( 'Bob', 'bob@example.com' );
-		$this->seed_entry( $competition_id, $ann_id );
-		$this->seed_entry( $competition_id, $ann_id );
-		$this->seed_entry( $competition_id, $bob_id );
+		// Start from numbers that break the rule: Ann's two entries differ,
+		// and Bob shares one of them.
+		$this->images_repo->update_number( $this->seed_entry( $competition_id, $ann_id ), 1 );
+		$this->images_repo->update_number( $this->seed_entry( $competition_id, $ann_id ), 2 );
+		$this->images_repo->update_number( $this->seed_entry( $competition_id, $bob_id ), 2 );
 
 		$this->assertTrue( $this->entries->regenerate_numbers( Actor::admin(), $competition_id ) );
 
