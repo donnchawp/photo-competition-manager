@@ -625,6 +625,7 @@ class Ballots_Test extends WP_UnitTestCase {
 		remove_filter( 'query', $break_vote );
 
 		$this->assertSame( 'insert_failed', $result->get_error_code() );
+		$this->assertNotSame( '', $result->get_error_message() );
 		$this->assertStringNotContainsString( 'no_such_table', $result->get_error_message() );
 		$this->assertSame( 0, $this->vote_count() );
 		$this->assertTrue( $this->ballots->cast( $this->competition, 'colour', $voter, $this->full_ballot() ) );

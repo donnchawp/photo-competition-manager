@@ -138,9 +138,13 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	}
 
 	public function test_the_permalink_is_routed_to_the_entry_and_size(): void {
+		// The plugin the test suite loaded has hooked it already.
+		remove_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) );
 		( new Image_Permalink() )->register();
 		Image_Permalink::add_rewrite_rule();
 		$this->set_permalink_structure( '/%postname%/' );
+
+		$this->assertNotFalse( has_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) ), 'register() must add the rule on init, or the next flush drops it.' );
 
 		$this->go_to( home_url( '/photocomp-image/12/thumb/' ) );
 

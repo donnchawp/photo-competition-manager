@@ -606,6 +606,31 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'class="error"', $output );
 	}
 
+	/**
+	 * Every key the upload and delete handlers redirect with shows a message,
+	 * so a refused member is never sent back to a page that says nothing.
+	 */
+	public function test_every_key_the_handlers_redirect_with_shows_a_message(): void {
+		$shortcode = new \ReflectionClass( Upload_Shortcode::class );
+		$keys      = array_merge(
+			array_values( $shortcode->getConstant( 'UPLOAD_REFUSALS' ) ),
+			array_values( $shortcode->getConstant( 'DELETE_REFUSALS' ) ),
+			array( 'upload_success', 'delete_success', 'upload_failed', 'delete_failed', 'entries_full', 'file_too_large', 'category_missing', 'image_missing', 'invalid_deletion' )
+		);
+		$token     = $this->issue_token( true );
+
+		foreach ( array_unique( $keys ) as $key ) {
+			$_GET = array(
+				'token'    => $token,
+				'msg_type' => 'error',
+				'msg_key'  => $key,
+				'msg_time' => time(),
+			);
+
+			$this->assertMatchesRegularExpression( '#<p class="error">[^<]+</p>#', $this->shortcode->render( array() ), $key );
+		}
+	}
+
 	public function test_a_message_shows_its_translation(): void {
 		$translate = static function ( $translation, $text, $domain ) {
 			if ( 'photo-competition-manager' === $domain && 'Upload failed. Please try again.' === $text ) {
