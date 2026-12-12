@@ -109,6 +109,7 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'insert_failed', $result->get_error_code() );
+		$this->assertNotSame( '', $result->get_error_message() );
 		$this->assertStringNotContainsString( 'no_such_table', $result->get_error_message() );
 		$this->assertStringContainsString( 'no_such_table', $result->get_error_data() );
 		$this->assertSame( array(), $repository->find_by_competition( 1 ) );
