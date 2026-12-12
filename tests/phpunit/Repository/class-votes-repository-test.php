@@ -136,13 +136,15 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 		$repository = new Votes_Repository();
 		$repository->$method( 1, 'colour', $voter, array( 42 => 9 ) );
 
-		$this->assertSame( 1, $repository->$method( 1, 'colour', $voter, array( 42 => 9, 43 => 8 ) ) );
+		// A new score for an image already voted on doesn't replace the first.
+		$this->assertSame( 1, $repository->$method( 1, 'colour', $voter, array( 42 => 3, 43 => 8 ) ) );
 
 		$result = $repository->$method( 1, 'colour', $voter, array( 42 => 9, 43 => 8 ) );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'duplicate_vote', $result->get_error_code() );
 		$this->assertCount( 2, $repository->find_by_competition( 1 ) );
+		$this->assertEquals( 9, $repository->find_by_image( 42 )[0]->score );
 	}
 
 	/**
@@ -301,8 +303,15 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_get_votes_by_token_returns_image_score_map(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create_anonymous_ballot( 1, 'colour', 100, array( 42 => 9 ) );
-		$repository->create_anonymous_ballot( 1, 'colour', 100, array( 43 => 7 ) );
+		$repository->create_anonymous_ballot(
+			1,
+			'colour',
+			100,
+			array(
+				42 => 9,
+				43 => 7,
+			)
+		);
 
 		$votes = $repository->get_votes_by_token( 100 );
 
@@ -324,8 +333,15 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_get_votes_by_voter_returns_image_score_map(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
-		$repository->create_ballot( 1, 'colour', 'Alice', array( 43 => 7 ) );
+		$repository->create_ballot(
+			1,
+			'colour',
+			'Alice',
+			array(
+				42 => 9,
+				43 => 7,
+			)
+		);
 		$repository->create_ballot( 1, 'colour', 'Bob', array( 44 => 8 ) );
 
 		$votes = $repository->get_votes_by_voter( 1, 'colour', 'Alice' );
@@ -357,9 +373,16 @@ class Votes_Repository_Test extends WP_UnitTestCase {
 	public function test_delete_by_image_removes_votes_for_image(): void {
 		$repository = new Votes_Repository( $GLOBALS['wpdb'] );
 
-		$repository->create_ballot( 1, 'colour', 'Alice', array( 42 => 9 ) );
+		$repository->create_ballot(
+			1,
+			'colour',
+			'Alice',
+			array(
+				42 => 9,
+				43 => 7,
+			)
+		);
 		$repository->create_ballot( 1, 'colour', 'Bob', array( 42 => 8 ) );
-		$repository->create_ballot( 1, 'colour', 'Alice', array( 43 => 7 ) );
 
 		$result = $repository->delete_by_image( 42 );
 		$this->assertTrue( $result );
