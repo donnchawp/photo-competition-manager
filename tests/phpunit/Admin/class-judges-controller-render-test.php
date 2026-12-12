@@ -1,6 +1,6 @@
 <?php
 /**
- * Golden-master snapshot tests for Judges_Controller::render().
+ * Tests for Judges_Controller::render().
  *
  * @package PhotoCompetitionManager\Tests\Admin
  */
@@ -16,8 +16,6 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
  * @covers \PhotoCompetitionManager\Admin\Judges_Controller
  */
 class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
-
-	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
 
 	/** @var Judges_Repository */
 	private $judges;
@@ -55,16 +53,6 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 		return (string) preg_replace( '/&#0*38;/', '&amp;', $html );
 	}
 
-	/**
-	 * Assert live output equals the stored snapshot (see Matches_Snapshot).
-	 *
-	 * @param string $scenario  Snapshot scenario name.
-	 * @param int[]  $judge_ids Judge IDs to normalize.
-	 */
-	private function assert_matches_snapshot( string $scenario, array $judge_ids = array() ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/judges-render', $scenario, $this->render_normalized( $judge_ids ) );
-	}
-
 	public function test_with_no_judges_it_offers_the_add_form_and_no_table(): void {
 		$html = $this->render_normalized();
 
@@ -72,11 +60,25 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="create_judge"]]' ) );
 	}
 
-	public function test_render_list_with_judges(): void {
-		$a = $this->judges->create( 'Ann Judge', 'ann@example.com' );
-		$b = $this->judges->create( 'Bob <b>Judge</b>', 'bob@example.com' );
+	public function test_the_list_shows_each_judge_with_links_to_edit_and_delete_them(): void {
+		$rows = array(
+			'ann@example.com' => array( 'Ann Judge', $this->judges->create( 'Ann Judge', 'ann@example.com' ) ),
+			'bob@example.com' => array( 'Bob Judge', $this->judges->create( 'Bob <b>Judge</b>', 'bob@example.com' ) ),
+		);
 
-		$this->assert_matches_snapshot( 'list-with-judges', array( $a, $b ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 2, $this->count_matching( $html, '//tbody/tr' ) );
+		foreach ( $rows as $email => list( $name, $id ) ) {
+			$row = '//tbody/tr[td[1]="' . $name . '"][td[2]="' . $email . '"]';
+			foreach ( array( 'edit', 'delete' ) as $action ) {
+				$href = admin_url( 'admin.php?page=photo-competition-manager-judges&judge_action=' . $action . '&judge=' . $id );
+				$this->assertSame( 1, $this->count_matching( $html, $row . '//a[@href="' . $href . '"]' ), "{$name} {$action}" );
+			}
+		}
+		// A name is shown as text, never as markup.
+		$this->assertSame( 0, $this->count_matching( $html, '//td//b' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_judge_nonce"]]//input[@name="photo_competition_action"][@value="create_judge"]' ) );
 	}
 
 	public function test_editing_a_judge_fills_the_form_with_theirs(): void {
