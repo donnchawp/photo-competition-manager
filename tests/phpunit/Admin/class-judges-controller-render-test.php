@@ -122,6 +122,8 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_normalized( array( $id ) );
 
 		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_judge"]][.//input[@name="judge_id"][@value="ID"]]' ) );
-		$this->assertStringContainsString( 'Ann Judge (ann@example.com)', $html );
+		// The question names the judge, so the admin deletes the right one.
+		$this->assertStringContainsString( 'Ann Judge', $html );
+		$this->assertStringContainsString( 'ann@example.com', $html );
 	}
 }

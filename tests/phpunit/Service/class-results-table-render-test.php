@@ -254,7 +254,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$html = $this->results_table_for( $member );
 
 		$this->assertStringNotContainsString( '<table', $html );
-		$this->assertNotSame( '', trim( wp_strip_all_tags( $html ) ) );
+		$this->assertMatchesRegularExpression( '#<p><em>[^<]+</em></p>#', $html );
 	}
 
 	/**
@@ -350,9 +350,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 
 		$thumb_path = $folder . '/' . pathinfo( $filename, PATHINFO_FILENAME ) . '-thumb.' . pathinfo( $filename, PATHINFO_EXTENSION );
 		file_put_contents( $thumb_path, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-		// A fixed modified time, so the URL's ?v= stays the same between runs.
-		touch( $thumb_path, 1767225600 );
 
 		$this->written_files[] = $thumb_path;
 	}

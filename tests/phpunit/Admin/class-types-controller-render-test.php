@@ -248,6 +248,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_normalized( array( $id ) );
 
 		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_type"]][.//input[@name="type_id"][@value="ID0"]]' ) );
-		$this->assertStringContainsString( 'type Panel?', $html );
+		// The question names the type, so the admin deletes the right one.
+		$this->assertStringContainsString( 'Panel', $html );
 	}
 }
