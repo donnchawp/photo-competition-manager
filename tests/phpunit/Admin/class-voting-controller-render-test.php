@@ -13,6 +13,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Voting_Controller;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
@@ -20,7 +21,6 @@ use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
-use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -463,7 +463,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$this->assertStringNotContainsString( 'photo-comp-reset-toggle', (string) ob_get_clean() );
 
-		( new Votes_Repository() )->create_ballot( $comp_id, 'colour', 'A Voter', array( $image_id => 5 ) );
+		Vote_Fixtures::cast( $comp_id, 'colour', array( $image_id => 5 ), 'A Voter' );
 
 		ob_start();
 		$this->controller->render();
@@ -1036,7 +1036,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ann_id    = $judges->create( 'Ann', 'ann@example.com' );
 		$links->assign( $comp_id, $ann_id );
 		$links->assign( $comp_id, $judges->create( 'Bob', 'bob@example.com' ) );
-		( new Votes_Repository() )->create_judge_ballot( $comp_id, 'colour', $ann_id, array( $image_id => 7 ) );
+		Vote_Fixtures::cast_by_judge( $comp_id, 'colour', $ann_id, array( $image_id => 7 ) );
 		$this->competitions->save_workflow(
 			$comp_id,
 			array(

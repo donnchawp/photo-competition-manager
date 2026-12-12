@@ -17,6 +17,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Results_Controller;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
@@ -427,16 +428,16 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		// Ada and Bob tie at total_score 17 (rank 1); Carol trails at 9 (rank 2,
 		// dense ranking -- not 3).
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 101, array( $ada_img => 9 ) );
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 102, array( $ada_img => 8 ) );
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 103, array( $bob_img => 9 ) );
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 104, array( $bob_img => 8 ) );
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 105, array( $carol_img => 5 ) );
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 106, array( $carol_img => 4 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 101, array( $ada_img => 9 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 102, array( $ada_img => 8 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 103, array( $bob_img => 9 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 104, array( $bob_img => 8 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 105, array( $carol_img => 5 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 106, array( $carol_img => 4 ) );
 
 		// Dave (intermediate grade) is the sole entrant in his grade's table.
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 107, array( $dave_img => 7 ) );
-		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 108, array( $dave_img => 6 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 107, array( $dave_img => 7 ) );
+		Vote_Fixtures::cast_by_link( $spring_id, 'colour', 108, array( $dave_img => 6 ) );
 
 		$this->set_query(
 			array(
@@ -667,7 +668,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 					'random_number' => $number,
 				)
 			);
-			$this->votes->create_anonymous_ballot( $comp_id, 'colour', 100 + $number, array( $image_id => $score ) );
+			Vote_Fixtures::cast_by_link( $comp_id, 'colour', 100 + $number, array( $image_id => $score ) );
 		}
 		$this->set_query(
 			array(
@@ -727,13 +728,10 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->votes->create_ballot( $comp_id, 'colour', 'Grace Hopper', array( $image => 9 ) );
-		$this->votes->create_anonymous_ballot( $comp_id, 'colour', 202, array( $image => 7 ) );
 		// Votes are listed newest first. Cast in the same second, their order
 		// would be up to the database, so date them apart.
-		global $wpdb;
-		$wpdb->update( $this->votes->table(), array( 'created_at' => '2026-01-01 10:01:00' ), array( 'voter_name' => 'Grace Hopper' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->update( $this->votes->table(), array( 'created_at' => '2026-01-01 10:00:00' ), array( 'voting_token_id' => 202 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		Vote_Fixtures::cast( $comp_id, 'colour', array( $image => 9 ), 'Grace Hopper', '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast_by_link( $comp_id, 'colour', 202, array( $image => 7 ), '2026-01-01 10:00:00' );
 
 		$this->set_query(
 			array(
@@ -758,7 +756,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$judges = new \PhotoCompetitionManager\Repository\Judges_Repository();
 		$ann    = $judges->create( 'Ann', 'ann@example.com' );
-		$this->votes->create_judge_ballot( $comp_id, 'colour', $ann, array( $image => 8 ) );
+		Vote_Fixtures::cast_by_judge( $comp_id, 'colour', $ann, array( $image => 8 ) );
 
 		$this->set_query(
 			array(

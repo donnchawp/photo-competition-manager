@@ -8,12 +8,12 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
-use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
@@ -1659,7 +1659,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$competition_id = $this->create_competition( 'dq-voted-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $member_id );
-		( new Votes_Repository() )->create_anonymous_ballot( $competition_id, 'colour', 111, array( $entry_id => 5 ) );
+		Vote_Fixtures::cast_by_link( $competition_id, 'colour', 111, array( $entry_id => 5 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
 
 		$this->assertTrue( $this->entries->set_entry_status( Actor::admin(), $competition_id, $entry_id, 'disqualified' ) );
@@ -1759,7 +1759,7 @@ class Entries_Test extends WP_UnitTestCase {
 		if ( $started ) {
 			Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
 		} else {
-			( new Votes_Repository() )->create_anonymous_ballot( $competition_id, 'colour', 111, array( $entered => 5 ) );
+			Vote_Fixtures::cast_by_link( $competition_id, 'colour', 111, array( $entered => 5 ) );
 		}
 
 		$result = $this->entries->set_entry_status( Actor::admin(), $competition_id, $substitute, 'entered' );
@@ -2053,7 +2053,7 @@ class Entries_Test extends WP_UnitTestCase {
 	 * @param int    $image_id       Entry voted for.
 	 */
 	private function cast_a_vote( int $competition_id, string $category, int $image_id ): void {
-		$this->assertIsInt( ( new Votes_Repository() )->create_ballot( $competition_id, $category, 'A Voter', array( $image_id => 5 ) ) );
+		Vote_Fixtures::cast( $competition_id, $category, array( $image_id => 5 ) );
 	}
 
 	/**

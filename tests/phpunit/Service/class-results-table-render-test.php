@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
@@ -142,14 +143,14 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$mono       = $this->seed_image( $member, 'mono', 'ada-mono.jpg', 7 );
 		$rival_shot = $this->seed_image( $rival, 'colour', 'grace-colour.jpg', 4 );
 
-		$this->vote( 'colour', $colour, 'Judge A', 9, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $colour, 'Judge B', 7, '2026-01-01 10:01:00' );
-		$this->vote( 'colour', $colour, 'Judge C', 6, '2026-01-01 10:02:00' );
-		$this->vote( 'colour', $rival_shot, 'Judge A', 8, '2026-01-01 10:03:00' );
-		$this->vote( 'colour', $rival_shot, 'Judge B', 8, '2026-01-01 10:04:00' );
-		$this->vote( 'colour', $rival_shot, 'Judge C', 8, '2026-01-01 10:05:00' );
-		$this->vote( 'mono', $mono, 'Judge A', 5, '2026-01-01 10:06:00' );
-		$this->vote( 'mono', $mono, 'Judge B', 4, '2026-01-01 10:07:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 9 ), 'Judge A', '2026-01-01 10:00:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 7 ), 'Judge B', '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 6 ), 'Judge C', '2026-01-01 10:02:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $rival_shot => 8 ), 'Judge A', '2026-01-01 10:03:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $rival_shot => 8 ), 'Judge B', '2026-01-01 10:04:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $rival_shot => 8 ), 'Judge C', '2026-01-01 10:05:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'mono', array( $mono => 5 ), 'Judge A', '2026-01-01 10:06:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'mono', array( $mono => 4 ), 'Judge B', '2026-01-01 10:07:00' );
 
 		$html = $this->results_table_for( $member );
 		$text = preg_replace( '/\s+/', ' ', html_entity_decode( wp_strip_all_tags( $html ) ) );
@@ -165,8 +166,8 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		// A grade the club no longer lists puts the entry in the ungraded group.
 		$member = Member_Fixtures::insert_with_grade( 'Ada', 'ada@example.com', 'retired' );
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
-		$this->vote( 'colour', $colour, 'Judge A', 9, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $colour, 'Judge B', 6, '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 9 ), 'Judge A', '2026-01-01 10:00:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 6 ), 'Judge B', '2026-01-01 10:01:00' );
 
 		$text = wp_strip_all_tags( $this->results_table_for( $member ) );
 
@@ -197,7 +198,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		// Judges' votes carry the judge, not a voter name.
 		$judges = new Judges_Repository();
 		foreach ( array( 'a' => 5, 'b' => 4 ) as $judge => $score ) {
-			$this->votes->create_judge_ballot( $this->competition_id, 'colour', $judges->create( 'Judge ' . $judge, $judge . '@example.com' ), array( $colour => $score ) );
+			Vote_Fixtures::cast_by_judge( $this->competition_id, 'colour', $judges->create( 'Judge ' . $judge, $judge . '@example.com' ), array( $colour => $score ) );
 		}
 
 		$html = $this->results_table_for( $member );
@@ -236,9 +237,9 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$bandon = $this->seed_member( 'Bandon Camera Club', 'bandon@example.com' );
 		$entry  = $this->seed_image( $lee, 'colour', 'lee-colour.jpg', 1 );
 		$this->images->update_photographer( $entry, 'Ann Murphy' );
-		$this->vote( 'colour', $entry, 'Judge A', 9, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $this->seed_image( $bandon, 'colour', 'bandon-colour.jpg', 2 ), 'Judge A', 4, '2026-01-01 10:01:00' );
-		$this->vote( 'mono', $this->seed_image( $bandon, 'mono', 'bandon-mono.jpg', 2 ), 'Judge A', 5, '2026-01-01 10:02:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $entry => 9 ), 'Judge A', '2026-01-01 10:00:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $this->seed_image( $bandon, 'colour', 'bandon-colour.jpg', 2 ) => 4 ), 'Judge A', '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'mono', array( $this->seed_image( $bandon, 'mono', 'bandon-mono.jpg', 2 ) => 5 ), 'Judge A', '2026-01-01 10:02:00' );
 
 		$html = $this->results_table_for( $lee );
 
@@ -306,34 +307,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 				'filename'       => $filename,
 				'random_number'  => $random_number,
 			)
-		);
-	}
-
-	/**
-	 * Record a vote at a fixed time, so the votes list in a fixed order.
-	 *
-	 * @param string $category   Category slug.
-	 * @param int    $image_id   Image ID.
-	 * @param string $voter      Voter name.
-	 * @param int    $score      Score.
-	 * @param string $created_at Vote time.
-	 */
-	private function vote( string $category, int $image_id, string $voter, int $score, string $created_at ): void {
-		global $wpdb;
-
-		$this->assertIsInt( $this->votes->create_ballot( $this->competition_id, $category, $voter, array( $image_id => $score ) ) );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$this->votes->table(),
-			array( 'created_at' => $created_at ),
-			array(
-				'competition_id' => $this->competition_id,
-				'image_id'       => $image_id,
-				'voter_name'     => $voter,
-			),
-			array( '%s' ),
-			array( '%d', '%d', '%s' )
 		);
 	}
 

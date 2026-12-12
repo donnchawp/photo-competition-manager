@@ -7,7 +7,7 @@
 
 namespace PhotoCompetitionManager\Tests\Repository;
 
-use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Tests\Legacy_Tables;
 use WP_UnitTestCase;
@@ -125,7 +125,7 @@ class Voting_Token_Repository_Test extends WP_UnitTestCase {
 			);
 		}
 		$ballot = (int) $wpdb->insert_id;
-		( new Votes_Repository() )->create_anonymous_ballot( 2, 'colour', $ballot, array( 42 => 9 ) );
+		Vote_Fixtures::cast_by_link( 2, 'colour', $ballot, array( 42 => 9 ) );
 
 		$renewed = $this->repository->renew( 1, 2, 'colour', hash( 'sha256', 'renewed' ), $expires_at );
 

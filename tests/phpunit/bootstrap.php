@@ -51,6 +51,7 @@ tests_add_filter(
 require $_tests_dir . '/includes/bootstrap.php';
 
 require_once __DIR__ . '/fixtures/class-member-fixtures.php';
+require_once __DIR__ . '/fixtures/class-vote-fixtures.php';
 require_once __DIR__ . '/fixtures/class-entry-fixtures.php';
 require_once __DIR__ . '/fixtures/class-workflow-fixtures.php';
 require_once __DIR__ . '/fixtures/class-type-fixtures.php';
