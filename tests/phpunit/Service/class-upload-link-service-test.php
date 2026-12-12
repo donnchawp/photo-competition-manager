@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Dependencies;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Upload_Link_Assertions;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
@@ -19,6 +20,7 @@ use PhotoCompetitionManager\Service\Upload_Link_Service;
 use WP_UnitTestCase;
 
 class Upload_Link_Service_Test extends WP_UnitTestCase {
+	use Upload_Link_Assertions;
 
 	/**
 	 * @var Upload_Link_Service
@@ -157,7 +159,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'alice@example.com', $this->last_mail['to'] );
 		$this->assertStringContainsString( 'Here is your link to upload images for Open Comp.', $this->last_mail['message'] );
-		$this->assertMatchesRegularExpression( '#href="https://example.com/upload/\?[^"]+"#', $this->last_mail['message'] );
+		$this->assert_upload_link_for( $this->last_mail['message'], 'https://example.com/upload/', $member_id, $competition_id );
 	}
 
 	public function test_upload_link_email_in_judged_competition_has_no_voting_line() {
@@ -249,7 +251,7 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assertMatchesRegularExpression( '#href="https://example.com/club-upload/\?[^"]+"#', $this->last_mail['message'] );
+		$this->assert_upload_link_for( $this->last_mail['message'], 'https://example.com/club-upload/', $member_id, $competition_id );
 		$this->assertStringContainsString( 'you can vote at <a href="https://example.com/club-vote/">', $this->last_mail['message'] );
 	}
 
