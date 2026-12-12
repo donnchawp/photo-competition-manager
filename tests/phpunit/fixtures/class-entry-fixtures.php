@@ -61,7 +61,7 @@ class Entry_Fixtures {
 		);
 
 		foreach ( $scores as $score ) {
-			( new Votes_Repository() )->create( $competition_id, $category, 'Entry fixture voter ' . self::$next_voter++, $image_id, $score );
+			( new Votes_Repository() )->create_ballot( $competition_id, $category, 'Entry fixture voter ' . self::$next_voter++, array( $image_id => $score ) );
 		}
 
 		return $image_id;

@@ -125,7 +125,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = preg_replace( '/data-nonce="[a-f0-9]{10}"/', 'data-nonce="NONCE"', $html );
 
 		// Normalize the individual-votes table's "Timestamp" column:
-		// Votes_Repository::create()/create_anonymous() always stamp created_at
+		// Votes_Repository ballots always stamp created_at
 		// with the current time, so the formatted date/time is wall-clock
 		// dependent and would otherwise churn between the two required runs.
 		$html = preg_replace( '/<td>[A-Z][a-z]+ \d{1,2}, \d{4} \d{1,2}:\d{2} (?:am|pm)<\/td><\/tr>/', '<td>VOTE_TIME</td></tr>', $html );
@@ -414,16 +414,16 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		// Ada and Bob tie at total_score 17 (rank 1); Carol trails at 9 (rank 2,
 		// dense ranking -- not 3).
-		$this->votes->create_anonymous( $spring_id, 'colour', 101, $ada_img, 9 );
-		$this->votes->create_anonymous( $spring_id, 'colour', 102, $ada_img, 8 );
-		$this->votes->create_anonymous( $spring_id, 'colour', 103, $bob_img, 9 );
-		$this->votes->create_anonymous( $spring_id, 'colour', 104, $bob_img, 8 );
-		$this->votes->create_anonymous( $spring_id, 'colour', 105, $carol_img, 5 );
-		$this->votes->create_anonymous( $spring_id, 'colour', 106, $carol_img, 4 );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 101, array( $ada_img => 9 ) );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 102, array( $ada_img => 8 ) );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 103, array( $bob_img => 9 ) );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 104, array( $bob_img => 8 ) );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 105, array( $carol_img => 5 ) );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 106, array( $carol_img => 4 ) );
 
 		// Dave (intermediate grade) is the sole entrant in his grade's table.
-		$this->votes->create_anonymous( $spring_id, 'colour', 107, $dave_img, 7 );
-		$this->votes->create_anonymous( $spring_id, 'colour', 108, $dave_img, 6 );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 107, array( $dave_img => 7 ) );
+		$this->votes->create_anonymous_ballot( $spring_id, 'colour', 108, array( $dave_img => 6 ) );
 
 		$this->set_query(
 			array(
@@ -668,7 +668,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 					'random_number' => $number,
 				)
 			);
-			$this->votes->create_anonymous( $comp_id, 'colour', 100 + $number, $image_id, $score );
+			$this->votes->create_anonymous_ballot( $comp_id, 'colour', 100 + $number, array( $image_id => $score ) );
 		}
 		$this->set_query(
 			array(
@@ -728,8 +728,8 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->votes->create( $comp_id, 'colour', 'Grace Hopper', $image, 9 );
-		$this->votes->create_anonymous( $comp_id, 'colour', 202, $image, 7 );
+		$this->votes->create_ballot( $comp_id, 'colour', 'Grace Hopper', array( $image => 9 ) );
+		$this->votes->create_anonymous_ballot( $comp_id, 'colour', 202, array( $image => 7 ) );
 
 		$this->set_query(
 			array(

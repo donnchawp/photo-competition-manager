@@ -333,10 +333,20 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 	private function vote( string $category, int $image_id, string $voter, int $score, string $created_at ): void {
 		global $wpdb;
 
-		$vote_id = $this->votes->create( $this->competition_id, $category, $voter, $image_id, $score );
+		$this->assertIsInt( $this->votes->create_ballot( $this->competition_id, $category, $voter, array( $image_id => $score ) ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update( $this->votes->table(), array( 'created_at' => $created_at ), array( 'id' => $vote_id ), array( '%s' ), array( '%d' ) );
+		$wpdb->update(
+			$this->votes->table(),
+			array( 'created_at' => $created_at ),
+			array(
+				'competition_id' => $this->competition_id,
+				'image_id'       => $image_id,
+				'voter_name'     => $voter,
+			),
+			array( '%s' ),
+			array( '%d', '%d', '%s' )
+		);
 	}
 
 	/**

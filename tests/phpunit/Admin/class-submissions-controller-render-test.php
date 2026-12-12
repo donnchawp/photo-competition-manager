@@ -454,8 +454,8 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 
 		// Votes on one image so total-score/vote-count columns are non-empty.
-		$this->votes->create_anonymous( $comp_id, 'colour', 101, $ada_img_1, 8 );
-		$this->votes->create_anonymous( $comp_id, 'colour', 102, $ada_img_1, 6 );
+		$this->votes->create_anonymous_ballot( $comp_id, 'colour', 101, array( $ada_img_1 => 8 ) );
+		$this->votes->create_anonymous_ballot( $comp_id, 'colour', 102, array( $ada_img_1 => 6 ) );
 
 		// Ada's upload link has been opened; Grace's has not, and neither has
 		// opened their voting link -- exercises both tracking-column states.

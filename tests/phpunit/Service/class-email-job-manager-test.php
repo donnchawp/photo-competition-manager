@@ -329,7 +329,7 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 	 */
 	private function vote_for( int $member_id, int $score, int $entry = 0, string $voter = 'Judge' ): void {
 		$image = $this->images->find_entered( $this->competition_id, 'colour', $member_id )[ $entry ];
-		( new Votes_Repository() )->create( $this->competition_id, 'colour', $voter, (int) $image->id, $score );
+		( new Votes_Repository() )->create_ballot( $this->competition_id, 'colour', $voter, array( (int) $image->id => $score ) );
 	}
 
 	public function test_queue_results_returns_false_when_every_entrant_is_inactive(): void {

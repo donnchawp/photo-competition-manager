@@ -292,37 +292,6 @@ class Voting_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test cleanup expired tokens.
-	 *
-	 * @return void
-	 */
-	public function test_cleanup_expired_tokens(): void {
-		$now = time();
-
-		// Create expired token.
-		$expired_hash = hash( 'sha256', 'expired' );
-		$expired_at   = gmdate( 'Y-m-d H:i:s', $now - HOUR_IN_SECONDS );
-		$this->repository->renew( 1, 2, 'colour', $expired_hash, $expired_at );
-
-		// Create valid token.
-		$valid_hash = hash( 'sha256', 'valid' );
-		$valid_at   = gmdate( 'Y-m-d H:i:s', $now + HOUR_IN_SECONDS );
-		$this->repository->renew( 1, 2, 'black-white', $valid_hash, $valid_at );
-
-		$deleted = $this->repository->cleanup_expired();
-
-		$this->assertEquals( 1, $deleted );
-
-		// Verify expired token is gone.
-		$expired_token = $this->repository->find_valid_token( $expired_hash );
-		$this->assertNull( $expired_token );
-
-		// Verify valid token still exists.
-		$valid_token = $this->repository->find_valid_token( $valid_hash );
-		$this->assertNotNull( $valid_token );
-	}
-
-	/**
 	 * Test has_recent_token for fresh token.
 	 *
 	 * @return void

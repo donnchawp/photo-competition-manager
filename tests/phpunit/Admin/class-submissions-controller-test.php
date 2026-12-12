@@ -432,7 +432,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_bulk_delete_submissions_success(): void {
 		$image_id = $this->seed_image( $this->competition_id );
-		$this->votes->create_anonymous( $this->competition_id, 'colour', 111, $image_id, 5 );
+		$this->votes->create_anonymous_ballot( $this->competition_id, 'colour', 111, array( $image_id => 5 ) );
 
 		$this->set_post(
 			array(

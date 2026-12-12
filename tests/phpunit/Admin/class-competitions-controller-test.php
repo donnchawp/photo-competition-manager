@@ -1250,7 +1250,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition( 'To Reset', 'to-reset' );
 
 		// Seed a vote and pre-existing workflow state.
-		( new Votes_Repository() )->create_anonymous( $id, 'colour', 4321, 1234, 5 );
+		( new Votes_Repository() )->create_anonymous_ballot( $id, 'colour', 4321, array( 1234 => 5 ) );
 		( new Voting_Token_Repository() )->renew( $this->admin_id, $id, 'colour', 'hash_colour', '2099-12-31 00:00:00' );
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_CRITIQUE );
@@ -1895,7 +1895,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_scored_by_cannot_change_once_votes_exist(): void {
 		$id = $this->create_competition( 'Voted', 'voted' );
-		( new Votes_Repository() )->create_anonymous( $id, 'colour', 4321, 1234, 5 );
+		( new Votes_Repository() )->create_anonymous_ballot( $id, 'colour', 4321, array( 1234 => 5 ) );
 
 		$this->post_scored_by( $id, 'judges' );
 
@@ -1938,7 +1938,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_scored_by_cannot_leave_judges_once_votes_exist(): void {
 		$id = $this->create_competition( 'Judged Voted', 'judged-voted' );
 		$this->post_scored_by( $id, 'judges' );
-		( new Votes_Repository() )->create_anonymous( $id, 'colour', 4321, 1234, 5 );
+		( new Votes_Repository() )->create_anonymous_ballot( $id, 'colour', 4321, array( 1234 => 5 ) );
 		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
 
 		$this->post_scored_by( $id, 'password' );

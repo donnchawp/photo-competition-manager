@@ -247,22 +247,6 @@ class Images_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Whether a competition's category has any entered images.
-	 *
-	 * @since 0.4.0
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
-	 * @return bool
-	 */
-	public function has_images( int $competition_id, string $category ): bool {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM %i WHERE competition_id = %d AND category = %s AND entry_status = 'entered' LIMIT 1", $this->table(), $competition_id, $category ) );
-	}
-
-	/**
 	 * The members with entries in a competition.
 	 *
 	 * @since 0.4.0
@@ -303,30 +287,6 @@ class Images_Repository extends Abstract_Repository {
 				$competition_id
 			)
 		);
-	}
-
-	/**
-	 * Get next random number for a competition category.
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
-	 * @return int
-	 */
-	public function get_next_random_number( int $competition_id, string $category ): int {
-		global $wpdb;
-
-		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$max = $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT MAX(random_number) FROM %i WHERE competition_id = %d AND category = %s',
-				$this->table(),
-				$competition_id,
-				$category
-			)
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		return $max ? (int) $max + 1 : 1;
 	}
 
 	/**

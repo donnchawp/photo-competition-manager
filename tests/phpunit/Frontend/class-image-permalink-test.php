@@ -121,17 +121,23 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 		$this->assertSame( $this->written_files[1], $permalink->resolve( $this->entry_id, 'thumb' ) );
 	}
 
-	public function test_serve_404s_unknown_entry(): void {
+	/**
+	 * These three cover what resolve() refuses, which serve() then 404s.
+	 *
+	 * Accepted gap: the status_header( 404 ) in serve() isn't tested, because
+	 * serve() exits. A missing 404 would show a broken image, not leak one.
+	 */
+	public function test_an_unknown_entry_has_no_file_to_serve(): void {
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id + 1000, '' ) );
 	}
 
-	public function test_serve_404s_deleted_competition(): void {
+	public function test_an_entry_in_a_deleted_competition_has_no_file_to_serve(): void {
 		$this->assertTrue( ( new Competitions_Repository() )->archive( $this->competition_id ) );
 
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id, '' ) );
 	}
 
-	public function test_serve_404s_missing_file(): void {
+	public function test_an_entry_whose_file_is_missing_has_no_file_to_serve(): void {
 		wp_delete_file( $this->written_files[0] );
 
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id, '' ) );
