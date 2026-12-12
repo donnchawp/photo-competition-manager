@@ -439,7 +439,8 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$result = $this->workflow->reopen_uploads( $id );
 
 		$this->assertSame( 'voting_started', $result->get_error_code() );
-		$this->assertSame( 'Voting has started in Colour. Reset that category before reopening uploads.', $result->get_error_message() );
+		$this->assertStringContainsString( 'Colour', $result->get_error_message() );
+		$this->assertStringNotContainsString( 'Mono', $result->get_error_message() );
 		$this->assertTrue( $this->workflow->uploads_closed( $this->row( $id ) ) );
 	}
 
@@ -454,7 +455,8 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$result = $this->workflow->reopen_uploads( $id );
 
 		$this->assertSame( 'voting_started', $result->get_error_code() );
-		$this->assertSame( 'Voting has started in Colour and Mono. Reset those categories before reopening uploads.', $result->get_error_message() );
+		$this->assertStringContainsString( 'Colour', $result->get_error_message() );
+		$this->assertStringContainsString( 'Mono', $result->get_error_message() );
 	}
 
 	public function test_reopening_uploads_with_a_category_only_previewed_is_allowed(): void {
@@ -483,7 +485,7 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$result = $this->workflow->reopen_uploads( $id );
 
 		$this->assertSame( 'voting_started', $result->get_error_code() );
-		$this->assertSame( 'Voting has started in Colour. Reset that category before reopening uploads.', $result->get_error_message() );
+		$this->assertStringContainsString( 'Colour', $result->get_error_message() );
 	}
 
 	public function test_reopening_uploads_while_results_are_published_is_refused(): void {

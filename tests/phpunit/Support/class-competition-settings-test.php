@@ -845,6 +845,59 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * The size limit enforced is the lower of the competition's and the
+	 * server's. PHP refuses a bigger file before WordPress sees it.
+	 *
+	 * @dataProvider enforced_max_file_size_cases
+	 *
+	 * @param int $server_limit The server's limit, in bytes.
+	 * @param int $expected_mb  The limit enforced, in MB.
+	 */
+	public function test_enforced_max_file_size_is_the_lower_of_the_competitions_and_the_servers( int $server_limit, int $expected_mb ): void {
+		add_filter(
+			'photo_competition_manager_server_upload_limit',
+			static function () use ( $server_limit ) {
+				return $server_limit;
+			}
+		);
+
+		$this->assertSame( $expected_mb * MB_IN_BYTES, Competition_Settings::enforced_max_file_size( array( 'max_file_size_mb' => 5 ) ) );
+	}
+
+	/**
+	 * @return array<string, array{int, int}>
+	 */
+	public function enforced_max_file_size_cases(): array {
+		return array(
+			'server below the competition' => array( 2 * MB_IN_BYTES, 2 ),
+			'competition below the server' => array( 8 * MB_IN_BYTES, 5 ),
+			// PHP reads a size limit of 0 or less as no limit.
+			'no server limit'              => array( 0, 5 ),
+		);
+	}
+
+	/**
+	 * Multisite caps upload_size_limit at the network's limit, which isn't
+	 * what PHP refuses, so it plays no part.
+	 */
+	public function test_enforced_max_file_size_ignores_the_networks_upload_limit(): void {
+		add_filter(
+			'upload_size_limit',
+			static function () {
+				return MB_IN_BYTES;
+			}
+		);
+		add_filter(
+			'photo_competition_manager_server_upload_limit',
+			static function () {
+				return 2 * MB_IN_BYTES;
+			}
+		);
+
+		$this->assertSame( 2 * MB_IN_BYTES, Competition_Settings::enforced_max_file_size( array( 'max_file_size_mb' => 10 ) ) );
+	}
+
 	public function test_settings_for_new_competition_copies_type_and_club_urls(): void {
 		update_option(
 			'photo_comp_default_settings',

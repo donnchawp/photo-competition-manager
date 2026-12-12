@@ -190,8 +190,9 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function check_open_url( string $html ): string {
-		$this->assertSame( 1, preg_match( '/photo-comp-redirect-btn" data-redirect-url="([^"]*)"/', $html, $matches ) );
-		return html_entity_decode( $matches[1] );
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$this->assertTrue( $tags->next_tag( array( 'class_name' => 'photo-comp-redirect-btn' ) ), 'No redirect button' );
+		return (string) $tags->get_attribute( 'data-redirect-url' );
 	}
 
 	private function make_member( string $email, bool $active, string $name = 'Voter' ): int {

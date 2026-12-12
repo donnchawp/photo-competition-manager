@@ -662,10 +662,30 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
+	/**
+	 * The competition type <select> in a rendered screen.
+	 *
+	 * @param string $html Rendered screen.
+	 * @return array{tag: string, options: string} Opening tag and the options inside it.
+	 */
+	private function type_select( string $html ): array {
+		$this->assertSame( 1, preg_match( '#(<select[^>]*name="competition_type"[^>]*>)(.*?)</select>#s', $html, $match ), 'No type select' );
+
+		return array(
+			'tag'     => $match[1],
+			'options' => $match[2],
+		);
+	}
+
 	public function test_render_create_form_with_two_types_has_a_required_type_select(): void {
 		$this->use_two_types();
 
-		$this->assert_matches_snapshot( 'no-competitions-active-two-types' );
+		$select = $this->type_select( $this->render_normalized() );
+
+		$this->assertMatchesRegularExpression( '/\srequired[\s>]/', $select['tag'] );
+		$this->assertMatchesRegularExpression( '#<option value="">[^<]+</option>#', $select['options'], 'No empty choice to force a pick' );
+		$this->assertStringContainsString( '>Individual</option>', $select['options'] );
+		$this->assertStringContainsString( '>Team</option>', $select['options'] );
 	}
 
 	public function test_render_edit_general_tab_with_two_types_offers_the_type(): void {
@@ -690,7 +710,11 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'edit-general-tab-two-types', array( $comp_id ) );
+		$select = $this->type_select( $this->render_normalized( array( $comp_id ) ) );
+
+		$this->assertMatchesRegularExpression( '/\srequired[\s>]/', $select['tag'] );
+		$this->assertStringContainsString( '>Individual</option>', $select['options'] );
+		$this->assertMatchesRegularExpression( '#<option [^>]*selected[^>]*>Team</option>#', $select['options'] );
 	}
 
 	public function test_render_edit_general_tab_shows_the_type_read_only_once_there_are_entries(): void {

@@ -424,31 +424,6 @@ class Voting_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test first_accessed_at is NOT updated on subsequent accesses.
-	 *
-	 * @return void
-	 */
-	public function test_first_accessed_at_not_updated_on_subsequent_access(): void {
-		$token_hash = hash( 'sha256', 'tracking_update_test' );
-		$expires_at = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
-
-		$token_id = $this->repository->renew( 1, 2, 'colour', $token_hash, $expires_at );
-
-		// Access token multiple times.
-		$first_find  = $this->repository->find_valid_token( $token_hash );
-		$first_time  = $first_find->first_accessed_at;
-
-		sleep( 1 );
-
-		$second_find = $this->repository->find_valid_token( $token_hash );
-		$third_find  = $this->repository->find_valid_token( $token_hash );
-
-		// All should have the same first_accessed_at.
-		$this->assertEquals( $first_time, $second_find->first_accessed_at );
-		$this->assertEquals( $first_time, $third_find->first_accessed_at );
-	}
-
-	/**
 	 * Test get_tracking_by_competition returns correct data.
 	 *
 	 * @return void

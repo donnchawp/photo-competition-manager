@@ -181,7 +181,7 @@ class Logs_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_says_how_long_logs_are_kept(): void {
 		update_option( Log_Retention::OPTION, 6 );
 
-		$this->assert_matches_snapshot( 'kept-for-six-months' );
+		$this->assertStringContainsString( '6 months', $this->render_normalized() );
 	}
 
 	public function test_render_logs_with_pagination(): void {

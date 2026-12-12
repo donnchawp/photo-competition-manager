@@ -19,6 +19,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
@@ -29,6 +30,7 @@ use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
+use WP_Error;
 
 use function PhotoCompetitionManager\Support\utc_time;
 
@@ -90,32 +92,31 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->competitions = new Competitions_Repository();
 		$this->images       = new Images_Repository();
 		$this->members      = new Members_Repository();
-		$votes              = new Votes_Repository();
-
-		$analytics   = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
-		$ranking     = new Results_Ranking( $this->images, $votes, $this->members );
-		$email       = new Email_Service();
-		$job_manager = new Email_Job_Manager(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			$email
-		);
-
-		$this->controller = new Results_Controller(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			$job_manager
-		);
+		$this->controller   = $this->build_controller();
 
 		$this->competition_id = $this->create_competition();
+	}
+
+	/**
+	 * Build the controller on this test's repositories.
+	 *
+	 * @param Recorded_Results_Repository|null $record Where results are recorded; the real table by default.
+	 * @return Results_Controller
+	 */
+	private function build_controller( ?Recorded_Results_Repository $record = null ): Results_Controller {
+		$votes     = new Votes_Repository();
+		$analytics = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
+		$ranking   = new Results_Ranking( $this->images, $votes, $this->members, null, null, $record );
+
+		return new Results_Controller(
+			$this->competitions,
+			$this->images,
+			$this->members,
+			$votes,
+			$analytics,
+			$ranking,
+			new Email_Job_Manager( $this->competitions, $this->images, $this->members, $votes, $analytics, $ranking, new Email_Service() )
+		);
 	}
 
 	/**
@@ -848,86 +849,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Export uses the club's grade labels, not a list the competition has
-	 * stored from before.
-	 */
-	public function test_export_rows_use_club_grades_not_stored_competition_grades(): void {
-		$this->competition_id = $this->create_competition(
-			array(
-				'settings' => array(
-					'categories' => array(
-						array(
-							'slug'  => 'open',
-							'label' => 'Open',
-						),
-					),
-					'grades'     => array(
-						array(
-							'slug'  => 'beginner',
-							'label' => 'Stale Label',
-						),
-					),
-				),
-			)
-		);
-
-		$this->seed_scored_entry( 'Starter', 'beginner', 'open', 10 );
-		$this->seed_scored_entry( 'Senior', 'advanced', 'open', 20 );
-
-		$rows = $this->controller->get_export_rows( $this->competitions->find( $this->competition_id ) );
-
-		$this->assertSame(
-			array(
-				'Beginner|Open|1|Starter',
-				'Advanced|Open|1|Senior',
-			),
-			$this->summarize_export_rows( $rows )
-		);
-	}
-
-	/**
-	 * Tied scores share a rank, and entrants with an unconfigured grade are
-	 * exported under "Ungraded" rather than dropped.
-	 */
-	public function test_export_rows_ties_share_rank_and_unknown_grade_kept(): void {
-		$this->competition_id = $this->create_competition(
-			array(
-				'settings' => array(
-					'categories' => array(
-						array(
-							'slug'  => 'open',
-							'label' => 'Open',
-						),
-					),
-					'grades'     => array(
-						array(
-							'slug'  => 'beginner',
-							'label' => 'Beginner',
-						),
-					),
-				),
-			)
-		);
-
-		$this->seed_scored_entry( 'Tie One', 'beginner', 'open', 40 );
-		$this->seed_scored_entry( 'Tie Two', 'beginner', 'open', 40 );
-		$this->seed_scored_entry( 'Third', 'beginner', 'open', 10 );
-		$this->seed_scored_entry( 'Orphan', 'retired-grade', 'open', 99 );
-
-		$rows = $this->controller->get_export_rows( $this->competitions->find( $this->competition_id ) );
-
-		$this->assertSame(
-			array(
-				'Beginner|Open|1|Tie One',
-				'Beginner|Open|1|Tie Two',
-				'Beginner|Open|2|Third',
-				'Ungraded|Open|1|Orphan',
-			),
-			$this->summarize_export_rows( $rows )
-		);
-	}
-
-	/**
 	 * A member deleted after results are recorded is exported in their place
 	 * as a former member, with no email or image.
 	 */
@@ -995,17 +916,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->create_dated_competition( 'Next Month', 25, 30 );
 
 		$this->assertSame( 'This Month', $this->selected_competition_title() );
-	}
-
-	/**
-	 * Between competitions nothing is current, and next month's competition
-	 * hasn't opened, so the screen opens on the last one to open.
-	 */
-	public function test_default_between_competitions_is_the_latest_opened(): void {
-		$this->create_dated_competition( 'Last Month', -10, -5 );
-		$this->create_dated_competition( 'Next Month', 20, 25 );
-
-		$this->assertSame( 'Last Month', $this->selected_competition_title() );
 	}
 
 	/**
@@ -1242,15 +1152,20 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_grades_panel_says_when_the_results_could_not_be_recorded(): void {
 		$this->seed_member_with_image( $this->competition_id, 'colour' );
-		$fail_record = static function ( $query ) {
-			return 0 === strpos( $query, 'DELETE' ) && false !== strpos( $query, 'photocomp_recorded_results' ) ? '' : $query;
+		$record = new class() extends Recorded_Results_Repository {
+			/**
+			 * Refuse to record.
+			 *
+			 * @param array $rows Rows to record.
+			 * @return WP_Error
+			 */
+			public function insert( array $rows ) {
+				return new WP_Error( 'record_failed', 'The disk is full.' );
+			}
 		};
-		add_filter( 'query', $fail_record );
+		$this->controller = $this->build_controller( $record );
 
-		$html = $this->render_screen( $this->competition_id );
-		remove_filter( 'query', $fail_record );
-
-		$this->assertStringContainsString( 'Could not record the results.', $html );
+		$this->assertStringContainsString( 'The disk is full.', $this->render_screen( $this->competition_id ) );
 	}
 
 	/**

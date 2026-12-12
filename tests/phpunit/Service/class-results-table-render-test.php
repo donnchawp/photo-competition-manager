@@ -11,6 +11,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
@@ -20,7 +21,6 @@ use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
 use PhotoCompetitionManager\Service\Results_Analytics;
 use PhotoCompetitionManager\Service\Results_Ranking;
-use PhotoCompetitionManager\Tests\Member_Fixtures;
 use WP_UnitTestCase;
 
 /**
@@ -155,18 +155,27 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$this->vote( 'mono', $mono, 'Judge A', 5, '2026-01-01 10:06:00' );
 		$this->vote( 'mono', $mono, 'Judge B', 4, '2026-01-01 10:07:00' );
 
-		$this->assert_matches_snapshot( 'entries-in-several-categories', $this->results_table_for( $member ) );
+		$html = $this->results_table_for( $member );
+		$text = preg_replace( '/\s+/', ' ', html_entity_decode( wp_strip_all_tags( $html ) ) );
+
+		$this->assertStringContainsString( 'Colour - Image #3 Rank: 2 of 2 (Beginner) Final Score: 22', $text );
+		$this->assertStringContainsString( 'Black & White - Image #7 Rank: 1 of 1 (Beginner) Final Score: 9', $text );
+		// Only the colour entry has a thumbnail on disk.
+		$this->assertSame( 1, preg_match_all( '/<img /', $html ) );
+		$this->assertStringContainsString( '/colour/ada-colour-thumb.jpg', $html );
 	}
 
 	public function test_results_table_for_an_ungraded_member_leaves_out_the_rank(): void {
 		// A grade the club no longer lists puts the entry in the ungraded group.
 		$member = Member_Fixtures::insert_with_grade( 'Ada', 'ada@example.com', 'retired' );
-
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
 		$this->vote( 'colour', $colour, 'Judge A', 9, '2026-01-01 10:00:00' );
 		$this->vote( 'colour', $colour, 'Judge B', 6, '2026-01-01 10:01:00' );
 
-		$this->assert_matches_snapshot( 'ungraded-entry', $this->results_table_for( $member ) );
+		$text = wp_strip_all_tags( $this->results_table_for( $member ) );
+
+		$this->assertStringContainsString( 'Final Score: 15', preg_replace( '/\s+/', ' ', $text ) );
+		$this->assertStringNotContainsString( 'Rank:', $text );
 	}
 
 	public function test_detailed_results_in_judged_competition_show_total_only(): void {

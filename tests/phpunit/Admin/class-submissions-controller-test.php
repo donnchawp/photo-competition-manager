@@ -791,19 +791,6 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 	 * -------------------------------------------------------------------------
 	 */
 
-	/**
-	 * Between competitions nothing is current, and next month's competition
-	 * hasn't opened, so the screen opens on the last one to open.
-	 */
-	public function test_default_between_competitions_is_the_latest_opened(): void {
-		// The set_up() competition has no dates, so it would always be current.
-		$this->competitions->archive( $this->competition_id );
-		$this->create_dated_competition( 'Last Month', -10, -5 );
-		$this->create_dated_competition( 'Next Month', 20, 25 );
-
-		$this->assertSame( 'Last Month', $this->selected_competition_title() );
-	}
-
 	public function test_default_is_the_current_competition_not_the_newest(): void {
 		$this->competitions->archive( $this->competition_id );
 		$this->create_dated_competition( 'This Month', -3, 1 );

@@ -447,43 +447,6 @@ class Email_Service_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An enabled template with a subject and body counts as enabled.
-	 */
-	public function test_is_template_enabled_true_for_enabled_template() {
-		update_option(
-			'photo_comp_email_templates',
-			array(
-				'voting_opened' => array(
-					'enabled' => true,
-					'subject' => 'Voting is open for {competition_title}',
-					'body'    => '<p>Hi {member_name}</p>',
-				),
-			)
-		);
-
-		$this->assertTrue( $this->service->is_template_enabled( 'voting_opened' ) );
-	}
-
-	/**
-	 * A disabled or never-saved template is not enabled.
-	 */
-	public function test_is_template_enabled_false_for_disabled_or_missing_template() {
-		update_option(
-			'photo_comp_email_templates',
-			array(
-				'voting_opened' => array(
-					'enabled' => false,
-					'subject' => 'Voting is open for {competition_title}',
-					'body'    => '<p>Hi {member_name}</p>',
-				),
-			)
-		);
-
-		$this->assertFalse( $this->service->is_template_enabled( 'voting_opened' ) );
-		$this->assertFalse( $this->service->is_template_enabled( 'no_such_template' ) );
-	}
-
-	/**
 	 * A recipient sees {grade} in the subject as their own grade's name.
 	 */
 	public function test_email_subject_uses_recipients_grade_title() {

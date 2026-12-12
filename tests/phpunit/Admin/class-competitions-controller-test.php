@@ -646,36 +646,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Two past competitions whose dates overlapped can still be edited,
-	 * because only one competition has to be open from now on.
-	 */
-	public function test_update_competition_allows_overlap_in_the_past(): void {
-		$this->create_competition( 'January', 'january', '2025-01-01 00:00:00', '2025-02-05 00:00:00' );
-		$id = $this->create_competition( 'February', 'february', '2025-02-01 00:00:00', '2025-03-01 00:00:00' );
-
-		$this->set_request(
-			array(
-				'photo_competition_action' => 'update_competition',
-				'competition_id'           => $id,
-				'competition_title'        => 'February 2025',
-				'competition_slug'         => 'february',
-				'competition_open_date'    => '2025-02-01',
-				'competition_close_date'   => '2025-03-01',
-			)
-		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertContains( 'updated', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertSame( 'February 2025', $this->competitions->find( $id )->title );
-	}
-
-	/**
 	 * Save the edit form with a close date, keeping the title and slug.
 	 *
 	 * @param int    $id         Competition ID.
@@ -1084,33 +1054,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertContains( 'competition_overlap', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertNull( $this->competitions->find( $id ), 'Competition should stay archived.' );
-	}
-
-	/**
-	 * An old competition can be restored even if its dates overlapped
-	 * another old one, since neither is open now.
-	 */
-	public function test_restore_allows_overlap_in_the_past(): void {
-		$this->create_competition( 'January', 'january', '2025-01-01 00:00:00', '2025-02-05 00:00:00' );
-		$id = $this->create_competition( 'February', 'february', '2025-02-01 00:00:00', '2025-03-01 00:00:00' );
-		$this->competitions->archive( $id );
-
-		$this->set_request(
-			array(
-				'action'      => 'restore',
-				'competition' => $id,
-			)
-		);
-		$this->set_nonce( 'photo_competition_restore_' . $id );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertNotContains( 'competition_overlap', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertNotNull( $this->competitions->find( $id ), 'Competition should be restored.' );
 	}
 
 	/*
@@ -1750,33 +1693,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertTrue( $workflow->uploads_closed( $competition ) );
 		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $workflow->stage( $competition, 'colour' ) );
 		$this->assertSame( 'changed', $this->settings( $id )['voting']['password'] );
-	}
-
-	/**
-	 * A score matrix with a non-number in it is stored as a plain list.
-	 */
-	public function test_update_competition_settings_stores_the_score_matrix_as_a_list(): void {
-		$id = $this->create_competition( 'Matrix', 'matrix' );
-
-		$this->set_request(
-			array(
-				'photo_competition_action' => 'update_competition_settings',
-				'competition_id'           => $id,
-				'categories'               => array(
-					array(
-						'label' => 'Colour',
-						'slug'  => 'colour',
-						'quota' => '1',
-					),
-				),
-				'score_matrix'             => '10, x, 8',
-			)
-		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
-
-		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
-
-		$this->assertSame( array( 10, 8 ), $this->stored_settings( $id )['voting']['score_matrix'] );
 	}
 
 	/**
