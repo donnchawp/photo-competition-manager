@@ -687,8 +687,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * @return array{tag: string, options: string} Opening tag and the options inside it.
 	 */
 	private function type_select( string $html ): array {
-		$this->assertMatchesRegularExpression( '#(<select[^>]*name="competition_type"[^>]*>)(.*?)</select>#s', $html, 'No type select' );
-		preg_match( '#(<select[^>]*name="competition_type"[^>]*>)(.*?)</select>#s', $html, $match );
+		$this->assertSame( 1, preg_match( '#(<select[^>]*name="competition_type"[^>]*>)(.*?)</select>#s', $html, $match ), 'No type select' );
 
 		return array(
 			'tag'     => $match[1],
