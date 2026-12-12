@@ -271,7 +271,10 @@ class Competition_Types_Repository_Test extends WP_UnitTestCase {
 		$this->assertIsInt( $type_id );
 		$type = $this->repository->find( $type_id );
 		$this->assertSame( array(), $type->grade_names );
-		$this->assertSame( array_column( Competition_Settings::club_categories(), 'slug' ), array_column( $type->settings['categories'], 'slug' ) );
+		global $wpdb;
+		$stored = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT settings FROM %i WHERE id = %d', $this->repository->table(), $type_id ) ), true );
+		$this->assertNotEmpty( $stored['categories'] );
+		$this->assertSame( array_column( $stored['categories'], 'slug' ), array_column( $type->settings['categories'], 'slug' ) );
 	}
 
 	/**

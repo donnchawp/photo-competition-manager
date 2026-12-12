@@ -88,9 +88,10 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	 */
 	protected function set_query( array $vars ): void {
 		foreach ( wp_slash( $vars ) as $key => $value ) {
-			$_GET[ $key ]     = $value;
-			$_REQUEST[ $key ] = $value;
+			$_GET[ $key ] = $value;
 		}
+		// As PHP builds it: posted fields win over query arguments.
+		$_REQUEST = array_merge( $_GET, $_POST );
 	}
 
 	/**
@@ -102,9 +103,10 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	 */
 	protected function set_post( array $vars ): void {
 		foreach ( wp_slash( $vars ) as $key => $value ) {
-			$_POST[ $key ]    = $value;
-			$_REQUEST[ $key ] = $value;
+			$_POST[ $key ] = $value;
 		}
+		// As PHP builds it: posted fields win over query arguments.
+		$_REQUEST = array_merge( $_GET, $_POST );
 	}
 
 	/**
