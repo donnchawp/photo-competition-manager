@@ -729,6 +729,11 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$this->votes->create_ballot( $comp_id, 'colour', 'Grace Hopper', array( $image => 9 ) );
 		$this->votes->create_anonymous_ballot( $comp_id, 'colour', 202, array( $image => 7 ) );
+		// Votes are listed newest first. Cast in the same second, their order
+		// would be up to the database, so date them apart.
+		global $wpdb;
+		$wpdb->update( $this->votes->table(), array( 'created_at' => '2026-01-01 10:01:00' ), array( 'voter_name' => 'Grace Hopper' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->update( $this->votes->table(), array( 'created_at' => '2026-01-01 10:00:00' ), array( 'voting_token_id' => 202 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 		$this->set_query(
 			array(
@@ -811,6 +816,32 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_normalized();
 
 		$this->assert_shows_only_a_notice( $html );
+	}
+
+	/**
+	 * A failed send shows an error notice listing why, so the admin knows the
+	 * emails didn't go.
+	 */
+	public function test_a_failed_email_job_shows_its_errors(): void {
+		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+		$this->seed_job(
+			'email_job_failed_test',
+			array(
+				'competition_id' => $comp_id,
+				'status'         => 'failed',
+				'error_log'      => array( 'Competition not found' ),
+			)
+		);
+		$this->set_query(
+			array(
+				'competition' => (string) $comp_id,
+				'job_id'      => 'email_job_failed_test',
+			)
+		);
+
+		$html = $this->render_normalized( array( $comp_id ) );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-error")]//li[.="Competition not found"]' ) );
 	}
 
 	public function test_render_email_job_notice_for_a_finished_results_link_job(): void {

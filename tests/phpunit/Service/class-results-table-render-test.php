@@ -254,7 +254,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$html = $this->results_table_for( $member );
 
 		$this->assertStringNotContainsString( '<table', $html );
-		$this->assertNotSame( '', trim( wp_strip_all_tags( $html ) ) );
+		$this->assertMatchesRegularExpression( '#<p><em>[^<]+</em></p>#', $html );
 	}
 
 	/**

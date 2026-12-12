@@ -104,6 +104,8 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="undo_finalise"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, $rows . '[1][@class="photo-comp-run-gap"][td[1]/s="1"]' ) );
+		// The next print keeps the number written on it.
+		$this->assertSame( 1, $this->count_matching( $html, $rows . '[2]/td[1]/strong[.="2"]' ) );
 	}
 
 	public function test_the_printed_run_order_shows_the_image_number_voters_see(): void {

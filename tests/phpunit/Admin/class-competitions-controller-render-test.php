@@ -1590,6 +1590,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = $this->render_normalized( array( $comp_id ) );
 		$this->assertStringNotContainsString( '$P$', $html );
 		$this->assertStringContainsString( 'name="voting_password_clear"', $html );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="voting_password"][@value=""]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//code' ) );
 	}
 }
