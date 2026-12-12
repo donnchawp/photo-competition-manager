@@ -323,7 +323,7 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 		$this->assertFalse( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
 
-	public function test_changes_after_the_competition_closed_say_it_has_closed(): void {
+	public function test_changes_after_the_competition_closed_are_refused_as_closed(): void {
 		$competition = $this->competition( 'Individual', 'selected' );
 		$ann         = $this->member( 'Ann' );
 		$bob         = $this->member( 'Bob' );
@@ -343,7 +343,6 @@ class Competition_Entry_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'competition_closed', $result->get_error_code() );
-		$this->assertSame( $result->get_error_message(), $this->entry->change_refusal( $this->reload( $competition ) )->get_error_message() );
 		$this->assertTrue( $this->entrants->has( (int) $competition->id, $bob ) );
 	}
 

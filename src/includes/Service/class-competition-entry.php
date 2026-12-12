@@ -616,7 +616,7 @@ class Competition_Entry {
 	 *
 	 * @since 0.4.0
 	 * @param object $competition Competition row.
-	 * @return WP_Error|null 'competition_closed' or 'voting_started', or null.
+	 * @return WP_Error|null 'competition_closed', 'voting_started', or null.
 	 */
 	public function change_refusal( object $competition ): ?WP_Error {
 		if ( $this->workflow->has_closed( $competition ) ) {

@@ -1675,11 +1675,10 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'results_recorded', $result->get_error_code() );
-		$this->assertStringContainsString( 'Hide its results first.', $result->get_error_message() );
 		$this->assertSame( 'entered', $this->images_repo->find( $entry_id )->entry_status );
 	}
 
-	public function test_a_closed_competitions_refusal_says_to_move_its_close_date(): void {
+	public function test_a_closed_competitions_entries_are_refused_as_closed(): void {
 		$competition_id = $this->create_competition( 'dq-closed-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $member_id );

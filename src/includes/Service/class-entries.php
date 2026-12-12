@@ -587,7 +587,7 @@ class Entries {
 	 * @param object $competition  Competition row.
 	 * @param object $entry        Entry row.
 	 * @param string $entry_status The new status.
-	 * @return WP_Error|null 'competition_closed', 'results_recorded', a type rule's refusal, or null.
+	 * @return WP_Error|null 'competition_closed', 'results_recorded', a later rule's refusal, or null.
 	 */
 	private function status_phase_error( object $competition, object $entry, string $entry_status ): ?WP_Error {
 		// Hiding results reopens a competition's entries only until it closes; after that, only a later close date does.
