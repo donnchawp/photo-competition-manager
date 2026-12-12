@@ -16,14 +16,14 @@ use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_Error;
 use function PhotoCompetitionManager\Support\format_site_date;
-use function PhotoCompetitionManager\Support\utc_time;
 
 /**
- * Sends voting links: one category's link, for a member who may vote in a
- * competition whose members vote with emailed links. A new link replaces the
- * member's earlier one for that category.
+ * Sends voting links for a competition whose members vote with emailed
+ * links: one email to a member who may vote, with a link for each category
+ * it covers. A new link replaces the member's earlier one for that category.
  *
  * @since 0.5.0
+ * @since 0.7.0 One email covers every category asked for.
  */
 class Voting_Link_Service {
 
@@ -88,52 +88,69 @@ class Voting_Link_Service {
 	}
 
 	/**
-	 * Email a member the link they asked for on the voting page.
+	 * Email a member the links they asked for on the voting page: one for
+	 * each open category they haven't voted in.
 	 *
-	 * A member who asked within the last 5 minutes isn't sent another, so
-	 * anyone who knows their email can't flood them. A member who has voted
-	 * is still sent one: it tells them their ballot is in.
+	 * A category whose link went to the member within the last 5 minutes is
+	 * left out, so anyone who knows their email can't flood them. A member who has voted
+	 * in every open category is still sent links: they tell them their
+	 * ballots are in.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Covers every open category, so takes no category.
 	 *
 	 * @param object $competition Competition row.
 	 * @param object $member      Member row.
-	 * @param string $category    Category slug.
 	 * @param string $page_url    The voting page the member asked on.
-	 * @return true|WP_Error A refusal (see is_refusal()), 'rate_limited' when they asked too recently, or why sending failed.
+	 * @return true|WP_Error A refusal (see is_refusal()), 'rate_limited' when every category's link went out too recently, or why sending failed.
 	 */
-	public function send_requested( object $competition, object $member, string $category, string $page_url ) {
-		$refused = $this->refusal( $competition, $member, $category );
+	public function send_requested( object $competition, object $member, string $page_url ) {
+		$open    = $this->workflow->categories_accepting_votes( $competition );
+		$refused = $this->refusal( $competition, $member, $open );
 		if ( $refused ) {
 			return $refused;
 		}
 
-		if ( $this->tokens->has_recent_token( (int) $member->id, (int) $competition->id, $category ) ) {
+		$waiting = $this->not_voted_in( $competition, $member, $open );
+
+		// A category whose link went out in the last few minutes is left out.
+		$categories = array_values(
+			array_filter(
+				empty( $waiting ) ? $open : $waiting,
+				fn( $category ) => ! $this->tokens->has_recent_token( (int) $member->id, (int) $competition->id, $category )
+			)
+		);
+
+		if ( empty( $categories ) ) {
 			return self::refused( 'rate_limited', __( 'A voting link was sent to this member a few minutes ago.', 'photo-competition-manager' ) );
 		}
 
-		return $this->send( $competition, $member, $category, $page_url );
+		return $this->send( $competition, $member, $categories, $page_url );
 	}
 
 	/**
-	 * Email a member a link from the admin screens, to the competition's
-	 * voting page. A member who has voted in the category isn't sent one.
+	 * Email a member links from the admin screens, to the competition's
+	 * voting page: one for each of the categories that is taking votes and
+	 * that they haven't voted in.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Takes a list of categories.
 	 *
-	 * @param object $competition Competition row.
-	 * @param object $member      Member row.
-	 * @param string $category    Category slug.
+	 * @param object             $competition Competition row.
+	 * @param object             $member      Member row.
+	 * @param array<int, string> $categories  Category slugs.
 	 * @return true|WP_Error A refusal (see is_refusal()), such as 'already_voted'; 'no_voting_page'; or why sending failed.
 	 */
-	public function send_from_admin( object $competition, object $member, string $category ) {
-		$refused = $this->refusal( $competition, $member, $category );
+	public function send_from_admin( object $competition, object $member, array $categories ) {
+		$categories = $this->taking_votes( $competition, $categories );
+		$refused    = $this->refusal( $competition, $member, $categories );
 		if ( $refused ) {
 			return $refused;
 		}
 
-		if ( $this->has_voted( $competition, $member, $category ) ) {
-			return self::refused( 'already_voted', __( 'This member has already voted in this category.', 'photo-competition-manager' ) );
+		$categories = $this->not_voted_in( $competition, $member, $categories );
+		if ( empty( $categories ) ) {
+			return self::refused( 'already_voted', __( 'This member has already voted in every category taking votes.', 'photo-competition-manager' ) );
 		}
 
 		$page_url = Competition_Settings::page_url( 'voting_page', $competition );
@@ -141,31 +158,39 @@ class Voting_Link_Service {
 			return new WP_Error( 'no_voting_page', __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) );
 		}
 
-		return $this->send( $competition, $member, $category, $page_url );
+		return $this->send( $competition, $member, $categories, $page_url );
 	}
 
 	/**
-	 * The members who can be sent a link from the admin screens now: those
-	 * who may enter, with an email address, and haven't voted in the category.
-	 * None while the category isn't taking votes by emailed links.
+	 * The members who can be sent links from the admin screens now: those
+	 * who may enter, with an email address, and haven't voted in at least one
+	 * of the categories. None while no category is taking votes by emailed links.
 	 *
 	 * @since 0.5.0
+	 * @since 0.7.0 Takes a list of categories.
 	 *
-	 * @param object $competition Competition row.
-	 * @param string $category    Category slug.
+	 * @param object             $competition Competition row.
+	 * @param array<int, string> $categories  Category slugs.
 	 * @return object[] Member rows, by name.
 	 */
-	public function members_to_send( object $competition, string $category ): array {
-		if ( $this->competition_refusal( $competition, $category ) ) {
+	public function members_to_send( object $competition, array $categories ): array {
+		$categories = $this->taking_votes( $competition, $categories );
+		if ( $this->competition_refusal( $competition, $categories ) ) {
 			return array();
 		}
 
-		$voted = array_flip( $this->tokens->voted_member_ids( (int) $competition->id, $category ) );
+		// Members who have voted in every one of the categories.
+		$voted_all = array_flip(
+			array_map(
+				'intval',
+				array_intersect( ...array_map( fn( $category ) => $this->tokens->voted_member_ids( (int) $competition->id, $category ), $categories ) )
+			)
+		);
 
 		return array_values(
 			array_filter(
 				$this->entry->eligible_members( $competition ),
-				fn( $member ) => ! isset( $voted[ (int) $member->id ] )
+				fn( $member ) => ! isset( $voted_all[ (int) $member->id ] )
 			)
 		);
 	}
@@ -195,18 +220,33 @@ class Voting_Link_Service {
 	}
 
 	/**
-	 * Why nobody can be sent a link for the category, if nobody can.
+	 * The categories, of those given, taking votes now.
 	 *
-	 * @param object $competition Competition row.
-	 * @param string $category    Category slug.
+	 * @since 0.7.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param array<int, string> $categories  Category slugs.
+	 * @return array<int, string>
+	 */
+	private function taking_votes( object $competition, array $categories ): array {
+		return array_values( array_intersect( $categories, $this->workflow->categories_accepting_votes( $competition ) ) );
+	}
+
+	/**
+	 * Why nobody can be sent a link for the categories, if nobody can.
+	 *
+	 * @since 0.7.0 Takes a list of categories.
+	 *
+	 * @param object             $competition Competition row.
+	 * @param array<int, string> $categories  Slugs of categories taking votes.
 	 * @return WP_Error|null
 	 */
-	private function competition_refusal( object $competition, string $category ): ?WP_Error {
+	private function competition_refusal( object $competition, array $categories ): ?WP_Error {
 		if ( ! Ballots::votes_by_link( $competition ) ) {
 			return self::refused( 'not_link_voting', __( 'Members don\'t vote with emailed links in this competition.', 'photo-competition-manager' ) );
 		}
 
-		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
+		if ( empty( $categories ) ) {
 			return self::refused( 'not_accepting_votes', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
 		}
 
@@ -214,15 +254,17 @@ class Voting_Link_Service {
 	}
 
 	/**
-	 * Why a member can't be sent a link for a category, if they can't.
+	 * Why a member can't be sent links for the categories, if they can't.
 	 *
-	 * @param object $competition Competition row.
-	 * @param object $member      Member row.
-	 * @param string $category    Category slug.
+	 * @since 0.7.0 Takes a list of categories.
+	 *
+	 * @param object             $competition Competition row.
+	 * @param object             $member      Member row.
+	 * @param array<int, string> $categories  Slugs of categories taking votes.
 	 * @return WP_Error|null
 	 */
-	private function refusal( object $competition, object $member, string $category ): ?WP_Error {
-		$refused = $this->competition_refusal( $competition, $category );
+	private function refusal( object $competition, object $member, array $categories ): ?WP_Error {
+		$refused = $this->competition_refusal( $competition, $categories );
 		if ( $refused ) {
 			return $refused;
 		}
@@ -239,35 +281,72 @@ class Voting_Link_Service {
 	}
 
 	/**
-	 * Whether the member has cast their ballot in the category.
+	 * The categories, of those given, the member hasn't cast a ballot in.
 	 *
-	 * @param object $competition Competition row.
-	 * @param object $member      Member row.
-	 * @param string $category    Category slug.
-	 * @return bool
+	 * @since 0.7.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param object             $member      Member row.
+	 * @param array<int, string> $categories  Category slugs.
+	 * @return array<int, string>
 	 */
-	private function has_voted( object $competition, object $member, string $category ): bool {
-		$token_id = $this->tokens->member_token_id( (int) $member->id, (int) $competition->id, $category );
+	private function not_voted_in( object $competition, object $member, array $categories ): array {
+		return array_values(
+			array_filter(
+				$categories,
+				function ( string $category ) use ( $competition, $member ): bool {
+					$token_id = $this->tokens->member_token_id( (int) $member->id, (int) $competition->id, $category );
 
-		return $token_id > 0 && $this->votes->has_voted_with_token( $token_id );
+					return ! ( $token_id > 0 && $this->votes->has_voted_with_token( $token_id ) );
+				}
+			)
+		);
 	}
 
 	/**
-	 * Give the member a new link for the category and email it.
+	 * Give the member a new link for each category and email them all at once.
 	 *
-	 * @param object $competition Competition row.
-	 * @param object $member      Member row.
-	 * @param string $category    Category slug.
-	 * @param string $page_url    Voting page URL.
-	 * @return true|WP_Error
+	 * @since 0.7.0 Takes a list of categories.
+	 *
+	 * @param object             $competition Competition row.
+	 * @param object             $member      Member row.
+	 * @param array<int, string> $categories  Category slugs.
+	 * @param string             $page_url    Voting page URL.
+	 * @return true|WP_Error An error when a link couldn't be renewed, after the others are sent.
 	 */
-	private function send( object $competition, object $member, string $category, string $page_url ) {
-		$token = bin2hex( random_bytes( 32 ) );
+	private function send( object $competition, object $member, array $categories, string $page_url ) {
+		$labels     = Competition_Settings::category_labels( Competition_Settings::parse( $competition->settings ) );
+		$first_link = '';
+		$buttons    = '';
+		$failed     = null;
 
-		// Renew the member's one token for the category, so an earlier link stops working.
-		$token_id = $this->tokens->renew( (int) $member->id, (int) $competition->id, $category, hash( 'sha256', $token ), utc_time( HOUR_IN_SECONDS ) );
-		if ( is_wp_error( $token_id ) ) {
-			return $token_id;
+		foreach ( $categories as $category ) {
+			$token = bin2hex( random_bytes( 32 ) );
+
+			// Renew the member's one token for the category, so an earlier link stops working.
+			// One that fails keeps its earlier link, and the renewed ones are still sent,
+			// so the member isn't left without a working link for any category.
+			$token_id = $this->tokens->renew( (int) $member->id, (int) $competition->id, $category, hash( 'sha256', $token ), Voting_Token_Repository::expires_at_for( $competition->close_date ?? null ) );
+			if ( is_wp_error( $token_id ) ) {
+				$failed = $token_id;
+				continue;
+			}
+
+			$link = add_query_arg(
+				array(
+					'token'       => $token,
+					'competition' => $competition->slug,
+				),
+				$page_url
+			);
+
+			$first_link = '' === $first_link ? $link : $first_link;
+			/* translators: %s: category label */
+			$buttons .= '<p>' . Email_Kinds::button( esc_url( $link ), sprintf( __( 'Vote in %s', 'photo-competition-manager' ), (string) ( $labels[ $category ] ?? $category ) ) ) . '</p>';
+		}
+
+		if ( '' === $first_link ) {
+			return $failed;
 		}
 
 		$sent = $this->email_service->send(
@@ -275,17 +354,16 @@ class Voting_Link_Service {
 			$member,
 			$competition,
 			array(
-				'{voting_link}' => add_query_arg(
-					array(
-						'token'       => $token,
-						'competition' => $competition->slug,
-					),
-					$page_url
-				),
-				'{close_date}'  => format_site_date( $competition->close_date ),
+				'{voting_link}'  => $first_link,
+				'{voting_links}' => $buttons,
+				'{close_date}'   => format_site_date( $competition->close_date ),
 			)
 		);
 
-		return is_wp_error( $sent ) ? $sent : true;
+		if ( is_wp_error( $sent ) ) {
+			return $sent;
+		}
+
+		return $failed ?? true;
 	}
 }

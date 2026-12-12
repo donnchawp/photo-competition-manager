@@ -3,7 +3,8 @@
  * Voting configuration section partial for the competition type form.
  *
  * Reads $data['auth_mode'] (string: 'password'|'token'|'judges'),
- * $data['password'] (string), $data['click_to_zoom'] (bool), and
+ * $data['password'] (string), $data['click_to_zoom'] (bool),
+ * $data['several'] (bool: several categories take votes at once), and
  * $data['score_matrix_str'] (string, comma-separated scores).
  *
  * @package PhotoCompetitionManager
@@ -21,6 +22,14 @@ echo '<option value="token"' . selected( $data['auth_mode'], 'token', false ) . 
 echo '<option value="judges"' . selected( $data['auth_mode'], 'judges', false ) . '>' . esc_html__( 'Judges', 'photo-competition-manager' ) . '</option>';
 echo '</select><br />';
 echo '<span class="description">' . esc_html__( 'Choose who scores. Members can vote with a shared voting password or with links emailed to them. Judges are people outside the club who each get their own link.', 'photo-competition-manager' ) . '</span>';
+echo '</p>';
+
+echo '<p>';
+echo '<label for="voting_several_categories">';
+echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . ' />';
+echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-competition-manager' );
+echo '</label><br />';
+echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, voting opens in every category at once, and members are sent one email covering them all. New competitions of this type start with this choice.', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
 
 echo '<p>';

@@ -535,6 +535,11 @@ class Competitions_Repository extends Abstract_Repository {
 			return new WP_Error( 'db_update_failed', __( 'Could not update competition.', 'photo-competition-manager' ), $wpdb->last_error );
 		}
 
+		// Voting links last until the competition closes, so they move with its close date.
+		if ( $close_date !== $current->close_date ) {
+			( new Voting_Token_Repository() )->follow_close_date( $id, $close_date, $current->close_date );
+		}
+
 		return true;
 	}
 

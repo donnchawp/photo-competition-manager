@@ -196,7 +196,7 @@ class Member_Entries {
 		return (object) array(
 			'row'        => $row,
 			'title'      => $this->labels->title_for( $row, $member ),
-			'categories' => array_column( Competition_Settings::get_categories( Competition_Settings::parse( $row->settings ) ), 'label', 'slug' ),
+			'categories' => Competition_Settings::category_labels( Competition_Settings::parse( $row->settings ) ),
 			'archived'   => null !== $row->deleted_at,
 			'published'  => $this->workflow->results_published( $row ),
 			'interclub'  => Competition_Settings::is_interclub( $row ),

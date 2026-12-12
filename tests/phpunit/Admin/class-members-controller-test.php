@@ -664,10 +664,9 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 				'action'      => 'send_member_voting_link',
 				'member'      => $member_id,
 				'competition' => $competition_id,
-				'category'    => 'colour',
 			)
 		);
-		$this->set_query_nonce( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id . '_colour' );
+		$this->set_query_nonce( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -688,6 +687,38 @@ class Members_Controller_Test extends Admin_Controller_Test_Case {
 		( new \PhotoCompetitionManager\Service\Competition_Workflow() )->close_voting( $competition_id, 'colour' );
 
 		$this->assertStringNotContainsString( 'send_member_voting_link', $this->render_members_list() );
+	}
+
+	public function test_members_list_offers_a_voting_link_while_a_second_open_category_is_unvoted(): void {
+		$member_id      = $this->create_member();
+		$competition_id = $this->links_competition_taking_votes();
+		$settings       = json_decode( $this->competitions->find( $competition_id )->settings, true );
+
+		$settings['categories'][]                 = array( 'slug' => 'mono', 'label' => 'Mono', 'quota' => 1 );
+		$settings['voting']['several_categories'] = true;
+		$this->competitions->update( $competition_id, array( 'settings' => $settings ) );
+		$entry_id = (int) ( new \PhotoCompetitionManager\Repository\Images_Repository() )->find_entered( $competition_id, 'colour' )[0]->id;
+		Entry_Fixtures::insert_entry( $competition_id, 'mono', $this->create_member( array( 'email' => 'mono@example.com' ) ), array() );
+		\PhotoCompetitionManager\Tests\Workflow_Fixtures::set_stage( $competition_id, 'mono', \PhotoCompetitionManager\Service\Competition_Workflow::STAGE_VOTING );
+
+		// Ada votes in colour only.
+		$body = '';
+		add_filter(
+			'pre_wp_mail',
+			function ( $short_circuit, $atts ) use ( &$body ) {
+				$body = $atts['message'];
+				return true;
+			},
+			10,
+			2
+		);
+		$competition = $this->competitions->find( $competition_id );
+		( new \PhotoCompetitionManager\Service\Voting_Link_Service() )->send_from_admin( $competition, $this->members->find( $member_id ), array( 'colour' ) );
+		preg_match( '/token=([0-9a-f]{64})/', $body, $matches );
+		$ballots = new \PhotoCompetitionManager\Service\Ballots();
+		$this->assertTrue( $ballots->cast( $competition, 'colour', $ballots->link_voter( $competition, $matches[1] ), array( $entry_id => 9 ) ) );
+
+		$this->assertStringContainsString( 'action=send_member_voting_link&member=' . $member_id . '&', html_entity_decode( $this->render_members_list() ) );
 	}
 
 	/**
