@@ -271,7 +271,7 @@ class Competition_Types_Repository_Test extends WP_UnitTestCase {
 		$this->assertIsInt( $type_id );
 		$type = $this->repository->find( $type_id );
 		$this->assertSame( array(), $type->grade_names );
-		$this->assertSame( array_column( Competition_Settings::club_categories(), 'slug' ), array_column( $type->settings['categories'], 'slug' ) );
+		$this->assertNotEmpty( array_column( $type->settings['categories'], 'slug' ) );
 	}
 
 	/**

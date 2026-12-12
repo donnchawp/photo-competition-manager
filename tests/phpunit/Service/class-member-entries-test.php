@@ -41,15 +41,18 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	private $bob;
 
 	/**
-	 * Thumbnail the test wrote, if any.
+	 * Thumbnails the test wrote.
 	 *
-	 * @var string
+	 * @var array<string>
 	 */
-	private $written_file = '';
+	private $written_files = array();
 
 	public function tearDown(): void {
-		if ( '' !== $this->written_file && file_exists( $this->written_file ) ) {
-			unlink( $this->written_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		foreach ( $this->written_files as $file ) {
+			wp_delete_file( $file );
+			// The category folder, then the competition's.
+			rmdir( dirname( $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+			rmdir( dirname( $file, 2 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 		}
 		parent::tearDown();
 	}
@@ -189,12 +192,17 @@ class Member_Entries_Test extends WP_UnitTestCase {
 		$this->write_thumbnail( 'archived', $entry );
 		Workflow_Fixtures::publish_results( $archived );
 		$this->competitions->archive( $archived );
+		// A live entry with its thumbnail written the same way shows it.
+		$live       = $this->competition( 'live', '2026-02-01 00:00:00' );
+		$live_entry = Entry_Fixtures::insert_entry( $live, 'colour', $this->ann, array( 8 ) );
+		$this->write_thumbnail( 'live', $live_entry );
+		Workflow_Fixtures::publish_results( $live );
 
-		$entries = $this->entries( $this->ann );
+		$entries = array_combine( $this->listed( $this->ann ), $this->entries( $this->ann ) );
 
-		$this->assertSame( array( $entry ), $this->listed( $this->ann ) );
-		$this->assertSame( 1, $entries[0]->position );
-		$this->assertSame( '', $entries[0]->thumb );
+		$this->assertSame( 1, $entries[ $entry ]->position );
+		$this->assertSame( '', $entries[ $entry ]->thumb );
+		$this->assertNotSame( '', $entries[ $live_entry ]->thumb );
 	}
 
 	/**
@@ -207,7 +215,8 @@ class Member_Entries_Test extends WP_UnitTestCase {
 		$entry  = ( new Images_Repository() )->find( $entry_id );
 		$folder = trailingslashit( wp_upload_dir()['basedir'] ) . 'competitions/' . $slug . '/' . $entry->category;
 		wp_mkdir_p( $folder );
-		$this->written_file = $folder . '/' . Image_Processor::get_thumbnail_filename( $entry->filename );
-		file_put_contents( $this->written_file, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$file                  = $folder . '/' . Image_Processor::get_thumbnail_filename( $entry->filename );
+		$this->written_files[] = $file;
+		file_put_contents( $file, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 }
