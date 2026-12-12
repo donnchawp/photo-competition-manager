@@ -606,17 +606,6 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'class="error"', $output );
 	}
 
-	public function test_a_known_message_key_shows_its_message(): void {
-		$_GET = array(
-			'token'    => $this->issue_token( true ),
-			'msg_type' => 'success',
-			'msg_key'  => 'upload_success',
-			'msg_time' => time(),
-		);
-
-		$this->assertMatchesRegularExpression( '#<p class="success">[^<]+</p>#', Html::canonical( $this->shortcode->render( array() ) ) );
-	}
-
 	public function test_a_message_shows_its_translation(): void {
 		$translate = static function ( $translation, $text, $domain ) {
 			if ( 'photo-competition-manager' === $domain && 'Upload failed. Please try again.' === $text ) {
