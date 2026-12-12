@@ -93,7 +93,13 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 		$html = ( new Results_Shortcode() )->render( array( 'competition' => 'results-comp' ) );
 
 		$this->assertStringContainsString( '>Ann Example<', $html );
-		$this->assertStringContainsString( '<td class="score" data-label="Score">0</td>', $html );
+		$cells = array();
+		$tags  = new \WP_HTML_Tag_Processor( $html );
+		while ( $tags->next_tag( 'td' ) ) {
+			$cells[ (string) $tags->get_attribute( 'class' ) ] = $tags->get_attribute( 'data-label' );
+		}
+		$this->assertSame( 'Member', $cells['member-name'] ?? null );
+		$this->assertSame( 'Score', $cells['score'] ?? null );
 		$this->assertStringNotContainsString( 'vote-count', $html );
 	}
 

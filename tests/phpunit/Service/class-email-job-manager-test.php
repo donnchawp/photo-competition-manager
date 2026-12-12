@@ -209,14 +209,16 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 	public function test_results_email_gives_the_members_place_in_their_grade(): void {
 		$this->vote_for( $this->seed_entrant( 'second@example.com' ), 5 );
 		$this->vote_for( $this->seed_entrant( 'first@example.com' ), 9 );
+		$this->vote_for( $this->seed_entrant( 'advanced@example.com', 'advanced' ), 2 );
 
 		$this->manager->process_batch( $this->manager->queue_results( $this->competition_id ) );
 
 		$this->assertStringContainsString( '1 of 2 (Beginner)', $this->bodies['first@example.com'] );
 		$this->assertStringContainsString( '2 of 2 (Beginner)', $this->bodies['second@example.com'] );
+		$this->assertStringContainsString( '1 of 1 (Advanced)', $this->bodies['advanced@example.com'] );
 	}
 
-	public function test_results_email_to_an_ungraded_member_sends_without_a_position(): void {
+	public function test_results_email_still_goes_to_an_ungraded_member(): void {
 		$this->vote_for( $this->seed_entrant( 'graded@example.com' ), 5 );
 		$this->vote_for( $this->seed_entrant_with_bad_grade( 'ungraded@example.com', '' ), 9 );
 
