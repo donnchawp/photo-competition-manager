@@ -2499,7 +2499,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		);
 
 		$this->assertNull( ( new Members_Repository() )->find_by_email( 'dan@example.com' ) );
-		$this->assertContains( 'entry_closed', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertContains( 'voting_started', $this->settings_error_codes( 'photo_competition_manager' ) );
 	}
 
 	public function test_create_member_while_open_to_all_creates_no_one(): void {

@@ -587,12 +587,12 @@ class Entries {
 	 * @param object $competition  Competition row.
 	 * @param object $entry        Entry row.
 	 * @param string $entry_status The new status.
-	 * @return WP_Error|null
+	 * @return WP_Error|null 'competition_closed', 'results_recorded', a later rule's refusal, or null.
 	 */
 	private function status_phase_error( object $competition, object $entry, string $entry_status ): ?WP_Error {
 		// Hiding results reopens a competition's entries only until it closes; after that, only a later close date does.
 		if ( $this->workflow->has_closed( $competition ) ) {
-			return new WP_Error( 'results_recorded', __( 'This competition has closed, so its entries can\'t change status. To change one, move its close date into the future first.', 'photo-competition-manager' ) );
+			return new WP_Error( 'competition_closed', __( 'This competition has closed, so its entries can\'t change status. To change one, move its close date into the future first.', 'photo-competition-manager' ) );
 		}
 
 		if ( $this->workflow->results_published( $competition ) ) {
