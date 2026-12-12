@@ -396,6 +396,21 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 				'label' => 'Nature & Wildlife',
 				'quota' => 3,
 			),
+			array(
+				'slug'  => 'portrait',
+				'label' => 'Portrait',
+				'quota' => 1,
+			),
+		);
+		$settings['grades']                 = array(
+			array(
+				'slug'  => 'novice',
+				'label' => 'Novice',
+			),
+			array(
+				'slug'  => 'expert',
+				'label' => 'Expert',
+			),
 		);
 		$settings['voting']['score_matrix'] = array( 9, 7, 5 );
 
@@ -500,58 +515,6 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( 'buttons', Competition_Settings::get_voting_ui_type( $settings ) );
 
 		delete_option( 'photo_comp_voting_ui_type' );
-	}
-
-	public function test_custom_categories_persist_through_parse(): void {
-		$custom = array(
-			'categories' => array(
-				array(
-					'slug'  => 'portrait',
-					'label' => 'Portrait',
-					'quota' => 1,
-				),
-				array(
-					'slug'  => 'landscape',
-					'label' => 'Landscape',
-					'quota' => 3,
-				),
-			),
-			'grades'     => Competition_Settings::defaults()['grades'],
-		);
-
-		$json   = Competition_Settings::encode( $custom );
-		$parsed = Competition_Settings::parse( $json );
-
-		$categories = Competition_Settings::get_categories( $parsed );
-		$this->assertCount( 2, $categories );
-		$this->assertEquals( 'portrait', $categories[0]['slug'] );
-		$this->assertEquals( 1, $categories[0]['quota'] );
-		$this->assertEquals( 'landscape', $categories[1]['slug'] );
-		$this->assertEquals( 3, $categories[1]['quota'] );
-	}
-
-	public function test_custom_grades_persist_through_parse(): void {
-		$custom = array(
-			'categories' => Competition_Settings::defaults()['categories'],
-			'grades'     => array(
-				array(
-					'slug'  => 'novice',
-					'label' => 'Novice',
-				),
-				array(
-					'slug'  => 'expert',
-					'label' => 'Expert',
-				),
-			),
-		);
-
-		$json   = Competition_Settings::encode( $custom );
-		$parsed = Competition_Settings::parse( $json );
-
-		$grades = $parsed['grades'];
-		$this->assertCount( 2, $grades );
-		$this->assertEquals( 'novice', $grades[0]['slug'] );
-		$this->assertEquals( 'expert', $grades[1]['slug'] );
 	}
 
 	// ---------------------------------------------------------------
