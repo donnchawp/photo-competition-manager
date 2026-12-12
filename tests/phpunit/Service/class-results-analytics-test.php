@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
@@ -122,24 +123,8 @@ class Results_Analytics_Test extends WP_UnitTestCase {
 				'settings'   => array(),
 			)
 		);
-		$member_id      = (int) $this->members->create(
-			array(
-				'name'  => 'Entrant',
-				'email' => 'entrant@example.com',
-				'grade' => 'beginner',
-			)
-		);
-		$image_id       = (int) $this->images->create(
-			array(
-				'competition_id' => $competition_id,
-				'member_id'      => $member_id,
-				'category'       => 'colour',
-				'filename'       => 'photo.jpg',
-			)
-		);
-		foreach ( array( 9, 7, 6, 5 ) as $i => $score ) {
-			$this->votes->create_ballot( $competition_id, 'colour', "Judge $i", array( $image_id => $score ) );
-		}
+		$image_id       = Entry_Fixtures::insert_scored_entry( $competition_id, 'colour', 'Entrant', 'beginner', array( 9, 7, 6, 5 ) );
+		$member_id      = (int) $this->members->find_by_email( 'entrant@example.com' )->id;
 
 		$details = $this->analytics->get_image_details( $image_id );
 
