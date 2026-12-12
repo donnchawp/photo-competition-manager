@@ -98,13 +98,14 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 		$job_id = $this->queue_job( 12 );
 
 		$json = $this->send_batch( $job_id );
+		$sent = count( $this->sent_mail );
 
 		$this->assertTrue( $json['success'] );
 		// One batch, not the whole job: the script asks for the next.
-		$this->assertGreaterThan( 0, count( $this->sent_mail ) );
-		$this->assertLessThan( 12, count( $this->sent_mail ) );
+		$this->assertGreaterThan( 0, $sent );
+		$this->assertLessThan( 12, $sent );
 		$this->assertStringContainsString( 'data-job-id="' . $job_id . '"', $json['data']['html'] );
-		$this->assertStringContainsString( 'Progress: ' . count( $this->sent_mail ) . ' of 12 emails sent', $json['data']['html'] );
+		$this->assertStringContainsString( 'Progress: ' . $sent . ' of 12 emails sent', $json['data']['html'] );
 	}
 
 	public function test_send_batch_returns_finished_notice_on_last_batch(): void {

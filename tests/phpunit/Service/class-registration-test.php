@@ -171,23 +171,6 @@ class Registration_Test extends WP_UnitTestCase {
 		return (string) ( $args[ Registration::QUERY_ARG ] ?? '' );
 	}
 
-	/**
-	 * Emails sent to an address.
-	 *
-	 * @param string $to Address.
-	 * @return array<int, array<string, mixed>>
-	 */
-	private function mails_to( string $to ): array {
-		return array_values(
-			array_filter(
-				$this->sent_mail,
-				function ( $mail ) use ( $to ) {
-					return $to === $mail['to'];
-				}
-			)
-		);
-	}
-
 	public function test_only_competitions_open_for_registration_are_listed(): void {
 		$open       = $this->competition();
 		$scheduled  = $this->competition(
@@ -589,8 +572,8 @@ class Registration_Test extends WP_UnitTestCase {
 				'payment_instructions' => 'Pay by PayPal to treasurer@example.com',
 			)
 		);
-		$key         = $this->register( $competition );
-		$this->catch_mail();
+		$key             = $this->register( $competition );
+		$this->sent_mail = array();
 
 		( new Registration() )->confirm( $key );
 
@@ -609,8 +592,8 @@ class Registration_Test extends WP_UnitTestCase {
 				'close' => 30,
 			)
 		);
-		$key         = $this->register( $competition );
-		$this->catch_mail();
+		$key             = $this->register( $competition );
+		$this->sent_mail = array();
 
 		( new Registration() )->confirm( $key );
 

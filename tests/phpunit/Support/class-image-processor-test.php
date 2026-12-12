@@ -103,7 +103,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	public function test_validate_rejects_oversized_file(): void {
-		$tmp_file = $this->image_file( self::FILL, 800, 600 );
+		$tmp_file = $this->image_file( self::FILL );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -123,11 +123,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertEquals( 'file_too_large', $result->get_error_code() );
-
 	}
 
 	public function test_validate_refuses_a_file_over_a_server_limit_below_the_competitions(): void {
-		$tmp_file     = $this->image_file( self::FILL, 800, 600 );
+		$tmp_file     = $this->image_file( self::FILL );
 		$server_limit = static function () {
 			return 2 * MB_IN_BYTES;
 		};
@@ -144,7 +143,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'file_too_large', $result->get_error_code() );
 		$this->assertSame( 'File size exceeds maximum of 2 MB.', $result->get_error_message() );
-
 	}
 
 	public function test_validate_rejects_invalid_format(): void {
@@ -168,7 +166,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertEquals( 'invalid_format', $result->get_error_code() );
-
 	}
 
 	public function test_validate_accepts_oversized_dimensions(): void {
@@ -192,12 +189,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		// Oversized images are now accepted and will be resized during processing.
 		$this->assertTrue( $result );
-
 	}
 
 	public function test_validate_refuses_a_file_that_was_not_uploaded_over_http(): void {
 		$this->refuse_temp_files_as_uploads();
-		$tmp_file = $this->image_file( self::FILL, 800, 600 );
+		$tmp_file = $this->image_file( self::FILL );
 
 		$result = $this->processor->validate(
 			array(
@@ -211,7 +207,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 				'allowed_formats'  => array( 'jpg', 'jpeg' ),
 			)
 		);
-
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'security_check_failed', $result->get_error_code() );
@@ -237,7 +232,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$result = $this->processor->validate( $file, $constraints );
 
 		$this->assertTrue( $result );
-
 	}
 
 	/**

@@ -67,11 +67,23 @@ trait Sent_Mail {
 	 * @return string[]
 	 */
 	private function mail_recipients(): array {
-		return array_map(
-			static function ( array $atts ): string {
-				return is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
-			},
-			$this->sent_mail
+		return array_map( array( self::class, 'recipient' ), $this->sent_mail );
+	}
+
+	/**
+	 * Every email to an address, in the order sent.
+	 *
+	 * @param string $to Recipient.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function mails_to( string $to ): array {
+		return array_values(
+			array_filter(
+				$this->sent_mail,
+				static function ( array $atts ) use ( $to ): bool {
+					return self::recipient( $atts ) === $to;
+				}
+			)
 		);
 	}
 
@@ -82,9 +94,19 @@ trait Sent_Mail {
 	 * @return string
 	 */
 	private function mail_to( string $to ): string {
-		$bodies = array_combine( $this->mail_recipients(), array_column( $this->sent_mail, 'message' ) );
-		$this->assertArrayHasKey( $to, $bodies, "No email to {$to}." );
+		$mails = $this->mails_to( $to );
+		$this->assertNotEmpty( $mails, "No email to {$to}." );
 
-		return (string) $bodies[ $to ];
+		return (string) end( $mails )['message'];
+	}
+
+	/**
+	 * Who an email went to, several recipients joined by commas.
+	 *
+	 * @param array<string, mixed> $atts wp_mail() arguments.
+	 * @return string
+	 */
+	private static function recipient( array $atts ): string {
+		return is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
 	}
 }

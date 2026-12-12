@@ -140,9 +140,10 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assertSame( 'alice@example.com', $this->last_mail()['to'] );
-		$this->assertStringContainsString( 'Here is your link to upload images for Open Comp.', $this->last_mail()['message'] );
-		$this->assert_upload_link_for( $this->last_mail()['message'], 'https://example.com/upload/', $member_id, $competition_id );
+		$mail = $this->last_mail();
+		$this->assertSame( 'alice@example.com', $mail['to'] );
+		$this->assertStringContainsString( 'Here is your link to upload images for Open Comp.', $mail['message'] );
+		$this->assert_upload_link_for( $mail['message'], 'https://example.com/upload/', $member_id, $competition_id );
 	}
 
 	public function test_upload_link_email_in_judged_competition_has_no_voting_line() {
@@ -154,9 +155,10 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->service->send_to_member( $competition_id, $member_id );
 
 		$this->assertCount( 1, $this->sent_mail );
-		$this->assertStringNotContainsString( 'you can vote at', $this->last_mail()['message'] );
-		$this->assertStringNotContainsString( 'example.com/vote', $this->last_mail()['message'] );
-		$this->assertStringNotContainsString( '<p></p>', $this->last_mail()['message'] );
+		$mail = $this->last_mail();
+		$this->assertStringNotContainsString( 'you can vote at', $mail['message'] );
+		$this->assertStringNotContainsString( 'example.com/vote', $mail['message'] );
+		$this->assertStringNotContainsString( '<p></p>', $mail['message'] );
 	}
 
 	public function test_upload_link_email_in_judged_competition_ignores_voting_page_in_an_edited_template() {
@@ -234,8 +236,9 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $member_id );
 
-		$this->assert_upload_link_for( $this->last_mail()['message'], 'https://example.com/club-upload/', $member_id, $competition_id );
-		$this->assertStringContainsString( 'you can vote at <a href="https://example.com/club-vote/">', $this->last_mail()['message'] );
+		$mail = $this->last_mail();
+		$this->assert_upload_link_for( $mail['message'], 'https://example.com/club-upload/', $member_id, $competition_id );
+		$this->assertStringContainsString( 'you can vote at <a href="https://example.com/club-vote/">', $mail['message'] );
 	}
 
 	public function test_send_to_member_refuses_when_no_upload_page_can_be_found() {
@@ -477,8 +480,9 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 
 		$this->service->send_to_member( $competition_id, $entrant, true );
 
-		$this->assertStringContainsString( 'The entry fee is €20.', $this->last_mail()['message'] );
-		$this->assertStringContainsString( 'Pay the treasurer by PayPal.', $this->last_mail()['message'] );
+		$mail = $this->last_mail();
+		$this->assertStringContainsString( 'The entry fee is €20.', $mail['message'] );
+		$this->assertStringContainsString( 'Pay the treasurer by PayPal.', $mail['message'] );
 	}
 
 	public function test_reminders_with_no_one_who_may_enter_is_no_members() {

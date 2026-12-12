@@ -38,7 +38,7 @@ trait Photo_Uploads {
 	 * @param string $format jpg or png.
 	 * @return string Path of the file.
 	 */
-	private function image_file( array $rgb, int $width, int $height, string $format = 'jpg' ): string {
+	private function image_file( array $rgb, int $width = 64, int $height = 48, string $format = 'jpg' ): string {
 		$image = imagecreatetruecolor( $width, $height );
 		imagefill( $image, 0, 0, imagecolorallocate( $image, $rgb[0], $rgb[1], $rgb[2] ) );
 

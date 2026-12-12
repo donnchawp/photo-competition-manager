@@ -57,8 +57,9 @@ trait Entry_Files {
 	 * @return string[] The image's path, then the thumbnail's.
 	 */
 	private function write_entry_files( int $entry_id ): array {
-		$files  = array( $this->entry_path( $entry_id ), $this->entry_path( $entry_id, true ) );
-		$folder = dirname( $files[0] );
+		$image  = $this->entry_path( $entry_id );
+		$folder = dirname( $image );
+		$files  = array( $image, $folder . '/' . Image_Processor::get_thumbnail_filename( basename( $image ) ) );
 
 		$made = array();
 		for ( $missing = $folder; ! is_dir( $missing ); $missing = dirname( $missing ) ) {

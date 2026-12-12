@@ -30,31 +30,17 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Render the screen with per-run values normalized.
-	 *
-	 * @param int[] $judge_ids Judge IDs to normalize (auto-increment survives rollback).
+	 * The screen's HTML.
 	 */
-	private function render_normalized( array $judge_ids = array() ): string {
+	private function render_screen(): string {
 		ob_start();
 		$this->controller->render();
-		$html = (string) ob_get_clean();
 
-		$html = preg_replace( '/_wpnonce=[a-f0-9]{10}/', '_wpnonce=NONCE', $html );
-		$html = preg_replace( '/(name="photo_competition_judge_nonce" value=")[a-f0-9]{10}(")/', '$1NONCE$2', $html );
-		$html = preg_replace( '/(id="photo_competition_judge_nonce" name="photo_competition_judge_nonce" value=")[a-f0-9]{10}(")/', '$1NONCE$2', $html );
-		$html = preg_replace( '/(name="_wp_http_referer" value=")[^"]*(")/', '$1REFERER$2', $html );
-
-		foreach ( $judge_ids as $id ) {
-			$pattern = preg_quote( (string) $id, '/' );
-			$html    = preg_replace( '/judge=' . $pattern . '(?!\d)/', 'judge=ID', $html );
-			$html    = preg_replace( '/name="judge_id" value="' . $pattern . '"/', 'name="judge_id" value="ID"', $html );
-		}
-
-		return (string) preg_replace( '/&#0*38;/', '&amp;', $html );
+		return (string) ob_get_clean();
 	}
 
 	public function test_with_no_judges_it_offers_the_add_form_and_no_table(): void {
-		$html = $this->render_normalized();
+		$html = $this->render_screen();
 
 		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="create_judge"]]' ) );
@@ -66,7 +52,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			'bob@example.com' => array( 'Bob Judge', $this->judges->create( 'Bob <b>Judge</b>', 'bob@example.com' ) ),
 		);
 
-		$html = $this->render_normalized();
+		$html = $this->render_screen();
 
 		$this->assertSame( 2, $this->count_matching( $html, '//tbody/tr' ) );
 		foreach ( $rows as $email => list( $name, $id ) ) {
@@ -90,10 +76,10 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$html = $this->render_normalized( array( $id ) );
+		$html = $this->render_screen();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="update_judge"]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_id"][@value="ID"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_id"][@value="' . $id . '"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_name"][@value="Ann Judge"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_email"][@value="ann@example.com"]' ) );
 	}
@@ -106,7 +92,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$html = $this->render_normalized();
+		$html = $this->render_screen();
 
 		$this->assertSame( 1, $this->count_matching( $html, '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-judges' ) . '"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
@@ -121,9 +107,9 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$html = $this->render_normalized( array( $id ) );
+		$html = $this->render_screen();
 
-		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_judge"]][.//input[@name="judge_id"][@value="ID"]]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_judge"]][.//input[@name="judge_id"][@value="' . $id . '"]]' ) );
 		// The question names the judge, so the admin deletes the right one.
 		$this->assertStringContainsString( 'Ann Judge', $html );
 		$this->assertStringContainsString( 'ann@example.com', $html );

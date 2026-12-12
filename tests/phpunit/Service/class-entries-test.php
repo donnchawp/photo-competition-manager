@@ -21,6 +21,7 @@ use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Photo_Uploads;
+use PhotoCompetitionManager\Tests\Sent_Mail;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
 
@@ -28,6 +29,7 @@ class Entries_Test extends WP_UnitTestCase {
 
 	use Photo_Uploads;
 	use Entry_Files;
+	use Sent_Mail;
 
 	/**
 	 * @var Entries
@@ -108,38 +110,24 @@ class Entries_Test extends WP_UnitTestCase {
 				),
 			)
 		);
-		$mails = array();
-		add_filter(
-			'wp_mail',
-			function ( $atts ) use ( &$mails ) {
-				$mails[] = $atts;
-				return $atts;
-			}
-		);
+		$this->catch_mail();
 		$competition_id = $this->create_competition( 'confirm-comp', 2 );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 0, 0, 200 ) );
 
-		$this->assertSame( array( 'jane@example.com', 'jane@example.com' ), array_column( $mails, 'to' ) );
+		$this->assertSame( array( 'jane@example.com', 'jane@example.com' ), $this->mail_recipients() );
 		// Each says which category, by its label, and counts the new entry.
-		$this->assertStringContainsString( '[Colour 1/2]', $mails[0]['message'] );
-		$this->assertStringContainsString( '[Colour 2/2]', $mails[1]['message'] );
+		$this->assertStringContainsString( '[Colour 1/2]', $this->sent_mail[0]['message'] );
+		$this->assertStringContainsString( '[Colour 2/2]', $this->sent_mail[1]['message'] );
 		$logs = ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'submission_confirmed' ) );
 		$this->assertCount( 2, $logs );
 	}
 
 	public function test_member_grade_tag_shows_label_not_slug(): void {
 		update_option( 'photo_comp_email_templates', array( 'submission_confirmed' => array( 'enabled' => true ) ) );
-		$mails = array();
-		add_filter(
-			'wp_mail',
-			function ( $atts ) use ( &$mails ) {
-				$mails[] = $atts;
-				return $atts;
-			}
-		);
+		$this->catch_mail();
 		$competition_id = $this->create_competition( 'label-comp' );
 		$type_id        = Type_Fixtures::create( 'Cups', array( 'beginner' => 'Novice Cup' ) );
 		// Moved directly, so the competition keeps its own categories.
@@ -149,7 +137,7 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
-		$this->assertStringContainsString( 'You are entering in the Novice Cup grade.', $mails[0]['message'] );
+		$this->assertStringContainsString( 'You are entering in the Novice Cup grade.', $this->sent_mail[0]['message'] );
 	}
 
 	public function test_an_upload_that_isnt_an_image_writes_nothing(): void {
@@ -231,7 +219,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voter_id       = $this->create_member( 'John Roe', 'john@example.com' );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'colour', array( 0, 0, 200 ) );
 		Workflow_Fixtures::close_uploads( $competition_id );
-		$this->cast_a_vote( $competition_id, 'colour', $voted_id );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $voted_id => 5 ) );
 
 		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
 
@@ -259,7 +247,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 200, 0 ) );
 		Workflow_Fixtures::close_uploads( $competition_id );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
-		$this->cast_a_vote( $competition_id, 'mono', $voted_id );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $voted_id => 5 ) );
 
 		$entry_id = $this->add( Actor::admin(), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
@@ -287,7 +275,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voter_id       = $this->create_member( 'John Roe', 'john@example.com' );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'colour', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
-		$this->cast_a_vote( $competition_id, 'colour', $voted_id );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $voted_id => 5 ) );
 
 		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
 
@@ -575,7 +563,7 @@ class Entries_Test extends WP_UnitTestCase {
 		Workflow_Fixtures::close_uploads( $competition_id );
 
 		// What a reset that keeps the votes leaves behind: the stage is Not started, the votes remain.
-		$this->cast_a_vote( $competition_id, 'colour', $entry_id );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $entry_id => 5 ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
 
@@ -591,7 +579,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
-		$this->cast_a_vote( $competition_id, 'mono', $voted_id );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $voted_id => 5 ) );
 		$this->assertTrue( ( new Competition_Workflow( $this->competitions_repo ) )->reset_category( $competition_id, 'mono', false ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
@@ -609,7 +597,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
-		$this->cast_a_vote( $competition_id, 'mono', $voted_id );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $voted_id => 5 ) );
 		$this->assertTrue( ( new Competition_Workflow( $this->competitions_repo ) )->reset_category( $competition_id, 'mono', true ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
@@ -1161,7 +1149,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$lee_id         = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $lee_id );
 		// A category reset keeping its votes: voting isn't under way, but the votes still know the numbers.
-		$this->cast_a_vote( $competition_id, 'colour', $entry_id );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $entry_id => 5 ) );
 
 		$result = $this->entries->regenerate_numbers( Actor::admin(), $competition_id );
 
@@ -2045,17 +2033,6 @@ class Entries_Test extends WP_UnitTestCase {
 		Workflow_Fixtures::close_uploads( $competition_id );
 
 		return $competition_id;
-	}
-
-	/**
-	 * Cast a vote on an entry, whatever stage its category is at.
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
-	 * @param int    $image_id       Entry voted for.
-	 */
-	private function cast_a_vote( int $competition_id, string $category, int $image_id ): void {
-		Vote_Fixtures::cast( $competition_id, $category, array( $image_id => 5 ) );
 	}
 
 	/**

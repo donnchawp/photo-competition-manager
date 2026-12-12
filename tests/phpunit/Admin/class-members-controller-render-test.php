@@ -28,6 +28,7 @@ use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
 
 	/** @var Competitions_Repository */
 	private $competitions;
@@ -222,16 +223,7 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_member( 'Ada Lovelace', 'ada@example.com' );
-		$bodies = array();
-		add_filter(
-			'pre_wp_mail',
-			function ( $short_circuit, $atts ) use ( &$bodies ) {
-				$bodies[] = $atts['message'];
-				return true;
-			},
-			10,
-			2
-		);
+		$this->catch_mail();
 
 		ob_start();
 		$this->controller->render();
@@ -240,8 +232,8 @@ class Members_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$jobs->process_batch( ( new Upload_Link_Service() )->queue_reminders( $comp_id, $jobs ) );
 
 		$this->assertSame( 1, preg_match( '#<a href="(https://example.com/club-upload/\?[^"]+)" target="_blank"#', $html, $on_page ) );
-		$this->assertCount( 1, $bodies );
-		$this->assertSame( 1, preg_match( '#href="(https://example.com/club-upload/\?[^"]+)"#', $bodies[0], $in_email ) );
+		$this->assertCount( 1, $this->sent_mail );
+		$this->assertSame( 1, preg_match( '#href="(https://example.com/club-upload/\?[^"]+)"#', $this->last_mail()['message'], $in_email ) );
 		$this->assertSame( html_entity_decode( $on_page[1] ), html_entity_decode( $in_email[1] ) );
 	}
 
