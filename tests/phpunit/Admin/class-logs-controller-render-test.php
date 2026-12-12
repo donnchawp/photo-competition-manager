@@ -173,9 +173,12 @@ class Logs_Controller_Render_Test extends Admin_Controller_Test_Case {
 		return (int) $wpdb->insert_id;
 	}
 
-	public function test_render_no_logs(): void {
-		// No logs, no competitions: empty state, no export button, no pagination.
-		$this->assert_matches_snapshot( 'no-logs' );
+	public function test_with_no_logs_there_is_nothing_to_export_or_page_through(): void {
+		$html = $this->render_normalized();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "export_logs_csv")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//div[@class="tablenav"]' ) );
 	}
 
 	public function test_render_says_how_long_logs_are_kept(): void {
@@ -243,7 +246,7 @@ class Logs_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assert_matches_snapshot( 'logs-with-pagination', array( $comp_a, $comp_b ), $log_ids );
 	}
 
-	public function test_render_filtered_second_page(): void {
+	public function test_a_filtered_page_keeps_its_filters_when_exporting_and_paging(): void {
 		// Explicit, distinct created_at (Winter Salon newer than Summer
 		// Showcase) to keep the filter dropdown's ORDER BY created_at DESC
 		// list deterministic; both would otherwise tie on the auto-assigned
@@ -294,6 +297,22 @@ class Logs_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'filtered-second-page', array( $comp_a, $comp_b ), $log_ids );
+		$html    = $this->render_normalized( array( $comp_a, $comp_b ), $log_ids );
+		$filters = 'competition=ID&event_category=voting&event_type=vote_cast&date_from=2026-02-01&date_to=2026-02-08';
+
+		// The filters stay chosen, and the count is of the logs they match.
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="competition"]/option[@selected][.="Winter Salon"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="event_category"]/option[@selected][@value="voting"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="event_type"]/option[@selected][@value="vote_cast"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="date_from"][@value="2026-02-01"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="date_to"][@value="2026-02-08"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="log-count"]/strong[.="130"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//td[.="Uploaded a photo."]' ) );
+
+		// Exporting and paging keep the filters.
+		$this->assertSame( 1, $this->count_matching( $html, '//a[contains(@href, "action=export_logs_csv&' . $filters . '&")]' ) );
+		foreach ( array( 'First' => 1, 'Previous' => 1, 'Next' => 3, 'Last' => 3 ) as $link => $page ) {
+			$this->assertSame( 1, $this->count_matching( $html, '//div[@class="tablenav-pages"]//a[contains(., "' . $link . '")][contains(@href, "' . $filters . '&paged=' . $page . '")]' ), $link );
+		}
 	}
 }

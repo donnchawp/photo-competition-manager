@@ -1,11 +1,7 @@
 <?php
 /**
- * Golden-master snapshot tests for Email_Templates_Controller::render().
- *
- * Pins the exact rendered HTML ahead of the template-partial extraction (#40).
- * Nonces are normalized so snapshots do not churn per run, and the core
- * stylesheet links wp_editor() prints are stripped so they don't depend on
- * test order (#89).
+ * Render tests for Email_Templates_Controller::render(). The page is mostly
+ * core wp_editor() markup, so it has no whole-page golden.
  *
  * @package PhotoCompetitionManager\Tests\Admin
  */
@@ -22,8 +18,6 @@ use PhotoCompetitionManager\Service\Email_Kinds;
  */
 class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case {
 
-	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
-
 	/** @var Email_Templates_Controller */
 	private $controller;
 
@@ -39,38 +33,16 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 	}
 
 	/**
-	 * Render the page and return normalized HTML.
+	 * Render the page.
 	 */
-	private function render_normalized(): string {
+	private function render_page(): string {
 		ob_start();
 		$this->controller->render();
-		$html = (string) ob_get_clean();
-		// Normalize per-run nonces: _wpnonce=<10 hex> and nonce field values.
-		$html = preg_replace( '/(_wpnonce=)[a-f0-9]{10}/', '$1NONCE', $html );
-		$html = preg_replace( '/(name="_wpnonce" value=")[a-f0-9]{10}/', '$1NONCE', $html );
-		// Drop the core stylesheet <link> tags wp_editor() prints. It prints
-		// them only for the first editor in the PHP process, so whether they
-		// appear depends on which test ran first (#89). They come from WordPress
-		// core, not the controller.
-		$html = preg_replace( '/<link\b[^>]*\brel=[\'"]stylesheet[\'"][^>]*>\n?/', '', $html );
-		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
-		// ampersand entity WordPress emits (esc_url uses &#038;, esc_attr
-		// &amp;; core has changed usage between releases).
-		$html = preg_replace( '/&#0*38;/', '&amp;', $html );
-		return $html;
-	}
-
-	/**
-	 * Assert live output equals the stored snapshot (see Matches_Snapshot).
-	 *
-	 * @param string $scenario Snapshot scenario name.
-	 */
-	private function assert_matches_snapshot( string $scenario ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/email-templates-render', $scenario, $this->render_normalized() );
+		return (string) ob_get_clean();
 	}
 
 	public function test_only_notifications_can_be_switched_off(): void {
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'name="templates[voting_opened][enabled]"', $html );
 		$this->assertStringContainsString( 'name="templates[submission_confirmed][enabled]"', $html );
@@ -107,7 +79,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'Edited', $this->card( $html, 'voting_link' ) );
 		$this->assertStringNotContainsString( 'Edited', $this->card( $html, 'upload_reminder' ) );
@@ -125,7 +97,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 		$saved['results_published']['subject'] = 'Results are in for {competition_title}';
 		update_option( 'photo_comp_email_templates', $saved );
 
-		$html = $this->render_normalized();
+		$html = $this->render_page();
 
 		$this->assertStringContainsString( 'Edited', $this->card( $html, 'results_published' ) );
 		$this->assertStringContainsString( 'value="Results are in for {competition_title}"', $this->card( $html, 'results_published' ) );
@@ -143,7 +115,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$card = $this->card( $this->render_normalized(), 'voting_link' );
+		$card = $this->card( $this->render_page(), 'voting_link' );
 
 		$this->assertStringContainsString( '>Restore default</button>', $card );
 		// A screen reader says which template each Restore default button is for.
@@ -157,14 +129,7 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 		$this->assertStringContainsString( 'value="Your voting link"', $card );
 	}
 
-	public function test_render_default_templates(): void {
-		// No saved option: renders the built-in defaults for every template key.
-		$this->assert_matches_snapshot( 'default-templates' );
-	}
-
-	public function test_render_saved_overrides(): void {
-		// Saved option overrides subject/body/enabled for a subset of keys,
-		// exercising the merge-with-defaults branch in render().
+	public function test_a_saved_template_fills_its_card_and_the_rest_keep_their_defaults(): void {
 		update_option(
 			'photo_comp_email_templates',
 			array(
@@ -181,6 +146,11 @@ class Email_Templates_Controller_Render_Test extends Admin_Controller_Test_Case 
 			)
 		);
 
-		$this->assert_matches_snapshot( 'saved-overrides' );
+		$html = $this->render_page();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[upload_reminder][subject]"][@value="Custom subject for {competition_title}"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//textarea[@name="templates[upload_reminder][body]"][contains(., \'Custom body with a "quote" & an ampersand.\')]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[voting_opened][enabled]"][@checked]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="templates[results_published][subject]"][@value="' . Email_Kinds::all()['results_published']['subject'] . '"]' ) );
 	}
 }

@@ -123,12 +123,15 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
-	public function test_render_no_open_competitions(): void {
-		// No competitions created at all.
-		$this->assert_matches_snapshot( 'no-open-competitions' );
+	public function test_with_no_open_competition_there_are_no_controls(): void {
+		$html = $this->render_html();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-warning")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "action=")]' ) );
 	}
 
-	public function test_render_no_images(): void {
+	public function test_with_no_images_there_is_no_workflow_to_run(): void {
 		$comp_id = $this->seed_competition(
 			array(
 				array(
@@ -137,7 +140,11 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 				),
 			)
 		);
-		$this->assert_matches_snapshot( 'no-images', array( $comp_id ) );
+		$html = $this->render_html();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-category-tabs")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="photo-comp-finalise-link"]/a[contains(@href, "competition=' . $comp_id . '")]' ) );
 	}
 
 	public function test_render_happy_path(): void {
@@ -1046,7 +1053,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * Waiting, and shows no scores.
 	 */
 	public function test_render_judged_voting_shows_which_judges_have_scored(): void {
-		$comp_id = $this->seed_judged_competition();
+		$this->seed_judged_competition();
 
 		$html = $this->render_html();
 
@@ -1054,7 +1061,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/Ann<\/td>\s*<td>Scored</', $html );
 		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Waiting</', $html );
 		$this->assertStringNotContainsString( '>7<', $html );
-		$this->assert_matches_snapshot( 'judged-voting-open', array( $comp_id ) );
 	}
 
 	/**

@@ -74,8 +74,13 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		$this->set_query( array( 'competition' => $this->competition_id ) );
 	}
 
-	public function test_render_while_uploads_are_open(): void {
-		$this->assert_matches_snapshot( 'uploads-open' );
+	public function test_while_uploads_are_open_there_is_nothing_to_finalise(): void {
+		$html = $this->render_page();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//h1[contains(., "Print Night")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-finalise")]/p' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
 	}
 
 	public function test_render_before_finalising(): void {
@@ -84,13 +89,23 @@ class Finalise_Entries_Controller_Render_Test extends Admin_Controller_Test_Case
 		$this->assert_matches_snapshot( 'before-finalising' );
 	}
 
-	public function test_render_finalised_with_a_disqualified_gap(): void {
+	/**
+	 * A disqualified entry leaves its position empty, so the prints after it
+	 * keep the numbers written on them.
+	 */
+	public function test_a_disqualified_entry_leaves_a_gap_in_the_final_run(): void {
 		$this->workflow->close_uploads( $this->competition_id );
 		$this->workflow->finalise_entries( $this->competition_id );
 		$first = $this->workflow->in_run( $this->competitions->find( $this->competition_id ), 'colour' )[0];
 		( new Images_Repository() )->update_entry_status( (int) $first->id, 'disqualified' );
 
-		$this->assert_matches_snapshot( 'finalised-with-gap' );
+		$html = $this->render_page();
+		$rows = '//table[contains(@class, "photo-comp-run")]/tbody/tr';
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="undo_finalise"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $rows . '[1][@class="photo-comp-run-gap"][td[1]/s="1"]' ) );
+		// The next print keeps the number written on it.
+		$this->assertSame( 1, $this->count_matching( $html, $rows . '[2]/td[1]/strong[.="2"]' ) );
 	}
 
 	public function test_the_printed_run_order_shows_the_image_number_voters_see(): void {

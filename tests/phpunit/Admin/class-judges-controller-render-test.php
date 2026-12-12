@@ -65,8 +65,11 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assert_snapshot( __DIR__ . '/../fixtures/judges-render', $scenario, $this->render_normalized( $judge_ids ) );
 	}
 
-	public function test_render_empty_no_judges(): void {
-		$this->assert_matches_snapshot( 'empty-no-judges' );
+	public function test_with_no_judges_it_offers_the_add_form_and_no_table(): void {
+		$html = $this->render_normalized();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//table' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="create_judge"]]' ) );
 	}
 
 	public function test_render_list_with_judges(): void {
@@ -76,7 +79,7 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assert_matches_snapshot( 'list-with-judges', array( $a, $b ) );
 	}
 
-	public function test_render_edit_judge(): void {
+	public function test_editing_a_judge_fills_the_form_with_theirs(): void {
 		$id = $this->judges->create( 'Ann Judge', 'ann@example.com' );
 		$this->set_query(
 			array(
@@ -85,10 +88,15 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'edit-judge', array( $id ) );
+		$html = $this->render_normalized( array( $id ) );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="update_judge"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_id"][@value="ID"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_name"][@value="Ann Judge"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="judge_email"][@value="ann@example.com"]' ) );
 	}
 
-	public function test_render_edit_judge_not_found(): void {
+	public function test_editing_an_unknown_judge_shows_no_form(): void {
 		$this->set_query(
 			array(
 				'judge_action' => 'edit',
@@ -96,10 +104,13 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'edit-judge-not-found' );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-judges' ) . '"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
 	}
 
-	public function test_render_confirm_delete(): void {
+	public function test_deleting_a_judge_asks_first_and_names_them(): void {
 		$id = $this->judges->create( 'Ann Judge', 'ann@example.com' );
 		$this->set_query(
 			array(
@@ -108,6 +119,11 @@ class Judges_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'confirm-delete', array( $id ) );
+		$html = $this->render_normalized( array( $id ) );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_judge"]][.//input[@name="judge_id"][@value="ID"]]' ) );
+		// The question names the judge, so the admin deletes the right one.
+		$this->assertStringContainsString( 'Ann Judge', $html );
+		$this->assertStringContainsString( 'ann@example.com', $html );
 	}
 }

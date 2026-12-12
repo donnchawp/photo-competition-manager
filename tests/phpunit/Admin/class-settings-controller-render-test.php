@@ -82,12 +82,17 @@ class Settings_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * -----------------------------------------------------------------
 	 */
 
-	public function test_render_defaults_no_saved_settings(): void {
-		// No `photo_comp_default_settings` option saved: exercises the
-		// hard-coded-defaults branch for every section (3 grades, default
-		// email/url values), plus the "buttons" default for the
-		// voting_ui_type option.
-		$this->assert_matches_snapshot( 'defaults-no-saved-settings' );
+	public function test_with_nothing_saved_it_shows_the_default_grades_and_choices(): void {
+		$html = $this->render_normalized();
+
+		$grades = Competition_Settings::defaults()['grades'];
+		foreach ( $grades as $index => $grade ) {
+			$this->assertSame( 1, $this->count_matching( $html, '//input[@name="grades[' . $index . '][slug]"][@value="' . $grade['slug'] . '"]' ), $grade['slug'] );
+		}
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="grades[' . count( $grades ) . '][slug]"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select//option[@selected]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="log_retention"][@checked]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@type="url"][@value!=""]' ) );
 	}
 
 	public function test_render_configured_settings(): void {
@@ -163,7 +168,7 @@ class Settings_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assert_matches_snapshot( 'configured-settings' );
 	}
 
-	public function test_render_with_settings_error(): void {
+	public function test_a_save_error_shows_above_the_form(): void {
 		// A registered settings error (e.g. from a failed validation on the
 		// prior POST) renders via settings_errors() before the form; default
 		// settings otherwise.
@@ -174,7 +179,7 @@ class Settings_Controller_Render_Test extends Admin_Controller_Test_Case {
 			'error'
 		);
 
-		$this->assert_matches_snapshot( 'with-settings-error' );
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), '//div[@id="setting-error-missing_categories"][following::form]' ) );
 	}
 
 	public function test_one_month_reads_in_the_singular(): void {

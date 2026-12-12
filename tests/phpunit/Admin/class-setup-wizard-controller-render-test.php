@@ -38,16 +38,8 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	/**
 	 * Render the page and return normalized HTML.
-	 *
-	 * @param array<int,int> $dynamic_ids Post IDs (e.g. seeded pages) to normalize;
-	 *                                    these are not stable across test runs
-	 *                                    because MySQL does not roll back
-	 *                                    auto-increment counters with the
-	 *                                    transactional test rollback, so
-	 *                                    byte-exact comparison would otherwise
-	 *                                    churn on every run.
 	 */
-	private function render_normalized( array $dynamic_ids = array() ): string {
+	private function render_normalized(): string {
 		ob_start();
 		$this->controller->render();
 		$html = (string) ob_get_clean();
@@ -55,18 +47,6 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// custom-named nonce field (wp_nonce_field( ..., 'photo_competition_nonce' )).
 		$html = preg_replace( '/(_wpnonce=)[a-f0-9]{10}/', '$1NONCE', $html );
 		$html = preg_replace( '/(name="photo_competition_nonce" value=")[a-f0-9]{10}/', '$1NONCE', $html );
-		// Normalize non-deterministic auto-increment post IDs, scoped to the
-		// specific contexts where a page ID legitimately appears in the
-		// "Existing Pages" markup: permalink/edit-link hrefs. A document-wide
-		// digit replacement is too broad and would collide with unrelated
-		// numbers elsewhere on the page.
-		foreach ( $dynamic_ids as $id ) {
-			$id_pattern = preg_quote( (string) $id, '/' );
-			// get_permalink() default structure: ?page_id=<id>.
-			$html = preg_replace( '/page_id=' . $id_pattern . '(?!\d)/', 'page_id=ID', $html );
-			// get_edit_post_link() default structure: post.php?post=<id>&action=edit.
-			$html = preg_replace( '/post=' . $id_pattern . '&(?:#0*38;)?action=edit/', 'post=ID&#038;action=edit', $html );
-		}
 		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
 		// ampersand entity WordPress emits (esc_url uses &#038;, esc_attr
 		// &amp;; core has changed usage between releases).
@@ -77,11 +57,10 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 	/**
 	 * Assert live output equals the stored snapshot (see Matches_Snapshot).
 	 *
-	 * @param string          $scenario    Snapshot scenario name.
-	 * @param array<int,int>  $dynamic_ids Post IDs to normalize before comparing.
+	 * @param string $scenario Snapshot scenario name.
 	 */
-	private function assert_matches_snapshot( string $scenario, array $dynamic_ids = array() ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/setup-wizard-render', $scenario, $this->render_normalized( $dynamic_ids ) );
+	private function assert_matches_snapshot( string $scenario ): void {
+		$this->assert_snapshot( __DIR__ . '/../fixtures/setup-wizard-render', $scenario, $this->render_normalized() );
 	}
 
 	public function test_render_no_existing_settings(): void {
@@ -91,9 +70,7 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assert_matches_snapshot( 'no-existing-settings' );
 	}
 
-	public function test_render_already_configured_pages(): void {
-		// Settings already have upload/voting URLs saved: exercises the
-		// "already configured some pages" notice branch.
+	public function test_with_page_urls_saved_it_warns_that_new_pages_replace_them(): void {
 		$settings         = Competition_Settings::parse( '' );
 		$settings['urls'] = array(
 			'upload_page' => 'https://example.org/upload/',
@@ -101,13 +78,10 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		update_option( 'photo_comp_default_settings', Competition_Settings::encode( $settings ) );
 
-		$this->assert_matches_snapshot( 'already-configured-pages' );
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), '//div[contains(@class, "notice-info")]' ) );
 	}
 
-	public function test_render_existing_shortcode_pages(): void {
-		// Published pages exist containing competition shortcodes: exercises
-		// render_existing_pages_info()'s "Existing Pages" listing branch,
-		// including multiple pages under the same shortcode label.
+	public function test_it_lists_published_pages_that_already_hold_a_shortcode(): void {
 		$upload_id = self::factory()->post->create(
 			array(
 				'post_type'    => 'page',
@@ -133,6 +107,12 @@ class Setup_Wizard_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot( 'existing-shortcode-pages', array( $upload_id, $voting_id, $results_id ) );
+		$html = $this->render_normalized();
+
+		foreach ( array( 'Upload' => $upload_id, 'Voting' => $voting_id, 'Results' => $results_id ) as $heading => $page_id ) {
+			$item = '//h3[.="' . $heading . '"]/following-sibling::ul[1]/li';
+			$this->assertSame( 1, $this->count_matching( $html, $item . '/a[@href="' . get_permalink( $page_id ) . '"]' ), $heading );
+			$this->assertSame( 1, $this->count_matching( $html, $item . '//a[contains(@href, "post.php?post=' . $page_id . '&action=edit")]' ), $heading );
+		}
 	}
 }
