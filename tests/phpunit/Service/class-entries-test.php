@@ -97,7 +97,15 @@ class Entries_Test extends WP_UnitTestCase {
 	}
 
 	public function test_a_member_whose_submission_confirmation_is_on_gets_one_for_each_entry(): void {
-		update_option( 'photo_comp_email_templates', array( 'submission_confirmed' => array( 'enabled' => true ) ) );
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'submission_confirmed' => array(
+					'enabled' => true,
+					'body'    => '[{category_name} {current_count}/{quota}]',
+				),
+			)
+		);
 		$mails = array();
 		add_filter(
 			'wp_mail',
@@ -106,13 +114,16 @@ class Entries_Test extends WP_UnitTestCase {
 				return $atts;
 			}
 		);
-		$competition_id = $this->create_competition( 'confirm-comp' );
+		$competition_id = $this->create_competition( 'confirm-comp', 2 );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
-		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'mono', array( 0, 0, 200 ) );
+		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 0, 0, 200 ) );
 
 		$this->assertSame( array( 'jane@example.com', 'jane@example.com' ), array_column( $mails, 'to' ) );
+		// Each says which category, by its label, and counts the new entry.
+		$this->assertStringContainsString( '[Colour 1/2]', $mails[0]['message'] );
+		$this->assertStringContainsString( '[Colour 2/2]', $mails[1]['message'] );
 		$logs = ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'submission_confirmed' ) );
 		$this->assertCount( 2, $logs );
 	}
