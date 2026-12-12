@@ -47,14 +47,22 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	 */
 	private $written_files = array();
 
+	/**
+	 * Folders the test made, deepest first.
+	 *
+	 * @var array<string>
+	 */
+	private $made_folders = array();
+
 	public function tearDown(): void {
-		foreach ( $this->written_files as $file ) {
-			wp_delete_file( $file );
-			// The category folder, then the competition's.
-			rmdir( dirname( $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-			rmdir( dirname( $file, 2 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		try {
+			array_map( 'wp_delete_file', $this->written_files );
+			foreach ( $this->made_folders as $folder ) {
+				rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+			}
+		} finally {
+			parent::tearDown();
 		}
-		parent::tearDown();
 	}
 
 	public function setUp(): void {
@@ -214,7 +222,12 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	private function write_thumbnail( string $slug, int $entry_id ): void {
 		$entry  = ( new Images_Repository() )->find( $entry_id );
 		$folder = trailingslashit( wp_upload_dir()['basedir'] ) . 'competitions/' . $slug . '/' . $entry->category;
+		$made   = array();
+		for ( $missing = $folder; ! is_dir( $missing ); $missing = dirname( $missing ) ) {
+			$made[] = $missing;
+		}
 		wp_mkdir_p( $folder );
+		$this->made_folders = array_merge( $made, $this->made_folders );
 		$file                  = $folder . '/' . Image_Processor::get_thumbnail_filename( $entry->filename );
 		$this->written_files[] = $file;
 		file_put_contents( $file, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents

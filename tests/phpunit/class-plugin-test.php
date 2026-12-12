@@ -31,9 +31,8 @@ class Plugin_Test extends WP_UnitTestCase {
 		// The plugin the test suite loaded has hooked it already.
 		remove_action( 'init', array( Activator::class, 'maybe_upgrade' ), 0 );
 
-		$plugin = new Plugin();
-		$plugin->register();
-		$plugin->bootstrap();
+		( new Plugin() )->register();
+		do_action( 'plugins_loaded' );
 
 		$this->assertSame( Activator::DB_VERSION - 1, (int) get_option( Activator::DB_VERSION_OPTION ) );
 		$this->assertSame( 0, has_action( 'init', array( Activator::class, 'maybe_upgrade' ) ) );

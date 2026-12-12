@@ -378,8 +378,8 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A host without Imagick still takes entries. GD writes no metadata, so
-	 * there's nothing to strip and nothing here checks for it.
+	 * A host without Imagick still takes entries, and they still don't
+	 * name the photographer.
 	 */
 	public function test_a_host_with_only_gd_still_processes_an_entry(): void {
 		$only_gd = static function () {
@@ -390,8 +390,9 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		remove_filter( 'wp_image_editors', $only_gd, 99 );
 
 		$directory = trailingslashit( $this->directories[ count( $this->directories ) - 1 ] );
-		$this->assertFileExists( $directory . $result['filename'] );
-		$this->assertFileExists( $directory . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
+		// GD re-encodes rather than strips, so the author's name is gone too.
+		$this->assert_has_no_author_metadata( $directory . $result['filename'] );
+		$this->assert_has_no_author_metadata( $directory . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 	}
 
 	/**
