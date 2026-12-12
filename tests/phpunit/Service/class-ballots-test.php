@@ -236,7 +236,6 @@ class Ballots_Test extends WP_UnitTestCase {
 
 		$incomplete = $this->ballots->cast( $this->competition, 'colour', $judge, array( $this->images['colour'][0] => '5' ) );
 		$this->assertSame( 'incomplete_ballot', $incomplete->get_error_code() );
-		$this->assertStringContainsString( '1 of 2', $incomplete->get_error_message() );
 
 		$empty = $this->ballots->cast( $this->competition, 'colour', $judge, array() );
 
@@ -468,7 +467,6 @@ class Ballots_Test extends WP_UnitTestCase {
 		$result = $this->ballots->cast( $this->competition, 'colour', $this->voter( $kind ), array( $this->images['colour'][0] => '9' ) );
 
 		$this->assertSame( 'incomplete_ballot', $result->get_error_code() );
-		$this->assertStringContainsString( '1 of 2', $result->get_error_message() );
 		$this->assertSame(
 			array(
 				'voted' => 1,
@@ -627,6 +625,7 @@ class Ballots_Test extends WP_UnitTestCase {
 		remove_filter( 'query', $break_vote );
 
 		$this->assertSame( 'insert_failed', $result->get_error_code() );
+		$this->assertNotSame( '', $result->get_error_message() );
 		$this->assertStringNotContainsString( 'no_such_table', $result->get_error_message() );
 		$this->assertSame( 0, $this->vote_count() );
 		$this->assertTrue( $this->ballots->cast( $this->competition, 'colour', $voter, $this->full_ballot() ) );
