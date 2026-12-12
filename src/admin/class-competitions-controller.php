@@ -626,6 +626,21 @@ class Competitions_Controller {
 				$this->redirect_with_settings_errors( $this->settings_tab_url( $competition_id ) );
 			}
 
+			// Whether categories take votes together can't change under a competition already voting.
+			if ( $existing_competition
+				&& Ballots::takes_several_categories( $existing_competition ) !== ! empty( $settings['voting']['several_categories'] )
+				&& $this->workflow->has_any_voting_started( $existing_competition )
+			) {
+				add_settings_error(
+					'photo_competition_manager',
+					'several_categories_locked',
+					__( 'Voting has started, so whether several categories take votes at once can\'t change. Reset the competition first.', 'photo-competition-manager' ),
+					'error'
+				);
+
+				$this->redirect_with_settings_errors( $this->settings_tab_url( $competition_id ) );
+			}
+
 			$voting_password       = $settings['voting']['password'];
 			$voting_password_clear = '1' === $this->get_post_string( 'voting_password_clear' );
 			$voting_ui_type        = sanitize_text_field( $this->get_post_string( 'voting_ui_type', 'buttons' ) );
@@ -1288,6 +1303,8 @@ class Competitions_Controller {
 				'upload_fields_html'  => $this->render_upload_fields( $upload ),
 				'auth_mode'           => $auth_mode,
 				'scored_by_locked'    => $this->votes->has_votes( (int) $competition->id ),
+				'several'             => Ballots::takes_several_categories( $competition ),
+				'several_locked'      => $this->workflow->has_any_voting_started( $competition ),
 				'password_value'      => $password_value,
 				'is_legacy_hash'      => $is_legacy_hash,
 				'click_to_zoom'       => $click_to_zoom,

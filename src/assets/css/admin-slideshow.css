@@ -362,6 +362,20 @@
 	margin-left: 2px;
 }
 
+/* Each category's state in a competition run as one list of steps. */
+.photo-comp-category-states {
+	margin: 8px 0;
+	padding: 0;
+	list-style: none;
+}
+
+.photo-comp-category-states li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 0;
+}
+
 /* ==========================================================================
    Voting Controls - Workflow Card
    ========================================================================== */

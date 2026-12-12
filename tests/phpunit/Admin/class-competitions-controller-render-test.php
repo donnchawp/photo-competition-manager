@@ -369,6 +369,46 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'action=toggle_uploads', $html );
 	}
 
+	/**
+	 * Once voting has started, the settings form can't change whether several
+	 * categories take votes, and still sends the current value, so saving
+	 * other settings isn't refused as a change to it.
+	 */
+	public function test_settings_form_keeps_several_categories_once_voting_has_started(): void {
+		$comp_id = $this->seed_competition(
+			'Spring Show',
+			'spring-show',
+			array(
+				'settings' => array(
+					'voting'     => array( 'several_categories' => true ),
+					'categories' => array(
+						array(
+							'slug'  => 'colour',
+							'label' => 'Colour',
+							'quota' => 3,
+						),
+					),
+				),
+			)
+		);
+		$this->competitions->save_workflow( $comp_id, array( 'stages' => array( 'colour' => 'voting' ) ) );
+
+		$doc = new \DOMDocument();
+		libxml_use_internal_errors( true );
+		$doc->loadHTML( $this->render_tab( $comp_id, 'settings' ) );
+		libxml_clear_errors();
+		$checkbox = $doc->getElementById( 'voting_several_categories' );
+		$posted   = array();
+		foreach ( ( new \DOMXPath( $doc ) )->query( '//input[@name="voting_several_categories"][not(@disabled)]' ) as $input ) {
+			if ( 'checkbox' !== $input->getAttribute( 'type' ) || $input->hasAttribute( 'checked' ) ) {
+				$posted[] = $input->getAttribute( 'value' );
+			}
+		}
+
+		$this->assertTrue( $checkbox->hasAttribute( 'disabled' ), 'The setting can\'t be changed.' );
+		$this->assertSame( array( '1' ), $posted, 'The form sends the current value.' );
+	}
+
 	public function test_render_warns_when_multiple_competitions_open(): void {
 		$this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->insert_overlapping_competition( 'Autumn Show', 'autumn-show' );

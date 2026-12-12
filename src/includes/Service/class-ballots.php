@@ -121,6 +121,21 @@ final class Ballots {
 	}
 
 	/**
+	 * Whether the competition's categories can take votes at the same time,
+	 * rather than one at a time.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public static function takes_several_categories( object $competition ): bool {
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+
+		return ! empty( $voting['several_categories'] );
+	}
+
+	/**
 	 * The error for a member trying to vote in a judged competition.
 	 *
 	 * @return WP_Error
