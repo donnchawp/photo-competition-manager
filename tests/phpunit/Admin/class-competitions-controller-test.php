@@ -1878,19 +1878,22 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param string $auth_mode Choice for voting_auth_mode.
 	 * @return string Redirect location.
 	 */
-	private function post_scored_by( int $id, string $auth_mode ): string {
+	private function post_scored_by( int $id, string $auth_mode, array $extra = array() ): string {
 		$this->set_post(
-			array(
-				'photo_competition_action' => 'update_competition_settings',
-				'competition_id'           => $id,
-				'categories'               => array(
-					array(
-						'label' => 'Colour',
-						'slug'  => 'colour',
-						'quota' => '2',
+			array_merge(
+				array(
+					'photo_competition_action' => 'update_competition_settings',
+					'competition_id'           => $id,
+					'categories'               => array(
+						array(
+							'label' => 'Colour',
+							'slug'  => 'colour',
+							'quota' => '2',
+						),
 					),
+					'voting_auth_mode'         => $auth_mode,
 				),
-				'voting_auth_mode'         => $auth_mode,
+				$extra
 			)
 		);
 		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
@@ -1932,6 +1935,28 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertContains( 'settings_updated', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertSame( 'token', $this->settings( $id )['voting']['auth_mode'] );
+	}
+
+	public function test_several_categories_can_take_votes_once_turned_on_before_voting(): void {
+		$id = $this->create_competition( 'Several', 'several' );
+
+		$this->post_scored_by( $id, 'password', array( 'voting_several_categories' => '1' ) );
+
+		$this->assertContains( 'settings_updated', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertTrue( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
+	}
+
+	public function test_several_categories_cant_be_turned_on_once_a_category_has_started_voting(): void {
+		$id = $this->create_competition( 'Started', 'started' );
+		$this->post_scored_by( $id, 'password' );
+		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
+		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
+
+		$this->post_scored_by( $id, 'password', array( 'voting_several_categories' => '1' ) );
+
+		$this->assertContains( 'several_categories_locked', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
 	}
 
 	/**

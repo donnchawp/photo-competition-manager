@@ -1,18 +1,18 @@
 <?php
 /**
  * Voting links partial for the admin voting controls page: email every
- * voter their link for the category taking votes, once, or send one member
- * a new link when theirs didn't arrive.
+ * voter their links for the categories taking votes, once per category, or
+ * send one member new links when theirs didn't arrive.
  *
  * @package PhotoCompetitionManager
  *
  * @var array $data {
- *     @type string                                $category_label Label of the category taking votes.
- *     @type string                                $email_all_url  Nonced URL that emails every voter, or '' once sent.
- *     @type string                                $sent_at        When the links were sent, formatted, or ''.
- *     @type array<int, array{id: int, name: string}> $members     Members who can be sent a link now.
- *     @type array<string, string|int>             $form_args      Hidden fields for the one-member form.
- *     @type string                                $nonce_action   Nonce action for the one-member form.
+ *     @type array<int, string>                    $unsent_labels Labels of the open categories whose links haven't been emailed.
+ *     @type string                                $email_all_url Nonced URL that emails every voter, or '' when every open category's links are sent.
+ *     @type array<int, array{label: string, sent_at: string}> $sent Open categories whose links were emailed, and when.
+ *     @type array<int, array{id: int, name: string}> $members    Members who can be sent links now.
+ *     @type array<string, string|int>             $form_args     Hidden fields for the one-member form.
+ *     @type string                                $nonce_action  Nonce action for the one-member form.
  * }
  */
 
@@ -27,18 +27,21 @@ echo '<h2>' . esc_html__( 'Voting links', 'photo-competition-manager' ) . '</h2>
 if ( '' !== $data['email_all_url'] ) {
 	echo '<p>' . esc_html(
 		sprintf(
-			/* translators: %s: category label */
-			__( 'Email every member who may vote their own link for %s. You can do this once per category: sending again would stop the links of members who are part-way through voting.', 'photo-competition-manager' ),
-			$data['category_label']
+			/* translators: %s: category labels, comma-separated */
+			__( 'Email every member who may vote their own links for %s, all in one email. You can do this once per category: sending again would stop the links of members who are part-way through voting.', 'photo-competition-manager' ),
+			implode( ', ', $data['unsent_labels'] )
 		)
 	) . '</p>';
 	echo '<p><a class="button button-primary" href="' . esc_url( $data['email_all_url'] ) . '">' . esc_html__( 'Email voting links', 'photo-competition-manager' ) . '</a></p>';
-} else {
+}
+
+foreach ( $data['sent'] as $sent ) {
 	echo '<p>' . esc_html(
 		sprintf(
-			/* translators: %s: time the links were sent */
-			__( 'Links sent at %s.', 'photo-competition-manager' ),
-			$data['sent_at']
+			/* translators: 1: category label, 2: time the links were sent */
+			__( '%1$s links sent at %2$s.', 'photo-competition-manager' ),
+			$sent['label'],
+			$sent['sent_at']
 		)
 	) . '</p>';
 }
@@ -49,13 +52,13 @@ if ( ! empty( $data['members'] ) ) {
 		echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" />';
 	}
 	wp_nonce_field( $data['nonce_action'], '_wpnonce', false );
-	echo '<p><label for="photo-comp-voting-link-member">' . esc_html__( 'Send a new link to one member whose link didn\'t arrive', 'photo-competition-manager' ) . '</label><br />';
+	echo '<p><label for="photo-comp-voting-link-member">' . esc_html__( 'Send new links to one member whose links didn\'t arrive', 'photo-competition-manager' ) . '</label><br />';
 	echo '<select id="photo-comp-voting-link-member" name="member">';
 	foreach ( $data['members'] as $member ) {
 		echo '<option value="' . esc_attr( (string) $member['id'] ) . '">' . esc_html( $member['name'] ) . '</option>';
 	}
 	echo '</select> ';
-	echo '<button type="submit" class="button">' . esc_html__( 'Send link', 'photo-competition-manager' ) . '</button></p>';
+	echo '<button type="submit" class="button">' . esc_html__( 'Send links', 'photo-competition-manager' ) . '</button></p>';
 	echo '</form>';
 }
 

@@ -419,14 +419,10 @@ class Voting_Shortcode {
 
 		// A refused ballot's category stays on screen with the scores as they were entered.
 		$open_categories = $this->workflow->categories_accepting_votes( $competition );
+		$unscored        = array_values( array_filter( $open_categories, fn( string $open ) => ! $this->ballots->has_cast( $competition, $open, $voter ) ) );
 		$category        = $this->refused['category'] ?? '';
 		if ( '' === $category ) {
-			foreach ( $open_categories as $open ) {
-				if ( ! $this->ballots->has_cast( $competition, $open, $voter ) ) {
-					$category = $open;
-					break;
-				}
-			}
+			$category = $unscored[0] ?? '';
 		}
 
 		if ( '' === $category ) {
@@ -450,9 +446,35 @@ class Voting_Shortcode {
 		);
 
 		ob_start();
-		$this->render_voting_interface( $competition, $this->refused_notice(), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
+		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
 		$output = ob_get_clean();
 		return $output ? $output : '';
+	}
+
+	/**
+	 * Tell a judge which other open categories wait for their scores, so
+	 * one shown at a time doesn't read as the only one open.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array    $settings Competition settings.
+	 * @param string[] $unscored Slugs of the categories taking votes that the judge hasn't scored.
+	 * @param string   $category Slug of the category shown.
+	 * @return string The notice, or '' when nothing else waits.
+	 */
+	private function judge_next_notice( array $settings, array $unscored, string $category ): string {
+		$labels = Competition_Settings::category_labels( $settings );
+		$next   = array();
+		foreach ( array_diff( $unscored, array( $category ) ) as $open ) {
+			$next[] = $labels[ $open ] ?? $open;
+		}
+
+		if ( ! $next ) {
+			return '';
+		}
+
+		/* translators: 1: Category shown, 2: List of categories still to score */
+		return '<p class="notice">' . esc_html( sprintf( __( 'After %1$s, you\'ll score %2$s on this same link.', 'photo-competition-manager' ), $labels[ $category ] ?? $category, wp_sprintf( '%l', $next ) ) ) . '</p>';
 	}
 
 	/**
@@ -536,28 +558,20 @@ class Voting_Shortcode {
 	 * @return string Message to display.
 	 */
 	private function handle_token_request( object $competition, string $member_email ): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Link_Request_Form::handle() checked the nonce.
-		$category = isset( $_POST['category'] ) && is_string( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
-
 		if ( empty( $member_email ) ) {
 			return '<p class="error">' . esc_html__( 'Please enter your email address.', 'photo-competition-manager' ) . '</p>';
-		}
-
-		if ( empty( $category ) ) {
-			return '<p class="error">' . esc_html__( 'Please select a category.', 'photo-competition-manager' ) . '</p>';
 		}
 
 		// Generic success message for security (prevents email enumeration).
 		$generic_success = '<p class="success">' . esc_html__( 'If this email is registered, you will receive a voting link shortly. Please check your inbox.', 'photo-competition-manager' ) . '</p>';
 
-		// Verify category is open for voting.
-		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
-			return '<p class="error">' . esc_html__( 'Voting is not open for this category.', 'photo-competition-manager' ) . '</p>';
+		if ( empty( $this->workflow->categories_accepting_votes( $competition ) ) ) {
+			return '<p class="error">' . esc_html__( 'Voting is not open for any category.', 'photo-competition-manager' ) . '</p>';
 		}
 
 		// Find member by email silently. Anyone who can't be sent a link sees the same message.
 		$member = $this->members_repo->find_by_email( $member_email );
-		$sent   = $member ? $this->voting_links->send_requested( $competition, $member, $category, (string) get_permalink() ) : true;
+		$sent   = $member ? $this->voting_links->send_requested( $competition, $member, (string) get_permalink() ) : true;
 
 		if ( is_wp_error( $sent ) && ! Voting_Link_Service::is_refusal( $sent ) ) {
 			return '<p class="error">' . esc_html__( 'Failed to send email. Please contact the administrator.', 'photo-competition-manager' ) . '</p>';
@@ -585,16 +599,7 @@ class Voting_Shortcode {
 	 */
 	private function render_voting_interface( object $competition, string $message, ?Voter $voter, array $settings, array $submitted_votes, string $token_string, array $view ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
-		$categories    = Competition_Settings::get_categories( $settings );
-
-		// Filter to only show categories where voting is open.
-		$open_categories   = $this->workflow->categories_accepting_votes( $competition );
-		$voting_categories = array_filter(
-			$categories,
-			function ( $cat ) use ( $open_categories ) {
-				return in_array( $cat['slug'], $open_categories, true );
-			}
-		);
+		$labels        = Competition_Settings::category_labels( $settings );
 
 		// Get score matrix, UI type, and image click setting.
 		$score_matrix        = $voting_config['score_matrix'];
@@ -609,7 +614,7 @@ class Voting_Shortcode {
 				<?php echo wp_kses_post( $message ); ?>
 			<?php endif; ?>
 
-			<?php if ( empty( $voting_categories ) && $view['check_open'] ) : ?>
+			<?php if ( empty( $this->workflow->categories_accepting_votes( $competition ) ) && $view['check_open'] ) : ?>
 				<p class="notice"><?php esc_html_e( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ); ?></p>
 				<p>
 					<button type="button" class="button photo-comp-redirect-btn" data-redirect-url="<?php echo esc_url( $token_string ? add_query_arg( 'token', rawurlencode( $token_string ), get_permalink() ) : get_permalink() ); ?>">
@@ -622,7 +627,7 @@ class Voting_Shortcode {
 			<?php if ( ! $voter ) : ?>
 				<!-- Token request form -->
 				<div class="token-request-section">
-					<p><?php esc_html_e( 'To vote, please enter your registered email address and select a category. We will send you a secure voting link.', 'photo-competition-manager' ); ?></p>
+					<p><?php esc_html_e( 'To vote, please enter your registered email address. We will send you a secure voting link for each category open for voting.', 'photo-competition-manager' ); ?></p>
 
 					<form method="post" class="voting-token-request-form">
 						<?php $this->link_form()->nonce_field(); ?>
@@ -643,24 +648,8 @@ class Voting_Shortcode {
 						</p>
 
 						<p>
-							<label for="category">
-								<?php esc_html_e( 'Category:', 'photo-competition-manager' ); ?>
-								<span class="required">*</span>
-							</label>
-							<select id="category" name="category" required>
-								<option value=""><?php esc_html_e( '-- Select Category --', 'photo-competition-manager' ); ?></option>
-								<?php foreach ( $voting_categories as $cat ) : ?>
-									<option value="<?php echo esc_attr( $cat['slug'] ); ?>"<?php selected( $this->link_form()->refill( 'category' ), $cat['slug'] ); ?>>
-										<?php echo esc_html( $cat['label'] ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-							<small><?php esc_html_e( 'You can only vote in one category at a time.', 'photo-competition-manager' ); ?></small>
-						</p>
-
-						<p>
 							<button type="submit" name="photo_competition_request_voting_token" class="button">
-								<?php esc_html_e( 'Send Voting Link', 'photo-competition-manager' ); ?>
+								<?php esc_html_e( 'Send Voting Links', 'photo-competition-manager' ); ?>
 							</button>
 						</p>
 					</form>
@@ -685,7 +674,7 @@ class Voting_Shortcode {
 				}
 
 				// Get category label.
-				$category_label = array_column( $categories, 'label', 'slug' )[ $category ] ?? $category;
+				$category_label = $labels[ $category ] ?? $category;
 
 				$images = $this->workflow->in_run( $competition, $category );
 
