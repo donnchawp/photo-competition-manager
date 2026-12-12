@@ -19,6 +19,7 @@ use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Photo_Uploads;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
@@ -26,6 +27,7 @@ use WP_UnitTestCase;
 class Entries_Test extends WP_UnitTestCase {
 
 	use Photo_Uploads;
+	use Entry_Files;
 
 	/**
 	 * @var Entries
@@ -2131,23 +2133,6 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertIsInt( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
 
 		return $result;
-	}
-
-	/**
-	 * Path of the entry's competition image, read through its stored row.
-	 *
-	 * Entry files live at uploads/competitions/<slug>/<category>/<filename>.
-	 *
-	 * @param int  $entry_id  Entry ID.
-	 * @param bool $thumbnail The thumbnail's path instead.
-	 * @return string
-	 */
-	private function entry_path( int $entry_id, bool $thumbnail = false ): string {
-		$entry       = $this->images_repo->find( $entry_id );
-		$competition = $this->competitions_repo->find( (int) $entry->competition_id );
-		$filename    = $thumbnail ? preg_replace( '/\.jpg$/', '-thumb.jpg', $entry->filename ) : $entry->filename;
-
-		return wp_upload_dir()['basedir'] . '/competitions/' . $competition->slug . '/' . $entry->category . '/' . $filename;
 	}
 
 	/**

@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -26,6 +27,8 @@ use WP_UnitTestCase;
  * @covers \PhotoCompetitionManager\Service\Email_Job_Manager
  */
 class Results_Table_Render_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	const SLUG = 'autumn-open';
 
@@ -60,13 +63,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private $competition_id;
-
-	/**
-	 * Files written to the uploads directory, removed in tear_down().
-	 *
-	 * @var array<int, string>
-	 */
-	private $written_files = array();
 
 	public function set_up(): void {
 		parent::set_up();
@@ -125,12 +121,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( $this->written_files as $file ) {
-			if ( file_exists( $file ) ) {
-				unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-			}
-		}
-		$this->written_files = array();
+		$this->remove_entry_files();
 		parent::tear_down();
 	}
 
@@ -139,7 +130,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$rival  = $this->seed_member( 'Grace', 'grace@example.com' );
 
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
-		$this->write_thumbnail_file( 'colour', 'ada-colour.jpg' );
+		$this->write_entry_files( $colour );
 		$mono       = $this->seed_image( $member, 'mono', 'ada-mono.jpg', 7 );
 		$rival_shot = $this->seed_image( $rival, 'colour', 'grace-colour.jpg', 4 );
 
@@ -308,22 +299,5 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 				'random_number'  => $random_number,
 			)
 		);
-	}
-
-	/**
-	 * Write an entry's thumbnail to the uploads dir so the table shows it.
-	 *
-	 * @param string $category Category slug.
-	 * @param string $filename Image filename.
-	 */
-	private function write_thumbnail_file( string $category, string $filename ): void {
-		$uploads = wp_upload_dir();
-		$folder  = trailingslashit( $uploads['basedir'] ) . 'competitions/' . self::SLUG . '/' . $category;
-		wp_mkdir_p( $folder );
-
-		$thumb_path = $folder . '/' . pathinfo( $filename, PATHINFO_FILENAME ) . '-thumb.' . pathinfo( $filename, PATHINFO_EXTENSION );
-		file_put_contents( $thumb_path, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-		$this->written_files[] = $thumb_path;
 	}
 }

@@ -8,11 +8,10 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
-use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Member_Entries;
-use PhotoCompetitionManager\Support\Image_Processor;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -24,6 +23,8 @@ use WP_UnitTestCase;
  * where results are published.
  */
 class Member_Entries_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	/**
 	 * @var Competitions_Repository
@@ -40,26 +41,9 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	 */
 	private $bob;
 
-	/**
-	 * Thumbnails the test wrote.
-	 *
-	 * @var array<string>
-	 */
-	private $written_files = array();
-
-	/**
-	 * Folders the test made, deepest first.
-	 *
-	 * @var array<string>
-	 */
-	private $made_folders = array();
-
 	public function tearDown(): void {
 		try {
-			array_map( 'wp_delete_file', $this->written_files );
-			foreach ( $this->made_folders as $folder ) {
-				rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-			}
+			$this->remove_entry_files();
 		} finally {
 			parent::tearDown();
 		}
@@ -197,13 +181,13 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	public function test_entries_in_an_archived_competition_are_listed_without_their_image(): void {
 		$archived = $this->competition( 'archived', '2026-01-01 00:00:00' );
 		$entry    = Entry_Fixtures::insert_entry( $archived, 'colour', $this->ann, array( 9 ) );
-		$this->write_thumbnail( 'archived', $entry );
+		$this->write_entry_files( $entry );
 		Workflow_Fixtures::publish_results( $archived );
 		$this->competitions->archive( $archived );
-		// A live entry with its thumbnail written the same way shows it.
+		// A live entry with its files written the same way shows its thumbnail.
 		$live       = $this->competition( 'live', '2026-02-01 00:00:00' );
 		$live_entry = Entry_Fixtures::insert_entry( $live, 'colour', $this->ann, array( 8 ) );
-		$this->write_thumbnail( 'live', $live_entry );
+		$this->write_entry_files( $live_entry );
 		Workflow_Fixtures::publish_results( $live );
 
 		$entries = array_combine( $this->listed( $this->ann ), $this->entries( $this->ann ) );
@@ -211,25 +195,5 @@ class Member_Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $entries[ $entry ]->position );
 		$this->assertSame( '', $entries[ $entry ]->thumb );
 		$this->assertNotSame( '', $entries[ $live_entry ]->thumb );
-	}
-
-	/**
-	 * Write an entry's thumbnail, so only the archived rule can leave it out.
-	 *
-	 * @param string $slug     Competition slug.
-	 * @param int    $entry_id Entry ID.
-	 */
-	private function write_thumbnail( string $slug, int $entry_id ): void {
-		$entry  = ( new Images_Repository() )->find( $entry_id );
-		$folder = trailingslashit( wp_upload_dir()['basedir'] ) . 'competitions/' . $slug . '/' . $entry->category;
-		$made   = array();
-		for ( $missing = $folder; ! is_dir( $missing ); $missing = dirname( $missing ) ) {
-			$made[] = $missing;
-		}
-		wp_mkdir_p( $folder );
-		$this->made_folders = array_merge( $made, $this->made_folders );
-		$file                  = $folder . '/' . Image_Processor::get_thumbnail_filename( $entry->filename );
-		$this->written_files[] = $file;
-		file_put_contents( $file, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 }

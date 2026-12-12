@@ -8,14 +8,16 @@
 namespace PhotoCompetitionManager\Tests\Frontend;
 
 use PhotoCompetitionManager\Frontend\Image_Permalink;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Service\Entries;
-use PhotoCompetitionManager\Support\Image_Processor;
 use WP_UnitTestCase;
 
 class Image_Permalink_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	/**
 	 * @var int
@@ -26,13 +28,6 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private $entry_id;
-
-	/**
-	 * Files written by a test.
-	 *
-	 * @var string[]
-	 */
-	private $written_files = array();
 
 	public function setUp(): void {
 		parent::setUp();
@@ -64,20 +59,12 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$folder = wp_upload_dir()['basedir'] . '/competitions/permalink-comp/colour';
-		wp_mkdir_p( $folder );
-		foreach ( array( 'jane-murphy-colour.jpg', Image_Processor::get_thumbnail_filename( 'jane-murphy-colour.jpg' ) ) as $filename ) {
-			$this->written_files[] = $folder . '/' . $filename;
-			file_put_contents( $folder . '/' . $filename, 'img' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		}
+		$this->write_entry_files( $this->entry_id );
 	}
 
 	public function tearDown(): void {
+		$this->remove_entry_files();
 		parent::tearDown();
-
-		foreach ( $this->written_files as $file ) {
-			wp_delete_file( $file );
-		}
 	}
 
 	public function test_public_urls_use_entry_id_not_filename(): void {
@@ -106,7 +93,7 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	}
 
 	public function test_public_urls_are_empty_when_the_file_is_missing(): void {
-		wp_delete_file( $this->written_files[1] );
+		wp_delete_file( $this->entry_path( $this->entry_id, true ) );
 
 		$urls = ( new Entries() )->public_urls( ( new Competitions_Repository() )->find( $this->competition_id ), ( new Images_Repository() )->find( $this->entry_id ) );
 
@@ -117,8 +104,8 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	public function test_resolve_finds_the_full_image_and_the_thumbnail(): void {
 		$permalink = new Image_Permalink();
 
-		$this->assertSame( $this->written_files[0], $permalink->resolve( $this->entry_id, '' ) );
-		$this->assertSame( $this->written_files[1], $permalink->resolve( $this->entry_id, 'thumb' ) );
+		$this->assertSame( $this->entry_path( $this->entry_id ), $permalink->resolve( $this->entry_id, '' ) );
+		$this->assertSame( $this->entry_path( $this->entry_id, true ), $permalink->resolve( $this->entry_id, 'thumb' ) );
 	}
 
 	/**
@@ -138,7 +125,7 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	}
 
 	public function test_an_entry_whose_file_is_missing_has_no_file_to_serve(): void {
-		wp_delete_file( $this->written_files[0] );
+		wp_delete_file( $this->entry_path( $this->entry_id ) );
 
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id, '' ) );
 	}

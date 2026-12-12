@@ -12,7 +12,12 @@ use WP_UnitTestCase;
 
 class Image_Processor_Test extends WP_UnitTestCase {
 
-	use \PhotoCompetitionManager\Tests\Temp_Uploads;
+	use \PhotoCompetitionManager\Tests\Photo_Uploads;
+
+	/**
+	 * Colour of the test images.
+	 */
+	const FILL = array( 100, 150, 200 );
 
 	/**
 	 * Image processor instance.
@@ -43,6 +48,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		$this->remove_added_uploads();
+		$this->remove_tmp_files();
 
 		foreach ( $this->directories as $directory ) {
 			// rmdir() empties the folder, and delete_folders() removes it.
@@ -97,7 +103,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	public function test_validate_rejects_oversized_file(): void {
-		$tmp_file = $this->create_test_image();
+		$tmp_file = $this->image_file( self::FILL, 800, 600 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -118,12 +124,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertEquals( 'file_too_large', $result->get_error_code() );
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_refuses_a_file_over_a_server_limit_below_the_competitions(): void {
-		$tmp_file     = $this->create_test_image();
+		$tmp_file     = $this->image_file( self::FILL, 800, 600 );
 		$server_limit = static function () {
 			return 2 * MB_IN_BYTES;
 		};
@@ -141,12 +145,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertSame( 'file_too_large', $result->get_error_code() );
 		$this->assertSame( 'File size exceeds maximum of 2 MB.', $result->get_error_message() );
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_rejects_invalid_format(): void {
-		$tmp_file = $this->create_test_image( 800, 600, 'png' );
+		$tmp_file = $this->image_file( self::FILL, 800, 600, 'png' );
 
 		$file = array(
 			'name'     => 'test.png',
@@ -167,12 +169,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertEquals( 'invalid_format', $result->get_error_code() );
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_accepts_oversized_dimensions(): void {
-		$tmp_file = $this->create_test_image( 2000, 2000 );
+		$tmp_file = $this->image_file( self::FILL, 2000, 2000 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -193,13 +193,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		// Oversized images are now accepted and will be resized during processing.
 		$this->assertTrue( $result );
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_refuses_a_file_that_was_not_uploaded_over_http(): void {
 		$this->refuse_temp_files_as_uploads();
-		$tmp_file = $this->create_test_image( 800, 600 );
+		$tmp_file = $this->image_file( self::FILL, 800, 600 );
 
 		$result = $this->processor->validate(
 			array(
@@ -214,15 +212,13 @@ class Image_Processor_Test extends WP_UnitTestCase {
 			)
 		);
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'security_check_failed', $result->get_error_code() );
 	}
 
 	public function test_validate_accepts_valid_image(): void {
-		$tmp_file = $this->create_test_image( 1920, 1080 );
+		$tmp_file = $this->image_file( self::FILL, 1920, 1080 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -242,8 +238,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $result );
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	/**
@@ -289,7 +283,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	public function test_a_failed_process_leaves_no_original_behind(): void {
-		$tmp_file = $this->create_test_image();
+		$tmp_file = $this->image_file( self::FILL, 800, 600 );
 		$file     = array(
 			'name'     => 'test.jpg',
 			'tmp_name' => $tmp_file,
@@ -317,13 +311,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 			)
 		);
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 		wp_delete_file( $not_a_directory );
 	}
 
 	public function test_process_resizes_oversized_images(): void {
-		$tmp_file = $this->create_test_image( 2000, 2000 );
+		$tmp_file = $this->image_file( self::FILL, 2000, 2000 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -362,10 +354,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$image_info = getimagesize( $image_path );
 		$this->assertLessThanOrEqual( 1920, $image_info[0] ); // width
 		$this->assertLessThanOrEqual( 1920, $image_info[1] ); // height
-
-		// Clean up.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_processed_entry_has_no_author_metadata(): void {
@@ -505,42 +493,5 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		$this->assertIsArray( $result );
 		return $result;
-	}
-
-	/**
-	 * Create a test image file.
-	 *
-	 * @param int    $width  Image width.
-	 * @param int    $height Image height.
-	 * @param string $format Image format (jpg, png, gif).
-	 * @return string Path to created file.
-	 */
-	private function create_test_image( int $width = 800, int $height = 600, string $format = 'jpg' ): string {
-		$image = imagecreatetruecolor( $width, $height );
-
-		// Fill with a color.
-		$bg_color = imagecolorallocate( $image, 100, 150, 200 );
-		imagefill( $image, 0, 0, $bg_color );
-
-		$extension = strtolower( $format );
-		$tmp_file  = tempnam( sys_get_temp_dir(), 'test_image_' ) . '.' . $extension;
-
-		switch ( $extension ) {
-			case 'png':
-				imagepng( $image, $tmp_file );
-				break;
-			case 'gif':
-				imagegif( $image, $tmp_file );
-				break;
-			case 'jpg':
-			case 'jpeg':
-			default:
-				imagejpeg( $image, $tmp_file, 90 );
-				break;
-		}
-
-		imagedestroy( $image );
-
-		return $tmp_file;
 	}
 }

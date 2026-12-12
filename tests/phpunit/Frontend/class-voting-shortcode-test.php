@@ -32,6 +32,8 @@ require_once dirname( __DIR__ ) . '/Admin/class-redirect-exception.php';
  */
 class Voting_Shortcode_Test extends WP_UnitTestCase {
 
+	use \PhotoCompetitionManager\Tests\Entry_Files;
+
 	/**
 	 * @var Voting_Shortcode
 	 */
@@ -111,6 +113,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$_POST    = array();
 		$_REQUEST = array();
 		unset( $GLOBALS['post'] );
+		$this->remove_entry_files();
 		parent::tearDown();
 	}
 
@@ -572,19 +575,11 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 				'filename'       => 'jane-murphy-colour.jpg',
 			)
 		);
-		$folder = wp_upload_dir()['basedir'] . '/competitions/token-comp/colour';
-		wp_mkdir_p( $folder );
-		$files = array( $folder . '/jane-murphy-colour.jpg', $folder . '/jane-murphy-colour-thumb.jpg' );
-		foreach ( $files as $file ) {
-			file_put_contents( $file, 'img' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		}
+		$this->write_entry_files( $entry_id );
 		$_GET['token'] = $this->issue_token( $member );
 
 		$html = $this->shortcode->render();
 
-		foreach ( $files as $file ) {
-			wp_delete_file( $file );
-		}
 		$this->assertStringContainsString( '/photocomp-image/' . $entry_id . '/', $html );
 		$this->assertStringNotContainsString( 'jane-murphy', $html );
 	}

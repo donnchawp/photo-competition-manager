@@ -8,7 +8,8 @@
 namespace PhotoCompetitionManager\Tests;
 
 /**
- * Make JPEGs in the shape of a $_FILES entry, and remove them afterwards.
+ * Write images to temp files, as they are or in the shape of a $_FILES entry,
+ * and remove them afterwards.
  */
 trait Photo_Uploads {
 
@@ -23,15 +24,33 @@ trait Photo_Uploads {
 	 * @return array<string, mixed>
 	 */
 	private function photo( array $rgb, int $width = 64, int $height = 48 ): array {
+		return $this->upload_array( $this->image_file( $rgb, $width, $height ) );
+	}
+
+	/**
+	 * Write a solid-colour image to a temp file, removed by remove_tmp_files().
+	 *
+	 * Like PHP's own upload temp files, its name says nothing about the type.
+	 *
+	 * @param int[]  $rgb    Fill colour.
+	 * @param int    $width  Width in pixels.
+	 * @param int    $height Height in pixels.
+	 * @param string $format jpg or png.
+	 * @return string Path of the file.
+	 */
+	private function image_file( array $rgb, int $width, int $height, string $format = 'jpg' ): string {
 		$image = imagecreatetruecolor( $width, $height );
 		imagefill( $image, 0, 0, imagecolorallocate( $image, $rgb[0], $rgb[1], $rgb[2] ) );
 
-		// Like PHP's own upload temp files, its name says nothing about the type.
 		$tmp_file          = wp_tempnam( 'photo' );
 		$this->tmp_files[] = $tmp_file;
-		imagejpeg( $image, $tmp_file, 90 );
+		if ( 'png' === $format ) {
+			imagepng( $image, $tmp_file );
+		} else {
+			imagejpeg( $image, $tmp_file, 90 );
+		}
 
-		return $this->upload_array( $tmp_file );
+		return $tmp_file;
 	}
 
 	/**
