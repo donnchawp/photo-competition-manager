@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Frontend\Archive_Shortcode;
 use PhotoCompetitionManager\Frontend\Image_Permalink;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Member_Meta;
@@ -41,7 +42,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 18;
+	const DB_VERSION = 19;
 
 	/**
 	 * Option holding the installed data version.
@@ -230,6 +231,12 @@ class Activator {
 		// Someone signing up can opt out of announcements; the choice waits
 		// with their registration.
 		if ( $installed < 18 && ! self::add_announcement_opt_out_column() ) {
+			return;
+		}
+
+		// A judge's scores are saved as they work, apart from the votes, until
+		// they submit their ballot.
+		if ( $installed < 19 && ! self::add_draft_scores_table() ) {
 			return;
 		}
 
@@ -862,6 +869,25 @@ class Activator {
 		}
 
 		return self::table_exists( $member_meta );
+	}
+
+	/**
+	 * Add the table of judges' draft scores.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return bool False if the table is still missing, so the step runs again.
+	 */
+	private static function add_draft_scores_table(): bool {
+		$draft_scores = ( new Draft_Scores_Repository() )->table();
+
+		// Requests run upgrades without activating, so add the table here.
+		// Only when it's missing: DDL ends the running transaction.
+		if ( ! self::table_exists( $draft_scores ) ) {
+			self::create_tables();
+		}
+
+		return self::table_exists( $draft_scores );
 	}
 
 	/**
@@ -1613,6 +1639,22 @@ class Activator {
 			KEY meta_key (meta_key(191))
 		) {$charset_collate};";
 
+		// A judge's scores before they submit their ballot. Apart from the votes,
+		// so nothing that counts votes can count a draft. A cleared score is null.
+		$draft_scores = "CREATE TABLE {$wpdb->prefix}photocomp_draft_scores (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			competition_id BIGINT UNSIGNED NOT NULL,
+			category VARCHAR(100) NOT NULL,
+			judge_id BIGINT UNSIGNED NOT NULL,
+			image_id BIGINT UNSIGNED NOT NULL,
+			score INT NULL,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY competition (competition_id),
+			KEY judge_id (judge_id),
+			UNIQUE KEY image_judge (image_id, judge_id)
+		) {$charset_collate};";
+
 		return array(
 			$members,
 			$competitions,
@@ -1629,6 +1671,7 @@ class Activator {
 			$entrants,
 			$registrations,
 			$member_meta,
+			$draft_scores,
 		);
 	}
 }

@@ -713,6 +713,7 @@ class Images_Repository extends Abstract_Repository {
 		}
 
 		( new Votes_Repository() )->delete_by_image( $id );
+		( new Draft_Scores_Repository() )->delete( array( 'image_id' => $id ) );
 		( new Recorded_Results_Repository() )->forget_entry( $id );
 
 		return true;

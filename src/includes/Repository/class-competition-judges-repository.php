@@ -71,7 +71,7 @@ class Competition_Judges_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Remove a judge from a competition, revoking their link. Their votes stay.
+	 * Remove a judge from a competition, revoking their link and deleting their draft ballots. Their votes stay.
 	 *
 	 * @since 0.4.0
 	 * @param int $competition_id Competition ID.
@@ -81,15 +81,15 @@ class Competition_Judges_Repository extends Abstract_Repository {
 	public function unassign( int $competition_id, int $judge_id ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		return false !== $wpdb->delete(
-			$this->table(),
-			array(
-				'competition_id' => $competition_id,
-				'judge_id'       => $judge_id,
-			),
-			array( '%d', '%d' )
+		$assignment = array(
+			'competition_id' => $competition_id,
+			'judge_id'       => $judge_id,
 		);
+
+		// The link goes first, so it can't save another score.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->delete( $this->table(), $assignment, array( '%d', '%d' ) )
+			&& ( new Draft_Scores_Repository() )->delete( $assignment );
 	}
 
 	/**

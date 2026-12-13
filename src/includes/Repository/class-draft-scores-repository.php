@@ -1,0 +1,107 @@
+<?php
+/**
+ * Repository for the scores in judges' draft ballots.
+ *
+ * @package PhotoCompetitionManager\Repository
+ */
+
+namespace PhotoCompetitionManager\Repository;
+
+defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
+
+use function PhotoCompetitionManager\Support\utc_time;
+
+/**
+ * One row per judge and image. The scores are apart from the votes, so
+ * nothing that reads votes can pick one up. Ballots decides who may save.
+ *
+ * @since 0.7.0
+ *
+ * @package PhotoCompetitionManager\Repository
+ */
+class Draft_Scores_Repository extends Abstract_Repository {
+
+	/**
+	 * Save a judge's score for an image, over the one saved before.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int      $competition_id Competition ID.
+	 * @param string   $category       Category slug.
+	 * @param int      $judge_id       Judge ID.
+	 * @param int      $image_id       Image ID.
+	 * @param int|null $score          Score, or null when it was cleared.
+	 * @return bool
+	 */
+	public function save( int $competition_id, string $category, int $judge_id, int $image_id, ?int $score ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO %i (competition_id, category, judge_id, image_id, score, updated_at)
+				VALUES (%d, %s, %d, %d, NULLIF(%s, ''), %s)
+				ON DUPLICATE KEY UPDATE category = VALUES(category), score = VALUES(score), updated_at = VALUES(updated_at)",
+				$this->table(),
+				$competition_id,
+				$category,
+				$judge_id,
+				$image_id,
+				(string) $score,
+				utc_time()
+			)
+		);
+	}
+
+	/**
+	 * Every judge's draft scores in a category. Cleared ones are left out.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param string $category       Category slug.
+	 * @return array<int, array<int, int>> Judge ID => image ID => score.
+	 */
+	public function scores_by_judge( int $competition_id, string $category ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT judge_id, image_id, score FROM %i WHERE competition_id = %d AND category = %s AND score IS NOT NULL ORDER BY image_id',
+				$this->table(),
+				$competition_id,
+				$category
+			)
+		);
+
+		$scores = array();
+		foreach ( (array) $rows as $row ) {
+			$scores[ (int) $row->judge_id ][ (int) $row->image_id ] = (int) $row->score;
+		}
+
+		return $scores;
+	}
+
+	/**
+	 * Delete the draft scores matching every column given.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array<string, int|string> $about competition_id, category, judge_id or image_id, and its value.
+	 * @return bool
+	 */
+	public function delete( array $about ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->delete( $this->table(), $about );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function table_suffix(): string {
+		return 'photocomp_draft_scores';
+	}
+}

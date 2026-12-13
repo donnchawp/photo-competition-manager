@@ -153,7 +153,7 @@ class Judges_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Delete a judge and their competition assignments. Their votes stay.
+	 * Delete a judge, their competition assignments and their draft ballots. Their votes stay.
 	 *
 	 * @since 0.4.0
 	 * @param int $id Judge ID.
@@ -164,6 +164,7 @@ class Judges_Repository extends Abstract_Repository {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->delete( ( new Competition_Judges_Repository() )->table(), array( 'judge_id' => $id ), array( '%d' ) );
+		( new Draft_Scores_Repository() )->delete( array( 'judge_id' => $id ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		return false !== $wpdb->delete( $this->table(), array( 'id' => $id ), array( '%d' ) );
