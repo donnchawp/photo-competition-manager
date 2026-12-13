@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Frontend;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\API\Draft_Ballot_API;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
@@ -446,6 +447,8 @@ class Voting_Shortcode {
 			return '<div class="photo-comp-voting">' . $heading . wp_kses_post( $notice ) . $check . '</div>';
 		}
 
+		$draft = $this->ballots->draft( $competition, $category, $voter );
+
 		$view = array(
 			'heading'              => __( 'Judging', 'photo-competition-manager' ),
 			/* translators: %s: judge name */
@@ -459,10 +462,12 @@ class Voting_Shortcode {
 			'post_category'        => true,
 			// A refused ballot stays on screen; Ballots::cast() holds the door.
 			'check_open'           => false,
+			'submit_note'          => __( 'Once you submit your scores, you can\'t change them.', 'photo-competition-manager' ),
+			'draft'                => $draft,
 		);
 
 		ob_start();
-		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
+		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? $draft, $token, $view );
 		$output = ob_get_clean();
 		return $output ? $output : '';
 	}
@@ -599,21 +604,23 @@ class Voting_Shortcode {
 	/**
 	 * Render voting interface for token-based voting.
 	 *
-	 * @param object            $competition     Competition object.
-	 * @param string            $message         Message to display.
-	 * @param Voter|null        $voter           The voter, if their link checks out.
-	 * @param array             $settings        Competition settings.
-	 * @param array<int,string> $submitted_votes The refused ballot's scores, to fill the form back in.
-	 * @param string            $token_string    Raw voting token from the URL, kept on the "Check If Voting Is Open" link.
-	 * @param array             $view            What differs between a member's page and a judge's: heading,
-	 *                                           identity, instructions_heading, instructions_rule, anonymity_notice,
-	 *                                           nonce_action, submit_label, category (the one voted in),
-	 *                                           post_category (send it with the form), check_open (refuse
-	 *                                           when voting isn't open) and, optionally, ask_password (a link
-	 *                                           voter must give the voting password).
+	 * @param object           $competition     Competition object.
+	 * @param string           $message         Message to display.
+	 * @param Voter|null       $voter           The voter, if their link checks out.
+	 * @param array            $settings        Competition settings.
+	 * @param array<int,mixed> $filled_in       Image ID => score to fill the form in with: a refused ballot's, or a judge's draft.
+	 * @param string           $token_string    Raw voting token from the URL, kept on the "Check If Voting Is Open" link.
+	 * @param array            $view            What differs between a member's page and a judge's: heading,
+	 *                                          identity, instructions_heading, instructions_rule, anonymity_notice,
+	 *                                          nonce_action, submit_label, category (the one voted in),
+	 *                                          post_category (send it with the form), check_open (refuse
+	 *                                          when voting isn't open) and, optionally, ask_password (a link
+	 *                                          voter must give the voting password), submit_note (what to
+	 *                                          know before submitting) and draft (a judge's draft, as saved:
+	 *                                          the page saves each change to it).
 	 * @return void
 	 */
-	private function render_voting_interface( object $competition, string $message, ?Voter $voter, array $settings, array $submitted_votes, string $token_string, array $view ): void {
+	private function render_voting_interface( object $competition, string $message, ?Voter $voter, array $settings, array $filled_in, string $token_string, array $view ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
 		$labels        = Competition_Settings::category_labels( $settings );
 		$score_matrix  = $voting_config['score_matrix'];
@@ -745,13 +752,21 @@ class Voting_Shortcode {
 				</div>
 
 				<!-- Voting form -->
-				<form method="post" class="voting-form<?php echo $this->is_gallery( $competition ) ? ' voting-gallery' : ''; ?>" id="voting-form">
+				<form method="post" class="voting-form<?php echo $this->is_gallery( $competition ) ? ' voting-gallery' : ''; ?>" id="voting-form"
+					<?php if ( isset( $view['draft'] ) ) : ?>
+						data-draft-url="<?php echo esc_url( Draft_Ballot_API::url() ); ?>"
+						data-judge="<?php echo esc_attr( $token_string ); ?>"
+						data-draft="<?php echo esc_attr( (string) wp_json_encode( (object) $view['draft'] ) ); ?>"
+						<?php // Or a browser could put back scores from before a reload, over newer ones saved on another device. ?>
+						autocomplete="off"
+					<?php endif; ?>
+				>
 					<?php wp_nonce_field( $view['nonce_action'], 'photo_competition_vote_nonce' ); ?>
 					<?php if ( $view['post_category'] ) : ?>
 						<input type="hidden" name="category" value="<?php echo esc_attr( $category ); ?>" />
 					<?php endif; ?>
 
-					<?php $this->render_images_grid( $competition, $images, $submitted_votes, 'vote_', $settings ); ?>
+					<?php $this->render_images_grid( $competition, $images, $filled_in, 'vote_', $settings ); ?>
 
 					<?php if ( ! empty( $view['ask_password'] ) ) : ?>
 						<p class="voting-password">
@@ -762,6 +777,9 @@ class Voting_Shortcode {
 					<?php endif; ?>
 
 					<div class="voting-submit">
+						<?php if ( ! empty( $view['submit_note'] ) ) : ?>
+							<p><?php echo esc_html( $view['submit_note'] ); ?></p>
+						<?php endif; ?>
 						<button type="submit" name="photo_competition_vote" class="button button-primary button-large">
 							<?php echo esc_html( $view['submit_label'] ); ?>
 						</button>

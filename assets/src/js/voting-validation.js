@@ -5,6 +5,7 @@
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { countScores, getScore } from './ballot-scores';
+import { hasUnsavedScores, savesDraft, startSavingDraft } from './draft-ballot';
 
 (function () {
 	'use strict';
@@ -26,6 +27,16 @@ import { countScores, getScore } from './ballot-scores';
 	let submission = null;
 
 	/**
+	 * Whether leaving the page would lose a ballot's scores.
+	 *
+	 * @param {HTMLFormElement} form The voting form.
+	 * @return {boolean} Whether it would.
+	 */
+	function wouldLoseScores(form) {
+		return savesDraft(form) ? hasUnsavedScores(form) : countScores(form).scored > 0;
+	}
+
+	/**
 	 * Ask before losing scores, except for the ballot being submitted.
 	 *
 	 * @param {BeforeUnloadEvent} event The browser's navigation event.
@@ -37,7 +48,7 @@ import { countScores, getScore } from './ballot-scores';
 
 		const ballots = document.querySelectorAll('.voting-form');
 		for (const form of ballots) {
-			if (form !== submitting && countScores(form).scored > 0) {
+			if (form !== submitting && wouldLoseScores(form)) {
 				event.preventDefault();
 				event.returnValue = true;
 				return;
@@ -71,6 +82,10 @@ import { countScores, getScore } from './ballot-scores';
 
 			// Initialize counter
 			updateVoteCounter(form);
+
+			if (savesDraft(form)) {
+				startSavingDraft(form);
+			}
 		});
 
 		// Use event delegation at document level for submit events

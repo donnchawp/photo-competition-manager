@@ -31,6 +31,30 @@ html:has(.voting-gallery-view[open]) {
 		align-items: center;
 	}
 
+	// A judge's view says whether their scores are saved. The row keeps its height while empty, so the image doesn't jump.
+	&[open]:has(.draft-status) {
+		grid-template-areas:
+			"title count close"
+			"status status status"
+			"stage stage stage"
+			"previous score next";
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+	}
+
+	.draft-status {
+		position: static;
+		grid-area: status;
+		min-height: 1.5em;
+		padding: 0;
+		background: none;
+		color: #fff;
+		line-height: 1.5;
+
+		&.is-unsaved {
+			color: #ffb3b8;
+		}
+	}
+
 	&:focus {
 		outline: none;
 	}

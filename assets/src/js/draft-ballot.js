@@ -1,0 +1,150 @@
+/**
+ * Saves a judge's scores to their draft ballot as they work, so they can stop
+ * and carry on later on any device. A draft counts for nothing until they
+ * submit. Members' ballots aren't saved until they're submitted.
+ */
+import { __, sprintf } from '@wordpress/i18n';
+import { getScore } from './ballot-scores';
+
+// How long after a change to save it, and after a failed save to try again, in milliseconds.
+const PAUSE = 1000;
+const RETRY = 10000;
+
+// What the server answers when it refuses a save. Any other error is a failed save.
+const REFUSED = 409;
+
+// Each judge's form => its scores not saved yet, by image ID.
+const drafts = new WeakMap();
+
+/**
+ * Whether the form's scores are saved as the voter works: a judge's are.
+ *
+ * @param {HTMLFormElement} form The voting form.
+ * @return {boolean} Whether they are.
+ */
+export function savesDraft(form) {
+	return Boolean(form.dataset.draftUrl);
+}
+
+/**
+ * Whether the form has changes the server hasn't saved yet.
+ *
+ * @param {HTMLFormElement} form The voting form.
+ * @return {boolean} Whether it does.
+ */
+export function hasUnsavedScores(form) {
+	return drafts.get(form).size > 0;
+}
+
+/**
+ * Save one score to the judge's draft.
+ *
+ * @param {HTMLFormElement} form  The voting form.
+ * @param {string}          image Image ID.
+ * @param {string}          score The score, or '' when it was cleared.
+ * @return {Promise<{saved?: boolean, refusal?: string}>} Whether it was saved, or why it was refused. Neither if the save failed.
+ */
+async function save(form, image, score) {
+	try {
+		const response = await window.fetch(form.dataset.draftUrl, {
+			method: 'POST',
+			credentials: 'omit',
+			body: new URLSearchParams({
+				judge: form.dataset.judge,
+				category: form.elements.category.value,
+				image,
+				score,
+			}),
+		});
+		const answer = await response.json();
+		return response.status === REFUSED ? { refusal: answer.message } : { saved: response.ok && answer.saved };
+	} catch (e) {
+		return {};
+	}
+}
+
+/**
+ * Start saving a judge's scores as they change.
+ *
+ * @param {HTMLFormElement} form The voting form.
+ */
+export function startSavingDraft(form) {
+	const unsaved = new Map();
+	let timer = null;
+	let saving = false;
+
+	drafts.set(form, unsaved);
+
+	const status = document.createElement('p');
+	status.className = 'draft-status';
+	status.setAttribute('role', 'status');
+	form.querySelector('.voting-submit').before(status);
+
+	// The voting gallery's full-screen view has its own status, next to the form.
+	function show(text, failed = false) {
+		form.parentElement.querySelectorAll('.draft-status').forEach((element) => {
+			element.textContent = text;
+			element.classList.toggle('is-unsaved', failed);
+		});
+	}
+
+	function saveAfter(delay) {
+		clearTimeout(timer);
+		timer = setTimeout(saveAll, delay);
+	}
+
+	// One at a time, so an image's older score can't arrive after its newer one.
+	async function saveAll() {
+		if (saving) {
+			saveAfter(PAUSE);
+			return;
+		}
+
+		saving = true;
+		let problem = '';
+		for (const [image, score] of Array.from(unsaved)) {
+			const { saved, refusal } = await save(form, image, score);
+			if (refusal) {
+				/* translators: %s: why the scores weren't saved */
+				problem = sprintf(__('Not saved. %s', 'photo-competition-manager'), refusal);
+			} else if (!saved) {
+				problem = __('Not saved, check your connection', 'photo-competition-manager');
+				saveAfter(RETRY);
+				break;
+			} else if (unsaved.get(image) === score) {
+				unsaved.delete(image);
+			}
+		}
+		saving = false;
+
+		if (problem) {
+			show(problem, true);
+		} else if (unsaved.size === 0) {
+			show(__('Saved', 'photo-competition-manager'));
+		}
+	}
+
+	function scoreChanged(item) {
+		unsaved.set(item.dataset.imageId, getScore(item));
+		show(__('Saving…', 'photo-competition-manager'));
+		saveAfter(PAUSE);
+	}
+
+	show(__('Your scores are saved as you go. You can stop and open your link again later, on any device.', 'photo-competition-manager'));
+
+	form.addEventListener('change', (e) => {
+		const item = e.target.closest('.voting-image-item');
+		if (item) {
+			scoreChanged(item);
+		}
+	});
+
+	// A refused ballot comes back with the scores posted, which the draft may not have.
+	const draft = JSON.parse(form.dataset.draft);
+	form.querySelectorAll('.voting-image-item').forEach((item) => {
+		const score = getScore(item);
+		if (score !== '' && score !== String(draft[item.dataset.imageId])) {
+			scoreChanged(item);
+		}
+	});
+}

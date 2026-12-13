@@ -3,14 +3,15 @@
  * Judges partial for the admin voting controls page.
  *
  * Says the competition is scored by external judges, and whether each one
- * has scored the open category as of this page load, never the scores
- * themselves. The judges are in the room, so it doesn't refresh itself; it's
+ * has scored the open category, or how many images their draft ballot has
+ * scored, as of this page load, never the scores themselves. The judges are in the room, so it doesn't refresh itself; it's
  * there to check before closing voting, which doesn't wait for missing ballots.
  *
  * @package PhotoCompetitionManager
  *
  * @var array $data {
- *     @type array<int, array{name: string, submitted: bool}> $judges Judges assigned to the competition.
+ *     @type array<int, array{name: string, submitted: bool, scored: int}> $judges Judges assigned to the competition; scored counts the images in their draft.
+ *     @type int                                                           $total  Images in the category.
  * }
  */
 
@@ -22,12 +23,17 @@ defined( 'ABSPATH' ) || exit;
 echo '<div class="postbox photo-comp-judges-progress">';
 echo '<div class="inside">';
 echo '<h2>' . esc_html__( 'Judges', 'photo-competition-manager' ) . '</h2>';
-echo '<p>' . esc_html__( 'Judging is by external judges. Before you close voting, check every judge\'s scores have arrived. Reload the page to update this list.', 'photo-competition-manager' ) . '</p>';
+echo '<p>' . esc_html__( 'Judging is by external judges. Before you close voting, check every judge\'s scores have arrived: a draft doesn\'t count until the judge submits it. Reload the page to update this list.', 'photo-competition-manager' ) . '</p>';
 echo '<table class="widefat striped"><tbody>';
 foreach ( $data['judges'] as $judge ) {
 	echo '<tr>';
 	echo '<td>' . esc_html( $judge['name'] ) . '</td>';
-	echo '<td>' . ( $judge['submitted'] ? esc_html__( 'Scored', 'photo-competition-manager' ) : esc_html__( 'Waiting', 'photo-competition-manager' ) ) . '</td>';
+	if ( $judge['submitted'] ) {
+		echo '<td>' . esc_html__( 'Scored', 'photo-competition-manager' ) . '</td>';
+	} else {
+		/* translators: 1: number of images the judge has scored so far, 2: number of images in the category */
+		echo '<td>' . esc_html( sprintf( __( 'Draft: %1$d of %2$d scored', 'photo-competition-manager' ), $judge['scored'], $data['total'] ) ) . '</td>';
+	}
 	echo '</tr>';
 }
 echo '</tbody></table>';

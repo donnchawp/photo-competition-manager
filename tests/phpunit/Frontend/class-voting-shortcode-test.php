@@ -19,6 +19,7 @@ use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
+use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Tests\Admin\Redirect_Exception;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -1005,5 +1006,49 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$url   = \PhotoCompetitionManager\Service\Judge_Link::url( $this->competition, $token );
 
 		$this->assertSame( 'https://example.org/vote/?judge=' . $token, $url );
+	}
+
+	/**
+	 * Save a score to the judge's draft, as their page does.
+	 *
+	 * @param string $token    Judge token.
+	 * @param string $category Category slug.
+	 * @param string $score    Score.
+	 */
+	private function save_draft( string $token, string $category, string $score ): void {
+		$ballots = new Ballots();
+		$this->assertTrue( $ballots->save_draft( $this->competition, $category, $ballots->judge_voter( $this->competition, $token ), $this->images[ $category ], $score ) );
+	}
+
+	public function test_a_judges_draft_is_filled_in_when_they_open_their_link_again(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+
+		$_GET['judge'] = $token;
+
+		$this->assertMatchesRegularExpression( '/value="4"\s+checked/', $this->shortcode->render() );
+	}
+
+	public function test_a_refused_ballot_shows_what_was_posted_not_the_draft(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 9 ) );
+		$this->assertStringContainsString( 'class="error"', $html );
+		$this->assertDoesNotMatchRegularExpression( '/value="\d+"\s+checked/', $html, 'a score not in the list' );
+
+		$this->set_open_categories( array() );
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 3 ) );
+		$this->assertMatchesRegularExpression( '/value="3"\s+checked/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/value="4"\s+checked/', $html );
+	}
+
+	public function test_a_judge_is_told_beforehand_that_submitting_is_final(): void {
+		$_GET['judge'] = $this->make_judged_with_judge();
+		$this->view_page();
+
+		$this->assertStringContainsString( 'Once you submit your scores, you can&#039;t change them.', $this->shortcode->render() );
 	}
 }

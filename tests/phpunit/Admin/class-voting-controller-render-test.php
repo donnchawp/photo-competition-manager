@@ -21,6 +21,7 @@ use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -1038,8 +1039,8 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Seed a judged competition with an entry, Ann (who has scored) and Bob
-	 * (who hasn't), with the colour category's voting open.
+	 * Seed a judged competition with an entry, Ann (who has scored), Bob and
+	 * Cat (who haven't), with the colour category's voting open.
 	 *
 	 * @return int Competition ID.
 	 */
@@ -1081,6 +1082,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ann_id    = $judges->create( 'Ann', 'ann@example.com' );
 		$links->assign( $comp_id, $ann_id );
 		$links->assign( $comp_id, $judges->create( 'Bob', 'bob@example.com' ) );
+		$links->assign( $comp_id, $judges->create( 'Cat', 'cat@example.com' ) );
 		Vote_Fixtures::cast_by_judge( $comp_id, 'colour', $ann_id, array( $image_id => 7 ) );
 		$this->competitions->save_workflow(
 			$comp_id,
@@ -1094,17 +1096,22 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * A judged competition with voting open lists each judge as Scored or
-	 * Waiting, and shows no scores.
+	 * A judged competition with voting open lists each judge as Scored, or how
+	 * many images their draft has scored, and shows no scores.
 	 */
 	public function test_render_judged_voting_shows_which_judges_have_scored(): void {
-		$this->seed_judged_competition();
+		$competition = $this->competitions->find( $this->seed_judged_competition() );
+		$ballots     = new Ballots();
+		$links       = array_column( ( new Competition_Judges_Repository() )->judges_for( (int) $competition->id ), 'token', 'name' );
+		$image_id    = (int) $this->images->find_entered( (int) $competition->id )[0]->id;
+		$this->assertTrue( $ballots->save_draft( $competition, 'colour', $ballots->judge_voter( $competition, $links['Bob'] ), $image_id, '7' ) );
 
 		$html = $this->render_html();
 
 		$this->assertStringContainsString( 'photo-comp-judges-progress', $html );
 		$this->assertMatchesRegularExpression( '/Ann<\/td>\s*<td>Scored</', $html );
-		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Waiting</', $html );
+		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Draft: 1 of 1 scored</', $html );
+		$this->assertMatchesRegularExpression( '/Cat<\/td>\s*<td>Draft: 0 of 1 scored</', $html );
 		$this->assertStringNotContainsString( '>7<', $html );
 	}
 

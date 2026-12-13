@@ -788,7 +788,8 @@ class Voting_Controller {
 	}
 
 	/**
-	 * Render which judges have scored the category open for voting.
+	 * Render which judges have scored the category open for voting, and how
+	 * many images the others have scored so far.
 	 *
 	 * Only a judged competition with a category accepting votes shows it,
 	 * and it never shows scores.
@@ -804,12 +805,14 @@ class Voting_Controller {
 			return '';
 		}
 
-		$scored = $this->votes->judges_with_ballot( (int) $competition->id, $category_slug );
-		$judges = array();
+		$submitted = $this->votes->judges_with_ballot( (int) $competition->id, $category_slug );
+		$drafts    = ( new Ballots( $this->workflow ) )->draft_progress( $competition, $category_slug );
+		$judges    = array();
 		foreach ( ( new Competition_Judges_Repository() )->judges_for( (int) $competition->id ) as $judge ) {
 			$judges[] = array(
 				'name'      => (string) $judge->name,
-				'submitted' => in_array( (int) $judge->id, $scored, true ),
+				'submitted' => in_array( (int) $judge->id, $submitted, true ),
+				'scored'    => $drafts['scored'][ (int) $judge->id ] ?? 0,
 			);
 		}
 
@@ -817,7 +820,13 @@ class Voting_Controller {
 			return '';
 		}
 
-		return $this->render_template( 'admin/voting/judges-progress.php', array( 'judges' => $judges ) );
+		return $this->render_template(
+			'admin/voting/judges-progress.php',
+			array(
+				'judges' => $judges,
+				'total'  => $drafts['total'],
+			)
+		);
 	}
 
 	/**
