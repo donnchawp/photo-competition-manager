@@ -124,6 +124,21 @@ it( 'saves the last of two quick taps last', async () => {
 	expect( picked() ).toBe( '4' );
 } );
 
+it( 'saves a score tapped while the last image\'s save still hangs', async () => {
+	let finishFirst;
+	save = () => new Promise( ( resolve ) => ( finishFirst = () => resolve( { ok: true, status: 200, json: () => Promise.resolve( { saved: true } ) } ) ) );
+	await tap( 5 );
+	view = () => answer( COLOUR_9 );
+	await nextPoll();
+	await tap( 4 );
+
+	save = () => answer( { saved: true } );
+	finishFirst();
+	await settle();
+	expect( saves.map( ( { image, score } ) => [ image, score ] ) ).toEqual( [ [ '1', '5' ], [ '2', '4' ] ] );
+	expect( status() ).toBe( 'Saved' );
+} );
+
 it( 'catches up as soon as the phone wakes', async () => {
 	view = () => answer( COLOUR_9 );
 	document.dispatchEvent( new Event( 'visibilitychange' ) );

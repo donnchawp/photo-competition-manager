@@ -484,6 +484,12 @@ class Results_Ranking {
 			return true;
 		}
 
+		// A category with scores missing is recorded as it is, like any other whose voting never closed.
+		$finished = $this->workflow->finish_live_judging( $competition );
+		if ( is_wp_error( $finished ) && 'judging_unfinished' !== $finished->get_error_code() ) {
+			return $finished;
+		}
+
 		return $this->replace_record( $competition );
 	}
 

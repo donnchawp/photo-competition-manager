@@ -112,7 +112,7 @@ final class Ballots {
 	 * @return bool
 	 */
 	public static function is_judged( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 
 		return 'judges' === ( $voting['auth_mode'] ?? 'password' );
 	}
@@ -126,7 +126,7 @@ final class Ballots {
 	 * @return bool
 	 */
 	public static function votes_by_link( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 
 		return 'token' === ( $voting['auth_mode'] ?? 'password' );
 	}
@@ -141,7 +141,7 @@ final class Ballots {
 	 * @return bool
 	 */
 	public static function takes_several_categories( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 
 		return ! empty( $voting['several_categories'] );
 	}
@@ -220,7 +220,7 @@ final class Ballots {
 	 * @return WP_Error|null
 	 */
 	public static function link_voting_password_error( object $competition, string $password ): ?WP_Error {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 		if ( Competition_Settings::is_legacy_password_hash( (string) ( $voting['password'] ?? '' ) ) ) {
 			return null;
 		}
@@ -262,7 +262,7 @@ final class Ballots {
 	 * @return WP_Error|null 'missing_password' or 'wrong_password', or null when it's right.
 	 */
 	public static function voting_password_error( object $competition, string $password ): ?WP_Error {
-		$voting   = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting   = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 		$expected = (string) ( $voting['password'] ?? '' );
 		$password = strtolower( sanitize_text_field( $password ) );
 
@@ -452,11 +452,13 @@ final class Ballots {
 	/**
 	 * IDs of the entries on a category's ballot.
 	 *
+	 * @since 0.8.0
+	 *
 	 * @param object $competition Competition row.
 	 * @param string $category    Category slug.
 	 * @return int[]
 	 */
-	private function entry_ids( object $competition, string $category ): array {
+	public function entry_ids( object $competition, string $category ): array {
 		return array_map( 'intval', array_column( $this->workflow->judged_entries( $competition, $category ), 'id' ) );
 	}
 
@@ -467,7 +469,7 @@ final class Ballots {
 	 * @return int[]
 	 */
 	private static function allowed_scores( object $competition ): array {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 
 		return array_map( 'intval', $voting['score_matrix'] );
 	}
@@ -588,10 +590,11 @@ final class Ballots {
 	 *
 	 * @param object $competition Competition row.
 	 * @param string $category    Category slug.
+	 * @param int[]  $entries     IDs of the entries to read scores of, all on the ballot.
 	 * @return array<int, array<int, int>> Judge ID => image ID => score.
 	 */
-	public function draft_scores( object $competition, string $category ): array {
-		return $this->drafts( $competition, $category, $this->entry_ids( $competition, $category ) );
+	public function draft_scores( object $competition, string $category, array $entries ): array {
+		return $this->drafts( $competition, $category, $entries );
 	}
 
 	/**

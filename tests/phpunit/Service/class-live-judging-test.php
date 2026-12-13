@@ -42,7 +42,7 @@ class Live_Judging_Test extends WP_UnitTestCase {
 	private $live;
 
 	/**
-	 * Ann, added first, then Bob.
+	 * Zoe, added first, then Bob.
 	 *
 	 * @var Judge_Voter[]
 	 */
@@ -334,20 +334,6 @@ class Live_Judging_Test extends WP_UnitTestCase {
 	public function test_a_disqualified_image_leaves_the_slideshow_and_needs_no_score(): void {
 		$this->start();
 		$this->score_everything();
-		$judge = $this->add_late_draft_gap();
-
-		$this->assertFalse( $this->show( 2 )['on_ballot'] );
-		$this->assertNull( $this->phone()['image'] );
-		$this->assertWPError( $this->tap( $judge, 2, 4 ) );
-		$this->assertTrue( ( new Competition_Workflow() )->close_voting( (int) $this->competition->id, 'colour' ) );
-	}
-
-	/**
-	 * Disqualify the third image, whose score one judge never gave.
-	 *
-	 * @return int That judge's index.
-	 */
-	private function add_late_draft_gap(): int {
 		( new Draft_Scores_Repository() )->delete(
 			array(
 				'judge_id' => $this->judges[1]->judge_id(),
@@ -356,7 +342,10 @@ class Live_Judging_Test extends WP_UnitTestCase {
 		);
 		( new Images_Repository() )->update_entry_status( $this->images[2], 'disqualified' );
 
-		return 1;
+		$this->assertFalse( $this->show( 2 )['on_ballot'] );
+		$this->assertNull( $this->phone()['image'] );
+		$this->assertWPError( $this->tap( 1, 2, 4 ) );
+		$this->assertTrue( ( new Competition_Workflow() )->close_voting( (int) $this->competition->id, 'colour' ) );
 	}
 
 	public function test_resetting_with_votes_cleared_clears_the_live_scores(): void {
@@ -408,7 +397,7 @@ class Live_Judging_Test extends WP_UnitTestCase {
 			),
 			$numbers()
 		);
-		$this->assertSame( 2, $this->phone( 1 )['judge_number'] );
+		$this->assertSame( 2, $this->judges[1]->number() );
 	}
 
 	public function test_voting_cant_open_without_judges_as_none_can_be_added_after(): void {
@@ -436,6 +425,56 @@ class Live_Judging_Test extends WP_UnitTestCase {
 		$this->score_everything();
 		$this->assertTrue( ( new Competition_Workflow() )->close_voting( (int) $this->competition->id, 'colour' ) );
 		$this->assertTrue( ( new Judge_Deletion() )->delete( $this->judges[0]->judge_id() ) );
+	}
+
+	/**
+	 * The room saw the totals, so they're the results even if nobody pressed Close Voting.
+	 */
+	public function test_finished_scores_are_the_results_when_the_competition_closes_before_voting_does(): void {
+		$this->start();
+		$this->score_everything();
+		$total = $this->show( 0 )['total'];
+		$this->pass_close_date();
+
+		$ranking = new Results_Ranking( new Images_Repository(), new Votes_Repository(), new Members_Repository() );
+		$totals  = array();
+		foreach ( $ranking->rank_category( (int) $this->competition->id, 'colour' ) as $grade ) {
+			foreach ( $grade['entries'] as $entry ) {
+				$totals[ (int) $entry['image']->id ] = $entry['total_score'];
+			}
+		}
+
+		$this->assertSame( $total, $totals[ $this->images[0] ] );
+	}
+
+	public function test_results_cant_be_published_when_the_competition_closed_with_scores_missing(): void {
+		$this->start();
+		$this->show( 0 );
+		$this->assertTrue( $this->tap( 0, 0, 5 ) );
+		$this->pass_close_date();
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( (int) $this->competition->id );
+
+		$refused = $workflow->publish_results( (int) $this->competition->id );
+
+		$this->assertWPError( $refused );
+		$this->assertSame( 'judging_unfinished', $refused->get_error_code() );
+	}
+
+	public function test_a_judge_can_be_deleted_after_the_close_date_and_their_scores_still_count(): void {
+		$this->start();
+		$this->score_everything();
+		$this->pass_close_date();
+
+		$this->assertTrue( ( new Judge_Deletion() )->delete( $this->judges[0]->judge_id() ) );
+
+		$votes = ( new Votes_Repository() )->calculate_averages( (int) $this->competition->id, 'colour' );
+		$this->assertSame( 2, (int) $votes[ $this->images[0] ]['vote_count'] );
+	}
+
+	private function pass_close_date(): void {
+		( new Competitions_Repository() )->update( (int) $this->competition->id, array( 'close_date' => '2020-01-05 00:00:00' ) );
+		$this->reload();
 	}
 
 	public function test_a_judge_cant_submit_a_whole_ballot_themselves(): void {

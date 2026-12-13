@@ -35,6 +35,7 @@ use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Service\Upload_Links_On_Open;
 use PhotoCompetitionManager\Support\Competition_Settings;
+use WP_Error;
 
 use function PhotoCompetitionManager\Support\utc_time;
 
@@ -649,14 +650,13 @@ class Competitions_Controller {
 				&& Live_Judging::enabled( $existing_competition ) !== $settings['voting']['live_judging']
 				&& $this->workflow->has_any_voting_started( $existing_competition )
 			) {
-				add_settings_error(
+				$this->notice_and_redirect(
 					'photo_competition_manager',
-					'live_judging_locked',
-					__( 'Voting has started, so whether judges score live can\'t change. Reset the competition first.', 'photo-competition-manager' ),
-					'error'
+					new WP_Error( 'live_judging_locked', __( 'Voting has started, so whether judges score live can\'t change. Reset the competition first.', 'photo-competition-manager' ) ),
+					'',
+					'',
+					$this->settings_tab_url( $competition_id )
 				);
-
-				$this->redirect_with_settings_errors( $this->settings_tab_url( $competition_id ) );
 			}
 
 			// Awards given are kept by award, so the list can't gain or lose any under them.
@@ -753,19 +753,21 @@ class Competitions_Controller {
 			$this->redirect_with_settings_errors( $url );
 		}
 
-		if ( 'update_competition_judges' === $action && ( new Live_Judging( $this->workflow ) )->is_under_way( $competition ) ) {
-			$this->notice_and_redirect( 'photo_competition_manager', Live_Judging::judges_locked_error(), '', '', $url );
-		}
-
 		if ( 'update_competition_judges' === $action ) {
-			$wanted = array_map( 'absint', $this->get_post_array( 'judge_ids' ) );
+			$ready = ( new Live_Judging( $this->workflow ) )->prepare_judge_change( $competition );
+			if ( is_wp_error( $ready ) ) {
+				$this->notice_and_redirect( 'photo_competition_manager', $ready, '', '', $url );
+			}
 
-			foreach ( $this->judges->all() as $judge ) {
-				if ( in_array( (int) $judge->id, $wanted, true ) ) {
-					$this->competition_judges->assign( $competition_id, (int) $judge->id );
-				} else {
-					$this->competition_judges->unassign( $competition_id, (int) $judge->id );
-				}
+			$wanted = array_map( 'absint', $this->get_post_array( 'judge_ids' ) );
+			$all    = array_map( 'intval', wp_list_pluck( $this->judges->all(), 'id' ) );
+
+			// Taken off first, so swapping the last judge for another doesn't skip a number.
+			foreach ( array_diff( $all, $wanted ) as $judge_id ) {
+				$this->competition_judges->unassign( $competition_id, $judge_id );
+			}
+			foreach ( array_intersect( $all, $wanted ) as $judge_id ) {
+				$this->competition_judges->assign( $competition_id, $judge_id );
 			}
 
 			$this->queue_notice( 'judges_updated', __( 'Judges updated.', 'photo-competition-manager' ), 'updated' );

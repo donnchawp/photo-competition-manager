@@ -1146,14 +1146,10 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->render_html();
 
-		$doc = new \DOMDocument();
-		$doc->loadHTML( '<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR );
-		$xpath = new \DOMXPath( $doc );
-		$step  = $xpath->query( '//div[contains(@class, "step-active")]' )->item( 0 );
-		$this->assertNotNull( $step );
-		$this->assertSame( 1, $xpath->query( './/button[contains(@class, "photo-comp-start-live")]', $step )->length );
-		$this->assertStringContainsString( 'Close Voting', $step->textContent );
-		$this->assertSame( 0, $xpath->query( './/button[contains(@class, "photo-comp-continue-step")]', $step )->length );
+		$step = '//div[contains(@class, "step-active")]';
+		$this->assertSame( 1, $this->count_matching( $html, $step . '//button[contains(@class, "photo-comp-start-live")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $step . '//a[contains(., "Close Voting")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, $step . '//button[contains(@class, "photo-comp-continue-step")]' ) );
 		$this->assertMatchesRegularExpression( '/Judge 1: Ann<.*Judge 2: Bob<.*Judge 3: Cat</s', $html );
 	}
 

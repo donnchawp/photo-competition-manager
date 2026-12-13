@@ -4,45 +4,13 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { getScore, setScore } from './ballot-scores';
+import { post } from './post';
 
 // How long between asking what's on screen, in milliseconds.
 const POLL = 2000;
 
 // How long to let a request take before it counts as failed, in milliseconds.
 const TIMEOUT = 10000;
-
-// What the server answers when it refuses. Any other error is a failed request.
-const REFUSED = 409;
-
-/**
- * Ask the server something.
- *
- * @param {string} url    The route.
- * @param {Object} params What to send.
- * @return {Promise<{data?: Object, refusal?: {message: string}}>} Its answer, or why it refused. Neither if the request failed.
- */
-async function post(url, params) {
-	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), TIMEOUT);
-	try {
-		const response = await window.fetch(url, {
-			method: 'POST',
-			// For a site behind a login prompt or a bot check.
-			credentials: 'same-origin',
-			signal: controller.signal,
-			body: new URLSearchParams(params),
-		});
-		const answer = await response.json();
-		if (response.status === REFUSED) {
-			return { refusal: answer };
-		}
-		return response.ok ? { data: answer } : {};
-	} catch (e) {
-		return {};
-	} finally {
-		clearTimeout(timeout);
-	}
-}
 
 /**
  * Keep a judge's page in step with the slideshow.
@@ -107,7 +75,7 @@ function follow(page) {
 		}
 
 		category = data.category;
-		if ((data.image ? data.image.id : 0) !== (image ? image.id : 0)) {
+		if (data.image?.id !== image?.id) {
 			showImage(data.image);
 		} else if (!upToDate) {
 			return;
@@ -128,10 +96,13 @@ function follow(page) {
 		clearTimeout(timer);
 		polling = true;
 		const before = changes;
-		const answer = await post(judgeUrl, { judge });
+		const answer = await post(judgeUrl, { judge }, TIMEOUT);
 		polling = false;
 		showAnswer(answer, before === changes && !saving);
-		timer = setTimeout(poll, POLL);
+		// Showing the page again asks at once.
+		if (document.visibilityState !== 'hidden') {
+			timer = setTimeout(poll, POLL);
+		}
 	}
 
 	// One at a time, so an older score can't arrive after a newer one.
@@ -144,12 +115,15 @@ function follow(page) {
 		const score = getScore(view);
 		saving = true;
 		say(__('Saving…', 'photo-competition-manager'));
-		const { data, refusal } = await post(draftUrl, { judge, category, image: scored.id, score });
+		const { data, refusal } = await post(draftUrl, { judge, category, image: scored.id, score }, TIMEOUT);
 		saving = false;
 		changes++;
 
-		// The slideshow has moved on meanwhile.
-		if (!image || image.id !== scored.id) {
+		// The slideshow has moved on meanwhile, and the judge may have scored the next image.
+		if (image?.id !== scored.id) {
+			if (getScore(view) !== saved) {
+				save();
+			}
 			return;
 		}
 

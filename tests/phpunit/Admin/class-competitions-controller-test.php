@@ -2264,6 +2264,21 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * The room knows live judges by number, so it mustn't see Judge 2 without a Judge 1.
+	 */
+	public function test_swapping_the_only_judge_for_another_still_numbers_from_one(): void {
+		$id     = $this->create_judged_competition();
+		$judges = new Judges_Repository();
+		$ann    = $judges->create( 'Ann', 'ann@example.com' );
+		$bob    = $judges->create( 'Bob', 'bob@example.com' );
+		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $bob ) ) );
+
+		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $ann ) ) );
+
+		$this->assertEquals( array( 'Ann' => 1 ), wp_list_pluck( ( new Competition_Judges_Repository() )->judges_for( $id ), 'judge_number', 'name' ) );
+	}
+
+	/**
 	 * Judges can't be assigned to a competition members score.
 	 */
 	public function test_judges_cant_be_assigned_to_a_member_voted_competition(): void {

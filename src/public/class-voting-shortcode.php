@@ -399,9 +399,7 @@ class Voting_Shortcode {
 			return $this->render_outcome( $competition, $outcome, $auth_mode );
 		}
 
-		if ( Live_Judging::enabled( $competition ) ) {
-			$this->enqueue_script( 'live-judging' );
-		} elseif ( $this->is_gallery( $competition ) ) {
+		if ( $this->is_gallery( $competition ) ) {
 			$this->enqueue_script( 'voting-gallery' );
 		}
 
@@ -528,6 +526,8 @@ class Voting_Shortcode {
 	 * @return string
 	 */
 	private function render_live_judging( Judge_Voter $judge, string $token, array $settings ): string {
+		$this->enqueue_script( 'live-judging' );
+
 		ob_start();
 		?>
 		<div class="photo-comp-live-judging"
@@ -886,7 +886,7 @@ class Voting_Shortcode {
 	 * @return bool
 	 */
 	private function is_gallery( object $competition ): bool {
-		return Ballots::is_judged( $competition ) || Ballots::takes_several_categories( $competition );
+		return ( Ballots::is_judged( $competition ) && ! Live_Judging::enabled( $competition ) ) || Ballots::takes_several_categories( $competition );
 	}
 
 	/**

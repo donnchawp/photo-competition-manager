@@ -72,9 +72,8 @@ class Live_Judging_API {
 			'category'    => $text,
 		);
 
-		$this->route( 'start', 'start', array( $this, 'can_lead' ), $category );
+		$this->route( 'start', array( $this, 'can_lead' ), $category );
 		$this->route(
-			'show',
 			'show',
 			array( $this, 'can_lead' ),
 			$category + array(
@@ -82,9 +81,9 @@ class Live_Judging_API {
 				'image' => $id,
 			)
 		);
-		$this->route( 'stop', 'stop', array( $this, 'can_lead' ), array( 'run' => $text ) );
+		$this->route( 'stop', array( $this, 'can_lead' ), array( 'run' => $text ) );
 		// Ballots checks the judge's link in judge().
-		$this->route( 'judge', 'judge', '__return_true', array( 'judge' => $text ) );
+		$this->route( 'judge', '__return_true', array( 'judge' => $text ) );
 	}
 
 	/**
@@ -164,19 +163,18 @@ class Live_Judging_API {
 	/**
 	 * Register one route.
 	 *
-	 * @param string   $route      The route, under the base.
-	 * @param string   $method     This class's method that answers it.
+	 * @param string   $route      The route, under the base, and this class's method that answers it.
 	 * @param callable $permission Permission callback.
 	 * @param array    $args       Arguments.
 	 * @return void
 	 */
-	private function route( string $route, string $method, callable $permission, array $args ): void {
+	private function route( string $route, callable $permission, array $args ): void {
 		register_rest_route(
 			self::REST_NAMESPACE,
 			self::BASE . $route,
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => array( $this, $method ),
+				'callback'            => array( $this, $route ),
 				'permission_callback' => $permission,
 				'args'                => $args,
 			)

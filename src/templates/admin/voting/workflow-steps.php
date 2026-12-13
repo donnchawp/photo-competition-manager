@@ -81,23 +81,7 @@ $position = 0; // The number shown, which counts only the steps listed.
 								<?php if ( $is_active ) : ?>
 									<div class="step-description"><?php echo esc_html( $step['description'] ); ?></div>
 									<div class="step-actions">
-										<?php if ( 'live' === $step['type'] ) : ?>
-											<button type="button" class="button button-primary photo-comp-start-live"
-												data-competition-id="<?php echo esc_attr( $data['comp_id'] ); ?>"
-												data-category="<?php echo esc_attr( $data['category_slug'] ); ?>">
-												<?php echo esc_html( $step['start_label'] ); ?>
-												&#9654;
-											</button>
-											<span class="step-separator">|</span>
-											<label class="step-duration-label">
-												<?php esc_html_e( 'Show each total for:', 'photo-competition-manager' ); ?>
-												<input type="number" class="small-text photo-comp-step-duration" value="<?php echo esc_attr( $step['duration'] ); ?>" min="0" max="120" step="1" />s
-											</label>
-											<span class="step-separator">|</span>
-											<a href="<?php echo esc_url( $data['close_voting_url'] ); ?>" class="button">
-												<?php esc_html_e( 'Close Voting', 'photo-competition-manager' ); ?>
-											</a>
-										<?php elseif ( 'voting_open' === $step['type'] ) : ?>
+										<?php if ( 'voting_open' === $step['type'] ) : ?>
 											<?php if ( '' !== $data['open_voting_hint'] ) : ?>
 												<button type="button" class="button" disabled title="<?php echo esc_attr( $data['open_voting_hint'] ); ?>">
 													<?php esc_html_e( 'Open Voting', 'photo-competition-manager' ); ?>
@@ -113,23 +97,33 @@ $position = 0; // The number shown, which counts only the steps listed.
 												<?php esc_html_e( 'Close Voting', 'photo-competition-manager' ); ?>
 											</a>
 										<?php endif; ?>
-										<?php if ( isset( $step['duration'] ) && 'live' !== $step['type'] ) : ?>
-											<?php if ( ! $is_slideshow ) : ?>
+										<?php if ( isset( $step['duration'] ) ) : ?>
+											<?php
+											$is_live = 'live' === $step['type'];
+											$is_main = $is_slideshow || $is_live;
+											?>
+											<?php if ( ! $is_main ) : ?>
 												<span class="step-separator">|</span>
 											<?php endif; ?>
-											<button type="button" class="button <?php echo $is_slideshow ? 'button-primary ' : ''; ?>photo-competition-manager-start-slideshow"
+											<button type="button" class="button <?php echo $is_main ? 'button-primary ' : ''; ?><?php echo $is_live ? 'photo-comp-start-live' : 'photo-competition-manager-start-slideshow'; ?>"
 												data-competition-id="<?php echo esc_attr( $data['comp_id'] ); ?>"
 												data-category="<?php echo esc_attr( $data['category_slug'] ); ?>">
 												<?php echo esc_html( $step['start_label'] ); ?>
 												&#9654;
 											</button>
-											<?php if ( $is_slideshow ) : ?>
+											<?php if ( $is_main ) : ?>
 												<span class="step-separator">|</span>
 											<?php endif; ?>
 											<label class="step-duration-label">
-												<?php esc_html_e( 'Duration:', 'photo-competition-manager' ); ?>
+												<?php $is_live ? esc_html_e( 'Show each total for:', 'photo-competition-manager' ) : esc_html_e( 'Duration:', 'photo-competition-manager' ); ?>
 												<input type="number" class="small-text photo-comp-step-duration" value="<?php echo esc_attr( $step['duration'] ); ?>" min="0" max="120" step="1" />s
 											</label>
+											<?php if ( $is_live ) : ?>
+												<span class="step-separator">|</span>
+												<a href="<?php echo esc_url( $data['close_voting_url'] ); ?>" class="button">
+													<?php esc_html_e( 'Close Voting', 'photo-competition-manager' ); ?>
+												</a>
+											<?php endif; ?>
 											<?php if ( $is_slideshow ) : ?>
 												<span class="step-separator">|</span>
 												<button type="button" class="button photo-comp-continue-step"

@@ -65,8 +65,9 @@ class Judge_Deletion {
 
 		foreach ( ( new Competition_Judges_Repository() )->competitions_for( $judge_id ) as $competition_id ) {
 			$competition = ( new Competitions_Repository() )->find( $competition_id, true );
-			if ( $competition && ( new Live_Judging() )->is_under_way( $competition ) ) {
-				return Live_Judging::judges_locked_error();
+			$ready       = $competition ? ( new Live_Judging() )->prepare_judge_change( $competition ) : true;
+			if ( true !== $ready ) {
+				return $ready;
 			}
 		}
 

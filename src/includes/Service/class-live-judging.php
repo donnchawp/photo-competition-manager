@@ -70,7 +70,7 @@ final class Live_Judging {
 	 * @return bool
 	 */
 	public static function enabled( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 
 		return ! empty( $voting['live_judging'] ) && Ballots::is_judged( $competition );
 	}
@@ -78,6 +78,7 @@ final class Live_Judging {
 	/**
 	 * Whether one of the competition's categories is being judged live, so
 	 * its judges can't change: the slideshow waits for every one of them.
+	 * Not once the competition has closed or been archived.
 	 *
 	 * @since 0.8.0
 	 *
@@ -85,18 +86,34 @@ final class Live_Judging {
 	 * @return bool
 	 */
 	public function is_under_way( object $competition ): bool {
-		return self::enabled( $competition ) && ! empty( $this->workflow->categories_at_voting( $competition ) );
+		return self::enabled( $competition ) && ! empty( $this->workflow->categories_accepting_votes( $competition ) );
 	}
 
 	/**
-	 * The error for changing a competition's judges while it's being judged live.
+	 * Get ready for a change to a competition's judges, unless it's being
+	 * judged live. Scores left when the competition closed are made final
+	 * first, as taking a judge off deletes their draft.
 	 *
 	 * @since 0.8.0
 	 *
-	 * @return WP_Error
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'judging_live', or 'insert_failed' when the scores couldn't be saved.
 	 */
-	public static function judges_locked_error(): WP_Error {
-		return new WP_Error( 'judging_live', __( 'A category is being judged live, and its slideshow waits for every judge, so judges can\'t be added, taken off or deleted. Close voting in the category first, or reset it.', 'photo-competition-manager' ) );
+	public function prepare_judge_change( object $competition ) {
+		if ( $this->is_under_way( $competition ) ) {
+			return new WP_Error(
+				'judging_live',
+				sprintf(
+					/* translators: %s: competition title */
+					__( '%s is being judged live, and its slideshow waits for every judge, so they can\'t be added, taken off or deleted. Close voting in the category first, or reset it.', 'photo-competition-manager' ),
+					$competition->title
+				)
+			);
+		}
+
+		$finished = $this->workflow->finish_live_judging( $competition );
+
+		return is_wp_error( $finished ) && 'judging_unfinished' !== $finished->get_error_code() ? $finished : true;
 	}
 
 	/**
@@ -172,7 +189,7 @@ final class Live_Judging {
 
 		$slide = self::slide();
 		if ( '' === $run || $slide['run'] !== $run ) {
-			return new WP_Error( 'taken_over', __( 'This slideshow has stopped, because it was started again in another window.', 'photo-competition-manager' ) );
+			return new WP_Error( 'taken_over', __( 'This slideshow has stopped. It may have been started again in another window.', 'photo-competition-manager' ) );
 		}
 
 		$entry = array_column( $this->workflow->judged_entries( $competition, $category ), null, 'id' )[ $image_id ] ?? null;
@@ -196,7 +213,7 @@ final class Live_Judging {
 			$this->write_slide( $competition, $category, $run, $slide['image'] );
 		}
 
-		$scores = $entry ? $this->scores( $competition, $category ) : array();
+		$scores = $entry ? $this->ballots()->draft_scores( $competition, $category, array( $image_id ) ) : array();
 		$judges = array();
 		$total  = 0;
 		foreach ( $this->judges( $competition ) as $judge ) {
@@ -253,7 +270,7 @@ final class Live_Judging {
 	 *
 	 * @param object      $competition Competition row.
 	 * @param Judge_Voter $judge       The judge.
-	 * @return array{judge_number: int, category: string, image: array{id: int, number: int, url: string}|null, score: int|null} Without an image, the judge waits for the slideshow.
+	 * @return array{category: string, image: array{id: int, number: int, url: string}|null, score: int|null} Without an image, the judge waits for the slideshow.
 	 */
 	public function judge_view( object $competition, Judge_Voter $judge ): array {
 		$slide = self::enabled( $competition ) ? self::running_slide( $competition ) : null;
@@ -261,14 +278,20 @@ final class Live_Judging {
 			$slide = null;
 		}
 
-		$image = $slide['image'] ?? null;
-		$mine  = $image ? ( new Draft_Scores_Repository() )->scores_by_judge( (int) $competition->id, $slide['category'], $judge->judge_id() ) : array();
+		if ( empty( $slide['image'] ) ) {
+			return array(
+				'category' => '',
+				'image'    => null,
+				'score'    => null,
+			);
+		}
+
+		$scores = ( new Draft_Scores_Repository() )->scores_by_judge( (int) $competition->id, $slide['category'], $judge->judge_id() );
 
 		return array(
-			'judge_number' => $judge->number(),
-			'category'     => $image ? $slide['category'] : '',
-			'image'        => $image,
-			'score'        => $image ? $mine[ $judge->judge_id() ][ $image['id'] ] ?? null : null,
+			'category' => $slide['category'],
+			'image'    => $slide['image'],
+			'score'    => $scores[ $judge->judge_id() ][ $slide['image']['id'] ] ?? null,
 		);
 	}
 
@@ -304,7 +327,7 @@ final class Live_Judging {
 		}
 
 		$votes  = new Votes_Repository();
-		$scores = $this->scores( $competition, $category );
+		$scores = $this->ballots()->draft_scores( $competition, $category, $this->ballots()->entry_ids( $competition, $category ) );
 		foreach ( $this->judges_still_scoring( $competition, $category ) as $judge_id ) {
 			// No entry is left on the ballot once every one is disqualified.
 			if ( empty( $scores[ $judge_id ] ) ) {
@@ -350,8 +373,8 @@ final class Live_Judging {
 	 * @return int[] Image IDs.
 	 */
 	private function images_missing_scores( object $competition, string $category ): array {
-		$scores  = $this->scores( $competition, $category );
-		$entries = array_map( 'intval', array_column( $this->workflow->judged_entries( $competition, $category ), 'id' ) );
+		$entries = $this->ballots()->entry_ids( $competition, $category );
+		$scores  = $this->ballots()->draft_scores( $competition, $category, $entries );
 		$missing = array();
 		foreach ( $this->judges_still_scoring( $competition, $category ) as $judge_id ) {
 			$missing += array_diff_key( array_flip( $entries ), $scores[ $judge_id ] ?? array() );
@@ -368,11 +391,9 @@ final class Live_Judging {
 	 * @return int[] Judge IDs.
 	 */
 	private function judges_still_scoring( object $competition, string $category ): array {
-		return array_values(
-			array_diff(
-				array_map( 'intval', wp_list_pluck( $this->judges( $competition ), 'id' ) ),
-				( new Votes_Repository() )->judges_with_ballot( (int) $competition->id, $category )
-			)
+		return array_diff(
+			array_map( 'intval', wp_list_pluck( $this->judges( $competition ), 'id' ) ),
+			( new Votes_Repository() )->judges_with_ballot( (int) $competition->id, $category )
 		);
 	}
 
@@ -387,14 +408,12 @@ final class Live_Judging {
 	}
 
 	/**
-	 * The scores given so far.
+	 * The ballots, which hold the scores given so far.
 	 *
-	 * @param object $competition Competition row.
-	 * @param string $category    Category slug.
-	 * @return array<int, array<int, int>> Judge ID => image ID => score.
+	 * @return Ballots
 	 */
-	private function scores( object $competition, string $category ): array {
-		return ( new Ballots( $this->workflow ) )->draft_scores( $competition, $category );
+	private function ballots(): Ballots {
+		return new Ballots( $this->workflow );
 	}
 
 	/**

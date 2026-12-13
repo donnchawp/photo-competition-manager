@@ -252,12 +252,22 @@ class Competition_Settings {
 	 * @return array<string, mixed>
 	 */
 	public static function parse( ?string $json ): array {
-		$merged = self::merge_with_defaults( self::decode( $json ) );
-
 		// Auto-detect page URLs if not set.
-		$merged = self::auto_detect_page_urls( $merged );
+		return self::auto_detect_page_urls( self::parse_without_pages( $json ) );
+	}
 
-		return $merged;
+	/**
+	 * Parse settings JSON as parse() does, but without looking through the
+	 * site's pages for the URLs that aren't set. For requests made every
+	 * second or two, such as while judging live.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string|null $json JSON string.
+	 * @return array<string, mixed>
+	 */
+	public static function parse_without_pages( ?string $json ): array {
+		return self::merge_with_defaults( self::decode( $json ) );
 	}
 
 	/**
@@ -624,7 +634,7 @@ class Competition_Settings {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function club_categories(): array {
-		$categories = self::global_settings()['categories'] ?? array();
+		$categories = self::parse_without_pages( self::stored_club_settings() )['categories'] ?? array();
 
 		return ! empty( $categories ) ? $categories : self::defaults()['categories'];
 	}

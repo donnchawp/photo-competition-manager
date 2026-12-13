@@ -32,7 +32,7 @@
 			this.duration = 0; // Milliseconds each image shows for; 0 waits for a key.
 			this.loops = false; // Whether the first image follows the last.
 			this.isLoading = false; // Whether a slideshow has been asked for and hasn't started yet.
-			this.live = null; // While judging live: the category, its run, and the total on screen.
+			this.live = null; // While judging live: the category, its run, and the image and total on screen.
 			this.showing = 0; // Goes up with each image shown, so one that loads too late is ignored.
 
 			// Image pre-caching
@@ -405,7 +405,7 @@
 				this.images = data.slides;
 				this.duration = duration;
 				this.loops = false;
-				this.live = { category: category, run: data.run, total: null, timer: null, isAsking: false };
+				this.live = { category: category, run: data.run, image: null, total: null, timer: null, isAsking: false };
 				this.$display.addClass('is-live');
 				this.start(data.start);
 			});
@@ -424,8 +424,7 @@
 			clearTimeout(live.timer);
 			live.isAsking = true;
 
-			const image = this.images[this.currentIndex];
-			const showing = this.showing;
+			const image = live.image;
 			const params = Object.assign({ run: live.run, image: image.id }, live.category);
 
 			this.postLive('show', params).then(({ data, refusal }) => {
@@ -439,8 +438,8 @@
 					return;
 				}
 				// Another image is on its way. Showing it reports it.
-				if (showing !== this.showing) {
-					if (live.isShown) {
+				if (image !== live.image) {
+					if (live.image) {
 						this.reportLive();
 					}
 					return;
@@ -474,10 +473,9 @@
 				return;
 			}
 			this.live.total = data.total;
-			this.$liveTotal.toggle(data.total !== null).find('.live-total').text(data.total === null ? '' : data.total);
+			this.$liveTotal.toggle(data.total !== null).find('.live-total').text(data.total);
 
 			// A total that changes is shown for its full time again.
-			this.stopAutoAdvance();
 			if (this.meterRenderer) this.meterRenderer.reset();
 			if (!this.isPaused) {
 				this.startAutoAdvance();
@@ -512,12 +510,13 @@
 		start(from = 0) {
 			const self = this;
 
-			// Pre-load the first image before starting
-			this.preloadImage(this.images[from].url).then(() => {
+			// Pre-load the first image, but start even if it can't be loaded
+			this.preloadImage(this.images[from].url).catch((error) => {
+				console.error('Failed to load first image:', error);
+			}).then(() => {
 				this.isLoading = false;
 				this.isRunning = true;
 				this.isPaused = false;
-				this.currentIndex = from;
 
 				// Show display first
 				this.$display.css('display', 'flex');
@@ -527,19 +526,6 @@
 				this.showImage(from, true);
 
 				// Attempt fullscreen after display is visible
-				setTimeout(function() {
-					self.requestFullscreen();
-				}, 100);
-			}).catch((error) => {
-				console.error('Failed to load first image:', error);
-				// Start anyway
-				this.isLoading = false;
-				this.isRunning = true;
-				this.isPaused = false;
-				this.currentIndex = from;
-				this.$display.css('display', 'flex');
-				this.meterRenderer = this.createMeterRenderer(this.meterType);
-				this.showImage(from, true);
 				setTimeout(function() {
 					self.requestFullscreen();
 				}, 100);
@@ -618,7 +604,7 @@
 			if (this.live) {
 				// The judges' phones keep the old image until this one is on screen.
 				clearTimeout(this.live.timer);
-				this.live.isShown = false;
+				this.live.image = null;
 			}
 
 			// Always wait for image to load before displaying and starting timer
@@ -685,7 +671,7 @@
 			this.$liveTotal.hide();
 			if (this.live) {
 				this.live.total = null;
-				this.live.isShown = true;
+				this.live.image = image;
 				this.$judges.empty();
 				this.reportLive();
 			}
