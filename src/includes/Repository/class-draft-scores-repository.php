@@ -9,8 +9,6 @@ namespace PhotoCompetitionManager\Repository;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
-use function PhotoCompetitionManager\Support\utc_time;
-
 /**
  * One row per judge and image. The scores are apart from the votes, so
  * nothing that reads votes can pick one up. Ballots decides who may save.
@@ -39,39 +37,41 @@ class Draft_Scores_Repository extends Abstract_Repository {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		return false !== $wpdb->query(
 			$wpdb->prepare(
-				"INSERT INTO %i (competition_id, category, judge_id, image_id, score, updated_at)
-				VALUES (%d, %s, %d, %d, NULLIF(%s, ''), %s)
-				ON DUPLICATE KEY UPDATE category = VALUES(category), score = VALUES(score), updated_at = VALUES(updated_at)",
+				"INSERT INTO %i (competition_id, category, judge_id, image_id, score)
+				VALUES (%d, %s, %d, %d, NULLIF(%s, ''))
+				ON DUPLICATE KEY UPDATE category = VALUES(category), score = VALUES(score)",
 				$this->table(),
 				$competition_id,
 				$category,
 				$judge_id,
 				$image_id,
-				(string) $score,
-				utc_time()
+				(string) $score
 			)
 		);
 	}
 
 	/**
-	 * Every judge's draft scores in a category. Cleared ones are left out.
+	 * Judges' draft scores in a category. Cleared ones are left out.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category       Category slug.
+	 * @param int    $judge_id       One judge's only, or 0 for every judge's.
 	 * @return array<int, array<int, int>> Judge ID => image ID => score.
 	 */
-	public function scores_by_judge( int $competition_id, string $category ): array {
+	public function scores_by_judge( int $competition_id, string $category, int $judge_id = 0 ): array {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT judge_id, image_id, score FROM %i WHERE competition_id = %d AND category = %s AND score IS NOT NULL ORDER BY image_id',
+				'SELECT judge_id, image_id, score FROM %i WHERE competition_id = %d AND category = %s AND (%d = 0 OR judge_id = %d) AND score IS NOT NULL ORDER BY image_id',
 				$this->table(),
 				$competition_id,
-				$category
+				$category,
+				$judge_id,
+				$judge_id
 			)
 		);
 

@@ -13,7 +13,6 @@ use PhotoCompetitionManager\Frontend\Archive_Shortcode;
 use PhotoCompetitionManager\Frontend\Image_Permalink;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
-use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Member_Meta;
@@ -224,7 +223,7 @@ class Activator {
 
 		// Per-member settings get their own meta table, so a new one needs no
 		// schema change.
-		if ( $installed < 17 && ! self::add_member_meta_table() ) {
+		if ( $installed < 17 && ! self::add_missing_table( Member_Meta::TABLE ) ) {
 			return;
 		}
 
@@ -236,7 +235,7 @@ class Activator {
 
 		// A judge's scores are saved as they work, apart from the votes, until
 		// they submit their ballot.
-		if ( $installed < 19 && ! self::add_draft_scores_table() ) {
+		if ( $installed < 19 && ! self::add_missing_table( 'photocomp_draft_scores' ) ) {
 			return;
 		}
 
@@ -851,43 +850,25 @@ class Activator {
 	}
 
 	/**
-	 * Add the member meta table.
+	 * Add a table that has come in since the site was installed.
 	 *
 	 * @since 0.7.0
 	 *
+	 * @param string $name Table name, without the site's prefix.
 	 * @return bool False if the table is still missing, so the step runs again.
 	 */
-	private static function add_member_meta_table(): bool {
+	private static function add_missing_table( string $name ): bool {
 		global $wpdb;
 
-		$member_meta = $wpdb->prefix . Member_Meta::TABLE;
+		$table = $wpdb->prefix . $name;
 
 		// Requests run upgrades without activating, so add the table here.
 		// Only when it's missing: DDL ends the running transaction.
-		if ( ! self::table_exists( $member_meta ) ) {
+		if ( ! self::table_exists( $table ) ) {
 			self::create_tables();
 		}
 
-		return self::table_exists( $member_meta );
-	}
-
-	/**
-	 * Add the table of judges' draft scores.
-	 *
-	 * @since 0.7.0
-	 *
-	 * @return bool False if the table is still missing, so the step runs again.
-	 */
-	private static function add_draft_scores_table(): bool {
-		$draft_scores = ( new Draft_Scores_Repository() )->table();
-
-		// Requests run upgrades without activating, so add the table here.
-		// Only when it's missing: DDL ends the running transaction.
-		if ( ! self::table_exists( $draft_scores ) ) {
-			self::create_tables();
-		}
-
-		return self::table_exists( $draft_scores );
+		return self::table_exists( $table );
 	}
 
 	/**
@@ -1648,7 +1629,6 @@ class Activator {
 			judge_id BIGINT UNSIGNED NOT NULL,
 			image_id BIGINT UNSIGNED NOT NULL,
 			score INT NULL,
-			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			KEY competition (competition_id),
 			KEY judge_id (judge_id),

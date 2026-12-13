@@ -96,7 +96,7 @@ class Draft_Ballot_API {
 		$competition = ( new Competitions_Repository() )->find_current_active();
 		$judge       = $competition
 			? $ballots->judge_voter( $competition, (string) $request->get_param( 'judge' ) )
-			: new WP_Error( 'voting_closed', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
+			: Ballots::voting_closed_error();
 
 		$saved = is_wp_error( $judge )
 			? $judge

@@ -366,9 +366,11 @@ final class Ballots {
 	/**
 	 * The error for a category that isn't taking votes.
 	 *
+	 * @since 0.7.0
+	 *
 	 * @return WP_Error
 	 */
-	private static function voting_closed_error(): WP_Error {
+	public static function voting_closed_error(): WP_Error {
 		return new WP_Error( 'voting_closed', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
 	}
 
@@ -472,7 +474,9 @@ final class Ballots {
 	 * @return array<int, int> Image ID => score.
 	 */
 	public function draft( object $competition, string $category, Judge_Voter $judge ): array {
-		return $this->drafts( $competition, $category )[ $judge->judge_id() ] ?? array();
+		$drafts = $this->drafts( $competition, $category, $this->entry_ids( $competition, $category ), $judge->judge_id() );
+
+		return $drafts[ $judge->judge_id() ] ?? array();
 	}
 
 	/**
@@ -485,26 +489,30 @@ final class Ballots {
 	 * @return array{scored: array<int, int>, total: int} Images scored, by judge ID for judges with a draft, and images on the ballot.
 	 */
 	public function draft_progress( object $competition, string $category ): array {
+		$entries = $this->entry_ids( $competition, $category );
+
 		return array(
-			'scored' => array_map( 'count', $this->drafts( $competition, $category ) ),
-			'total'  => count( $this->entry_ids( $competition, $category ) ),
+			'scored' => array_map( 'count', $this->drafts( $competition, $category, $entries ) ),
+			'total'  => count( $entries ),
 		);
 	}
 
 	/**
-	 * Every judge's draft scores that still apply.
+	 * Judges' draft scores that still apply.
 	 *
 	 * @param object $competition Competition row.
 	 * @param string $category    Category slug.
+	 * @param int[]  $entries     IDs of the entries on the ballot.
+	 * @param int    $judge_id    One judge's only, or 0 for every judge's.
 	 * @return array<int, array<int, int>> Judge ID => image ID => score.
 	 */
-	private function drafts( object $competition, string $category ): array {
-		$entries = array_flip( $this->entry_ids( $competition, $category ) );
+	private function drafts( object $competition, string $category, array $entries, int $judge_id = 0 ): array {
+		$entries = array_flip( $entries );
 		$allowed = self::allowed_scores( $competition );
 
 		return array_map(
 			fn( array $scores ) => array_intersect( array_intersect_key( $scores, $entries ), $allowed ),
-			$this->draft_scores->scores_by_judge( (int) $competition->id, $category )
+			$this->draft_scores->scores_by_judge( (int) $competition->id, $category, $judge_id )
 		);
 	}
 }

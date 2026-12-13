@@ -13,6 +13,9 @@ const RETRY = 10000;
 // What the server answers when it refuses a save. Any other error is a failed save.
 const REFUSED = 409;
 
+// Refusals of one image's score. Any other is of the whole ballot.
+const IMAGE_REFUSALS = ['not_on_ballot', 'invalid_score'];
+
 // Each judge's form => its scores not saved yet, by image ID.
 const drafts = new WeakMap();
 
@@ -37,12 +40,26 @@ export function hasUnsavedScores(form) {
 }
 
 /**
+ * Make the element that says whether the judge's scores are saved.
+ *
+ * Every one next to or in the form is kept up to date.
+ *
+ * @return {HTMLElement} The element, empty until something is shown.
+ */
+export function makeDraftStatus() {
+	const status = document.createElement('p');
+	status.className = 'draft-status';
+	status.setAttribute('role', 'status');
+	return status;
+}
+
+/**
  * Save one score to the judge's draft.
  *
  * @param {HTMLFormElement} form  The voting form.
  * @param {string}          image Image ID.
  * @param {string}          score The score, or '' when it was cleared.
- * @return {Promise<{saved?: boolean, refusal?: string}>} Whether it was saved, or why it was refused. Neither if the save failed.
+ * @return {Promise<{saved?: boolean, refusal?: {code: string, message: string}}>} Whether it was saved, or why it was refused. Neither if the save failed.
  */
 async function save(form, image, score) {
 	try {
@@ -57,7 +74,7 @@ async function save(form, image, score) {
 			}),
 		});
 		const answer = await response.json();
-		return response.status === REFUSED ? { refusal: answer.message } : { saved: response.ok && answer.saved };
+		return response.status === REFUSED ? { refusal: answer } : { saved: response.ok && answer.saved };
 	} catch (e) {
 		return {};
 	}
@@ -75,10 +92,7 @@ export function startSavingDraft(form) {
 
 	drafts.set(form, unsaved);
 
-	const status = document.createElement('p');
-	status.className = 'draft-status';
-	status.setAttribute('role', 'status');
-	form.querySelector('.voting-submit').before(status);
+	form.querySelector('.voting-submit').before(makeDraftStatus());
 
 	// The voting gallery's full-screen view has its own status, next to the form.
 	function show(text, failed = false) {
@@ -106,7 +120,10 @@ export function startSavingDraft(form) {
 			const { saved, refusal } = await save(form, image, score);
 			if (refusal) {
 				/* translators: %s: why the scores weren't saved */
-				problem = sprintf(__('Not saved. %s', 'photo-competition-manager'), refusal);
+				problem = sprintf(__('Not saved. %s', 'photo-competition-manager'), refusal.message);
+				if (!IMAGE_REFUSALS.includes(refusal.code)) {
+					break;
+				}
 			} else if (!saved) {
 				problem = __('Not saved, check your connection', 'photo-competition-manager');
 				saveAfter(RETRY);

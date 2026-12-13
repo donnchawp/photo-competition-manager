@@ -130,6 +130,29 @@ describe( 'draft ballot', () => {
 		expect( status() ).toBe( 'Saved' );
 	} );
 
+	it( 'tries one score, not every unsaved one, while the whole ballot is refused', async () => {
+		window.fetch.mockImplementation( () => answer( 409, { code: 'voting_closed', message: 'Voting is not open for this category.' } ) );
+		openPage();
+		score( 1, '5' );
+		score( 2, '4' );
+		await wait( 2000 );
+
+		expect( saves() ).toEqual( [ '1=5' ] );
+		expect( status() ).toBe( 'Not saved. Voting is not open for this category.' );
+		expect( warnsOnLeave() ).toBe( true );
+	} );
+
+	it( 'saves the other scores when one image is refused', async () => {
+		window.fetch.mockImplementationOnce( () => answer( 409, { code: 'not_on_ballot', message: 'This image is no longer in the category.' } ) );
+		openPage();
+		score( 1, '5' );
+		score( 2, '4' );
+		await wait( 2000 );
+
+		expect( saves() ).toEqual( [ '1=5', '2=4' ] );
+		expect( status() ).toBe( 'Not saved. This image is no longer in the category.' );
+	} );
+
 	it( 'saves a score changed again while the first was being saved', async () => {
 		let finish;
 		window.fetch.mockImplementationOnce( () => new Promise( ( resolve ) => {

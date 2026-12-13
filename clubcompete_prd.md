@@ -263,7 +263,7 @@ Admins can upload or replace images for any member directly from the dashboard.
   - id, competition_id, judge_id, token, sent_at, created_at
   - A judge has one row, and so one link, per competition they are chosen for: a unique key on (competition_id, judge_id). Removing the row stops the link working. A judge's votes carry their `judge_id`, with a unique key on (image_id, judge_id) allowing one score per entry.
 - `wp_photocomp_draft_scores`
-  - id, competition_id, category, judge_id, image_id, score, updated_at
+  - id, competition_id, category, judge_id, image_id, score
   - Judges' draft ballots, one row per judge and image: a unique key on (image_id, judge_id). `score` is null once cleared. Apart from the votes, so nothing that counts votes can count a draft.
 
 ---
