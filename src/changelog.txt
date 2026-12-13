@@ -20,6 +20,8 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * The results page shows each image's award beside its score once results are published. The share link doesn't show awards before then
 * **Voting gallery**
   * Judges, and members when several categories take votes at once, can select an image on the voting page to see it full screen and score it there. They move to the previous or next image in the category with the buttons, the left and right arrow keys or a swipe. **Click image to zoom** no longer affects these voters. Members voting in one category at a time see the same page as before
+* **Unsubmitted scores**
+  * The voting page now asks before you leave with scores you haven't submitted, in browsers that support it
 * **Score slideshow**
   * Once every category is done, **Show scores** on Voting Controls plays every image in the competition with its total score, category by category and grade by grade, over and over until you press Escape. It doesn't show positions
   * In an interclub competition each image also shows its club, never the photographer. Other competitions show no names
@@ -46,6 +48,8 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * The Registration confirmed email has a new `{announcement_info}` tag, with the same notice and the member's own link to stop these emails. If you saved your own copy of that email, add the tag to it
   * The Members screen reminds you to tell people you add by hand that they may get these emails
   * The choice is in the member's data export, and the suggested privacy policy text mentions it
+* **Privacy policy**
+  * The suggested privacy policy text now explains how votes cast with the club password are matched to a member. If you've copied the text into your own policy, check **Settings → Privacy → Policy Guide** for the new wording
 * **Fixes**
   * A link tag added with the link button in the email editor, such as `{upload_link}`, no longer gives a broken link starting with `http://http://`
   * A cancelled download of a competition's originals no longer leaves a copy of the ZIP in the uploads folder, where anyone who guessed its address could download it. The update deletes any copy left there
