@@ -1078,6 +1078,25 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Or the older score would be on screen as if the judge had seen the newer
+	 * one, and be cast if voting opened again.
+	 */
+	public function test_a_judge_whose_ballot_is_too_late_is_shown_scores_changed_on_another_device(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+		$_GET['judge']       = $token;
+		$_POST['draft_seen'] = wp_slash( $this->draft_seen( $this->shortcode->render() ) );
+		$this->save_draft( $token, 'colour', '5' );
+		$this->set_open_categories( array() );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+
+		$this->assertStringContainsString( 'Voting is not open for this category.', $html );
+		$this->assertMatchesRegularExpression( '/value="5"\s+checked/', $html );
+	}
+
+	/**
 	 * What a judge's page posts as the saved scores it knows of.
 	 *
 	 * @param string $html The page.

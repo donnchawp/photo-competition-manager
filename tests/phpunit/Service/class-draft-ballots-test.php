@@ -235,6 +235,32 @@ class Draft_Ballots_Test extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_a_ballot_on_screen_can_be_submitted_after_a_reset_deletes_its_draft(): void {
+		list( $one, $two ) = $this->images['colour'];
+		$this->save( $one, '5' );
+		$this->save( $two, '4' );
+		$id = (int) $this->competition->id;
+		$this->assertTrue( ( new Competition_Workflow() )->reset_category( $id, 'colour', true ) );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
+		$this->reload();
+
+		$result = $this->ballots->cast(
+			$this->competition,
+			'colour',
+			$this->judge,
+			array(
+				$one => '5',
+				$two => '4',
+			),
+			array(
+				$one => array( '5' ),
+				$two => array( '4' ),
+			)
+		);
+
+		$this->assertTrue( $result, 'deleted scores are not scores cleared on another device' );
+	}
+
 	public function test_a_save_is_refused_for_an_image_or_score_the_ballot_doesnt_have(): void {
 		$one = $this->images['colour'][0];
 

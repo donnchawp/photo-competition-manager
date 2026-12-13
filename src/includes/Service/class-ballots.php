@@ -292,8 +292,9 @@ final class Ballots {
 	 * A judge's ballot is refused when their draft has a score the page they
 	 * submitted never had, because they changed it on another device since.
 	 *
-	 * Error codes: not_your_category, voting_closed, draft_changed (data:
-	 * scores, the ones posted with the changed ones from the draft),
+	 * Error codes: not_your_category, voting_closed and draft_changed (data
+	 * when the draft changed: scores, the ones posted with the changed ones
+	 * from the draft),
 	 * empty_ballot, incomplete_ballot (data: voted, total), invalid_score,
 	 * already_cast and insert_failed. The message is for the voter, and says
 	 * scores to a judge.
@@ -313,16 +314,19 @@ final class Ballots {
 			return new WP_Error( 'not_your_category', __( 'Your voting link is for another category.', 'photo-competition-manager' ) );
 		}
 
+		// First, or a refused page would come back with the older scores and save them over the newer ones.
+		$changed = null !== $seen && $voter instanceof Judge_Voter ? $this->draft_changed_error( $competition, $category, $voter, $scores, $seen ) : null;
+
 		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
-			return self::voting_closed_error();
+			$closed = self::voting_closed_error();
+			if ( $changed ) {
+				$closed->add_data( $changed->get_error_data() );
+			}
+			return $closed;
 		}
 
-		// First, or the page would come back with the older scores and save them over the newer ones.
-		if ( null !== $seen && $voter instanceof Judge_Voter && ! $this->has_cast( $competition, $category, $voter ) ) {
-			$changed = $this->draft_changed_error( $competition, $category, $voter, $scores, $seen );
-			if ( $changed ) {
-				return $changed;
-			}
+		if ( $changed ) {
+			return $changed;
 		}
 
 		$entries = $this->entry_ids( $competition, $category );
@@ -389,12 +393,22 @@ final class Ballots {
 	 * @return WP_Error|null Null when there are none.
 	 */
 	private function draft_changed_error( object $competition, string $category, Judge_Voter $judge, array $scores, array $seen ): ?WP_Error {
-		$draft   = $this->draft( $competition, $category, $judge );
+		$draft   = $this->draft_scores->scores_by_judge( (int) $competition->id, $category, $judge->judge_id() )[ $judge->judge_id() ] ?? array();
+		$allowed = self::allowed_scores( $competition );
 		$numbers = array();
 		foreach ( $this->workflow->judged_entries( $competition, $category ) as $entry ) {
 			$image_id = (int) $entry->id;
-			$saved    = (string) ( $draft[ $image_id ] ?? '' );
-			$posted   = $scores[ $image_id ] ?? '';
+			// Never saved, or deleted by a reset or a cast ballot. Not the same as cleared, which is null.
+			if ( ! array_key_exists( $image_id, $draft ) ) {
+				continue;
+			}
+
+			$saved  = (string) $draft[ $image_id ];
+			$posted = $scores[ $image_id ] ?? '';
+			// No page shows a score that has left the score list.
+			if ( '' !== $saved && ! self::is_allowed_score( $saved, $allowed ) ) {
+				continue;
+			}
 
 			if ( $saved !== $posted && ! in_array( $saved, $seen[ $image_id ] ?? array( '' ), true ) ) {
 				$scores[ $image_id ] = $saved;

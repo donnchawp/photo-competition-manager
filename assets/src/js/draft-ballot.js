@@ -70,7 +70,8 @@ async function save(form, image, score) {
 	try {
 		const response = await window.fetch(form.dataset.draftUrl, {
 			method: 'POST',
-			credentials: 'omit',
+			// For a site behind a login prompt or a bot check. WordPress ignores its own login without a nonce.
+			credentials: 'same-origin',
 			signal: controller.signal,
 			// So the browser finishes the save if the page closes.
 			keepalive: true,

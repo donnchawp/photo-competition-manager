@@ -51,14 +51,14 @@ class Draft_Scores_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Judges' draft scores in a category. Cleared ones are left out.
+	 * Judges' draft scores in a category. A cleared one is null.
 	 *
 	 * @since 0.7.0
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category       Category slug.
 	 * @param int    $judge_id       One judge's only, or 0 for every judge's.
-	 * @return array<int, array<int, int>> Judge ID => image ID => score.
+	 * @return array<int, array<int, int|null>> Judge ID => image ID => score.
 	 */
 	public function scores_by_judge( int $competition_id, string $category, int $judge_id = 0 ): array {
 		global $wpdb;
@@ -66,7 +66,7 @@ class Draft_Scores_Repository extends Abstract_Repository {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT judge_id, image_id, score FROM %i WHERE competition_id = %d AND category = %s AND (%d = 0 OR judge_id = %d) AND score IS NOT NULL ORDER BY image_id',
+				'SELECT judge_id, image_id, score FROM %i WHERE competition_id = %d AND category = %s AND (%d = 0 OR judge_id = %d) ORDER BY image_id',
 				$this->table(),
 				$competition_id,
 				$category,
@@ -77,7 +77,7 @@ class Draft_Scores_Repository extends Abstract_Repository {
 
 		$scores = array();
 		foreach ( (array) $rows as $row ) {
-			$scores[ (int) $row->judge_id ][ (int) $row->image_id ] = (int) $row->score;
+			$scores[ (int) $row->judge_id ][ (int) $row->image_id ] = null === $row->score ? null : (int) $row->score;
 		}
 
 		return $scores;
