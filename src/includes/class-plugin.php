@@ -102,6 +102,7 @@ class Plugin {
 				( new \PhotoCompetitionManager\API\Member_Visibility_API() )->register_routes();
 				( new \PhotoCompetitionManager\API\Member_Announcements_API() )->register_routes();
 				( new \PhotoCompetitionManager\API\Draft_Ballot_API() )->register_routes();
+				( new \PhotoCompetitionManager\API\Live_Judging_API() )->register_routes();
 			}
 		);
 	}

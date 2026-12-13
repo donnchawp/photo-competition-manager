@@ -5,7 +5,7 @@
  * Reads $data keys: comp_id, category_slug, category_label,
  * total_categories, image_count, prereq_refusal, current_step,
  * steps (keyed by the step number the workflow knows them by; one with a
- * duration and start_label offers a slideshow), open_voting_hint, voting_open_here,
+ * duration and start_label offers a slideshow, and a live one leads the judges), open_voting_hint, voting_open_here,
  * open_voting_url, close_voting_url, reset_panel (HTML, empty when Reset
  * isn't offered).
  *
@@ -81,7 +81,23 @@ $position = 0; // The number shown, which counts only the steps listed.
 								<?php if ( $is_active ) : ?>
 									<div class="step-description"><?php echo esc_html( $step['description'] ); ?></div>
 									<div class="step-actions">
-										<?php if ( 'voting_open' === $step['type'] ) : ?>
+										<?php if ( 'live' === $step['type'] ) : ?>
+											<button type="button" class="button button-primary photo-comp-start-live"
+												data-competition-id="<?php echo esc_attr( $data['comp_id'] ); ?>"
+												data-category="<?php echo esc_attr( $data['category_slug'] ); ?>">
+												<?php echo esc_html( $step['start_label'] ); ?>
+												&#9654;
+											</button>
+											<span class="step-separator">|</span>
+											<label class="step-duration-label">
+												<?php esc_html_e( 'Show each total for:', 'photo-competition-manager' ); ?>
+												<input type="number" class="small-text photo-comp-step-duration" value="<?php echo esc_attr( $step['duration'] ); ?>" min="0" max="120" step="1" />s
+											</label>
+											<span class="step-separator">|</span>
+											<a href="<?php echo esc_url( $data['close_voting_url'] ); ?>" class="button">
+												<?php esc_html_e( 'Close Voting', 'photo-competition-manager' ); ?>
+											</a>
+										<?php elseif ( 'voting_open' === $step['type'] ) : ?>
 											<?php if ( '' !== $data['open_voting_hint'] ) : ?>
 												<button type="button" class="button" disabled title="<?php echo esc_attr( $data['open_voting_hint'] ); ?>">
 													<?php esc_html_e( 'Open Voting', 'photo-competition-manager' ); ?>
@@ -97,7 +113,7 @@ $position = 0; // The number shown, which counts only the steps listed.
 												<?php esc_html_e( 'Close Voting', 'photo-competition-manager' ); ?>
 											</a>
 										<?php endif; ?>
-										<?php if ( isset( $step['duration'] ) ) : ?>
+										<?php if ( isset( $step['duration'] ) && 'live' !== $step['type'] ) : ?>
 											<?php if ( ! $is_slideshow ) : ?>
 												<span class="step-separator">|</span>
 											<?php endif; ?>

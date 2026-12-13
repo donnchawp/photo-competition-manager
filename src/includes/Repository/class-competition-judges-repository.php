@@ -24,7 +24,9 @@ class Competition_Judges_Repository extends Abstract_Repository {
 	/**
 	 * Assign a judge to a competition.
 	 *
-	 * An already-assigned judge keeps their existing token.
+	 * An already-assigned judge keeps their existing token and number. A new
+	 * one gets the number after the highest in the competition, so nobody
+	 * else's changes.
 	 *
 	 * @since 0.4.0
 	 * @param int $competition_id Competition ID.
@@ -45,16 +47,20 @@ class Competition_Judges_Repository extends Abstract_Repository {
 
 		$token = bin2hex( random_bytes( 32 ) );
 
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$highest = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(judge_number) FROM %i WHERE competition_id = %d', $this->table(), $competition_id ) );
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$inserted = $wpdb->insert(
 			$this->table(),
 			array(
 				'competition_id' => $competition_id,
 				'judge_id'       => $judge_id,
+				'judge_number'   => $highest + 1,
 				'token'          => $token,
 				'created_at'     => utc_time(),
 			),
-			array( '%d', '%d', '%s', '%s' )
+			array( '%d', '%d', '%d', '%s', '%s' )
 		);
 
 		if ( false === $inserted ) {
@@ -93,7 +99,7 @@ class Competition_Judges_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Judges assigned to a competition, with their link token and email-sent time.
+	 * Judges assigned to a competition, with their link token, number (judge_number) and email-sent time.
 	 *
 	 * @since 0.4.0
 	 * @param int $competition_id Competition ID.
@@ -105,7 +111,7 @@ class Competition_Judges_Repository extends Abstract_Repository {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT j.*, cj.token, cj.sent_at FROM %i AS cj
+				'SELECT j.*, cj.token, cj.judge_number, cj.sent_at FROM %i AS cj
 				INNER JOIN %i AS j ON j.id = cj.judge_id
 				WHERE cj.competition_id = %d
 				ORDER BY j.name, j.id',
@@ -119,11 +125,25 @@ class Competition_Judges_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * The competitions a judge is assigned to.
+	 *
+	 * @since 0.8.0
+	 * @param int $judge_id Judge ID.
+	 * @return int[] Competition IDs.
+	 */
+	public function competitions_for( int $judge_id ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT competition_id FROM %i WHERE judge_id = %d', $this->table(), $judge_id ) ) );
+	}
+
+	/**
 	 * Find an assignment by its link token.
 	 *
 	 * @since 0.4.0
 	 * @param string $token Raw link token.
-	 * @return object|null Object with competition_id, judge_id, name and email.
+	 * @return object|null Object with competition_id, judge_id, judge_number, name and email.
 	 */
 	public function find_by_token( string $token ): ?object {
 		global $wpdb;
@@ -135,7 +155,7 @@ class Competition_Judges_Repository extends Abstract_Repository {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT cj.competition_id, cj.judge_id, j.name, j.email FROM %i AS cj
+				'SELECT cj.competition_id, cj.judge_id, cj.judge_number, j.name, j.email FROM %i AS cj
 				INNER JOIN %i AS j ON j.id = cj.judge_id
 				WHERE cj.token = %s
 				LIMIT 1',

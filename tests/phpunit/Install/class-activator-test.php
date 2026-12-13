@@ -1060,6 +1060,34 @@ class Activator_Test extends WP_UnitTestCase {
 		$this->assertSame( 19, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
+	/**
+	 * Judges chosen before numbers existed get theirs in the order they were added, in each competition.
+	 */
+	public function test_upgrade_to_21_numbers_each_competitions_judges_in_the_order_they_were_added(): void {
+		global $wpdb;
+		$links  = new Competition_Judges_Repository();
+		$judges = new Judges_Repository();
+		$zoe    = $judges->create( 'Zoe', 'zoe@example.com' );
+		$ann    = $judges->create( 'Ann', 'ann@example.com' );
+		$links->assign( 1, $zoe );
+		$links->assign( 2, $ann );
+		$links->assign( 1, $ann );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET judge_number = 0', $links->table() ) );
+		update_option( 'photo_comp_db_version', 20 );
+
+		Activator::maybe_upgrade();
+
+		$this->assertEquals(
+			array(
+				'Ann' => 2,
+				'Zoe' => 1,
+			),
+			wp_list_pluck( $links->judges_for( 1 ), 'judge_number', 'name' )
+		);
+		$this->assertEquals( array( 'Ann' => 1 ), wp_list_pluck( $links->judges_for( 2 ), 'judge_number', 'name' ) );
+		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
+	}
+
 	public function test_upgrade_to_20_leaves_an_existing_draft_scores_table_alone(): void {
 		$drafts = new Draft_Scores_Repository();
 		$this->assertTrue( $drafts->save( 1, 'colour', 8, 1, 4 ) );

@@ -202,6 +202,7 @@ class Competition_Settings {
 				'click_image_to_zoom' => false, // Whether images are clickable to open full-size in voting form.
 				'ui_type'             => 'default',
 				'several_categories'  => false, // Whether several categories can take votes at once.
+				'live_judging'        => false, // Whether judges score each image as the slideshow shows it. Only when judges score.
 				'give_awards'         => false, // Whether the judges give awards. awards() says which.
 			),
 			'slideshow'       => array(
@@ -568,6 +569,11 @@ class Competition_Settings {
 	public static function validate_type_settings( array $settings ) {
 		if ( isset( $settings['categories'] ) && is_array( $settings['categories'] ) && empty( $settings['categories'] ) ) {
 			return new WP_Error( 'missing_categories', __( 'At least one category is required.', 'photo-competition-manager' ) );
+		}
+
+		// The slideshow leads live judging, and it shows one category.
+		if ( ! empty( $settings['voting']['live_judging'] ) && ! empty( $settings['voting']['several_categories'] ) ) {
+			return new WP_Error( 'live_judging_one_category', __( 'Judges score live one category at a time, so "Judges score live" and "Let several categories take votes at once" can\'t both be on.', 'photo-competition-manager' ) );
 		}
 
 		return self::validate( $settings, false );

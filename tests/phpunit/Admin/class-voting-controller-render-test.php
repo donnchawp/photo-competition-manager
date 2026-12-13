@@ -1133,6 +1133,31 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * Judging live is one step: the slideshow leads it, and Close Voting stays
+	 * beside it for when every image has its scores. The organiser needs to
+	 * know which judge the room sees as which number.
+	 */
+	public function test_render_live_judging_runs_the_slideshow_and_numbers_the_judges(): void {
+		$comp_id  = $this->seed_judged_competition();
+		$settings = json_decode( $this->competitions->find( $comp_id )->settings, true );
+
+		$settings['voting']['live_judging'] = true;
+		$this->assertTrue( $this->competitions->update( $comp_id, array( 'settings' => $settings ) ) );
+
+		$html = $this->render_html();
+
+		$doc = new \DOMDocument();
+		$doc->loadHTML( '<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR );
+		$xpath = new \DOMXPath( $doc );
+		$step  = $xpath->query( '//div[contains(@class, "step-active")]' )->item( 0 );
+		$this->assertNotNull( $step );
+		$this->assertSame( 1, $xpath->query( './/button[contains(@class, "photo-comp-start-live")]', $step )->length );
+		$this->assertStringContainsString( 'Close Voting', $step->textContent );
+		$this->assertSame( 0, $xpath->query( './/button[contains(@class, "photo-comp-continue-step")]', $step )->length );
+		$this->assertMatchesRegularExpression( '/Judge 1: Ann<.*Judge 2: Bob<.*Judge 3: Cat</s', $html );
+	}
+
+	/**
 	 * In a judged competition the judges score on their own links, so the
 	 * workflow steps mustn't tell the club that members are voting (#243).
 	 */

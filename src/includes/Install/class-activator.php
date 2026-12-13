@@ -41,7 +41,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 20;
+	const DB_VERSION = 21;
 
 	/**
 	 * Option holding the installed data version.
@@ -242,6 +242,12 @@ class Activator {
 		// A judge's scores are saved as they work, apart from the votes, until
 		// they submit their ballot.
 		if ( $installed < 20 && ! self::add_missing_table( 'photocomp_draft_scores' ) ) {
+			return;
+		}
+
+		// When judges score live, the room knows each by a number that stays
+		// the same for the whole competition.
+		if ( $installed < 21 && ! self::number_competition_judges() ) {
 			return;
 		}
 
@@ -853,6 +859,43 @@ class Activator {
 		}
 
 		return self::column_exists( $registrations, 'stop_announcements' );
+	}
+
+	/**
+	 * Add the judge number column, and number each competition's judges in
+	 * the order they were added.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return bool False if a judge is still without a number, so the step runs again.
+	 */
+	private static function number_competition_judges(): bool {
+		global $wpdb;
+
+		$assignments = $wpdb->prefix . 'photocomp_competition_judges';
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( ! self::column_exists( $assignments, 'judge_number' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN judge_number SMALLINT UNSIGNED NOT NULL DEFAULT 0', $assignments ) );
+		}
+		if ( ! self::column_exists( $assignments, 'judge_number' ) ) {
+			return false;
+		}
+
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, competition_id, judge_number FROM %i ORDER BY competition_id, id', $assignments ) );
+		$last = array();
+		foreach ( $rows as $row ) {
+			$number                       = (int) $row->judge_number ? (int) $row->judge_number : ( $last[ $row->competition_id ] ?? 0 ) + 1;
+			$last[ $row->competition_id ] = $number;
+
+			if ( ! (int) $row->judge_number && false === $wpdb->update( $assignments, array( 'judge_number' => $number ), array( 'id' => (int) $row->id ), array( '%d' ), array( '%d' ) ) ) {
+				return false;
+			}
+		}
+		// phpcs:enable
+
+		return true;
 	}
 
 	/**
@@ -1596,6 +1639,7 @@ class Activator {
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			competition_id BIGINT UNSIGNED NOT NULL,
 			judge_id BIGINT UNSIGNED NOT NULL,
+			judge_number SMALLINT UNSIGNED NOT NULL DEFAULT 0,
 			token VARCHAR(64) NOT NULL,
 			sent_at DATETIME NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

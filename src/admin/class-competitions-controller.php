@@ -30,6 +30,7 @@ use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Link;
+use PhotoCompetitionManager\Service\Live_Judging;
 use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Service\Upload_Links_On_Open;
@@ -643,6 +644,21 @@ class Competitions_Controller {
 				$this->redirect_with_settings_errors( $this->settings_tab_url( $competition_id ) );
 			}
 
+			// Nor can whether the slideshow leads the judges.
+			if ( $existing_competition
+				&& Live_Judging::enabled( $existing_competition ) !== $settings['voting']['live_judging']
+				&& $this->workflow->has_any_voting_started( $existing_competition )
+			) {
+				add_settings_error(
+					'photo_competition_manager',
+					'live_judging_locked',
+					__( 'Voting has started, so whether judges score live can\'t change. Reset the competition first.', 'photo-competition-manager' ),
+					'error'
+				);
+
+				$this->redirect_with_settings_errors( $this->settings_tab_url( $competition_id ) );
+			}
+
 			// Awards given are kept by award, so the list can't gain or lose any under them.
 			$old_awards = Competition_Settings::awards( $existing_settings );
 			$new_awards = Competition_Settings::awards( $settings );
@@ -735,6 +751,10 @@ class Competitions_Controller {
 		if ( ! $competition || ! Ballots::is_judged( $competition ) ) {
 			$this->queue_notice( 'judges_not_scoring', __( 'Judges aren\'t scoring this competition.', 'photo-competition-manager' ), 'error' );
 			$this->redirect_with_settings_errors( $url );
+		}
+
+		if ( 'update_competition_judges' === $action && ( new Live_Judging( $this->workflow ) )->is_under_way( $competition ) ) {
+			$this->notice_and_redirect( 'photo_competition_manager', Live_Judging::judges_locked_error(), '', '', $url );
 		}
 
 		if ( 'update_competition_judges' === $action ) {
@@ -1318,6 +1338,7 @@ class Competitions_Controller {
 				'scored_by_locked'    => $this->votes->has_votes( (int) $competition->id ),
 				'several'             => Ballots::takes_several_categories( $competition ),
 				'several_locked'      => $this->workflow->has_any_voting_started( $competition ),
+				'live_judging_html'   => $this->render_live_judging_field( Live_Judging::enabled( $competition ), $this->workflow->has_any_voting_started( $competition ) ),
 				'give_awards'         => Awards::enabled( $competition ),
 				'award_list_html'     => $this->render_award_list( $settings, $this->workflow->can_add_or_remove_awards( $competition ) ),
 				'password_value'      => $password_value,

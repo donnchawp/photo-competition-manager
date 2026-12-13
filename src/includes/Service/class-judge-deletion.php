@@ -9,6 +9,8 @@ namespace PhotoCompetitionManager\Service;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
+use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
@@ -50,6 +52,7 @@ class Judge_Deletion {
 
 	/**
 	 * Delete a judge, their assignments, their draft ballots and the log rows about their emails. Their votes are kept.
+	 * Refused while a competition they judge is being judged live.
 	 *
 	 * @param int $judge_id Judge ID.
 	 * @return true|WP_Error
@@ -58,6 +61,13 @@ class Judge_Deletion {
 		$judge = $this->judges->find( $judge_id );
 		if ( ! $judge ) {
 			return new WP_Error( 'missing_judge', __( 'Judge not found.', 'photo-competition-manager' ) );
+		}
+
+		foreach ( ( new Competition_Judges_Repository() )->competitions_for( $judge_id ) as $competition_id ) {
+			$competition = ( new Competitions_Repository() )->find( $competition_id, true );
+			if ( $competition && ( new Live_Judging() )->is_under_way( $competition ) ) {
+				return Live_Judging::judges_locked_error();
+			}
 		}
 
 		// The judge link emails are logged with the address. The record goes last, so a

@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Service;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
@@ -1017,6 +1018,11 @@ class Competition_Workflow {
 			return new WP_Error( 'no_images', __( 'That category has no images to vote on.', 'photo-competition-manager' ) );
 		}
 
+		// They can't be added once it's open.
+		if ( Live_Judging::enabled( $competition ) && ! ( new Competition_Judges_Repository() )->judges_for( (int) $competition->id ) ) {
+			return new WP_Error( 'no_judges', __( 'This competition is judged live, so choose its judges before opening voting.', 'photo-competition-manager' ) );
+		}
+
 		return true;
 	}
 
@@ -1039,7 +1045,8 @@ class Competition_Workflow {
 	 * so there's no slideshow for the room before or during voting: no
 	 * Previewed, and no Slideshow shown. Judges go through the images at their
 	 * own pace, so a judged competition has no Previewed. Its preview can still
-	 * be played, but playing it doesn't move the category on.
+	 * be played, but playing it doesn't move the category on. When judges score
+	 * live, the slideshow is how they score, so there's no Slideshow shown either.
 	 *
 	 * @since 0.7.0
 	 *
@@ -1047,7 +1054,7 @@ class Competition_Workflow {
 	 * @return string[]
 	 */
 	private function skipped_stages( object $competition ): array {
-		if ( Ballots::takes_several_categories( $competition ) ) {
+		if ( Ballots::takes_several_categories( $competition ) || Live_Judging::enabled( $competition ) ) {
 			return array( self::STAGE_PREVIEWED, self::STAGE_SLIDESHOW_SHOWN );
 		}
 
@@ -1203,7 +1210,8 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Close voting on a category, moving it on to critique.
+	 * Close voting on a category, moving it on to critique. When judges score
+	 * live, this makes their scores final, and is refused while any are missing.
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category_slug  Category slug.
@@ -1212,9 +1220,35 @@ class Competition_Workflow {
 	public function close_voting( int $competition_id, string $category_slug ) {
 		return $this->transition(
 			$competition_id,
-			fn( $competition ) => $this->can_close_voting( $competition, $category_slug ),
+			function ( $competition ) use ( $category_slug ) {
+				$allowed = $this->can_close_voting( $competition, $category_slug );
+
+				return true === $allowed ? $this->cast_live_ballots( $competition, array( $category_slug ) ) : $allowed;
+			},
 			fn( array $state ) => $this->with_stage( $state, $category_slug, self::STAGE_CRITIQUE )
 		);
+	}
+
+	/**
+	 * Make the judges' scores final in categories about to close, when they score live.
+	 *
+	 * @param object   $competition Competition row.
+	 * @param string[] $categories  Category slugs.
+	 * @return true|WP_Error See Live_Judging::cast_ballots().
+	 */
+	private function cast_live_ballots( object $competition, array $categories ) {
+		if ( ! Live_Judging::enabled( $competition ) ) {
+			return true;
+		}
+
+		foreach ( $categories as $category_slug ) {
+			$cast = ( new Live_Judging( $this ) )->cast_ballots( $competition, $category_slug );
+			if ( true !== $cast ) {
+				return $cast;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -1477,7 +1511,11 @@ class Competition_Workflow {
 	public function close_competition( int $competition_id ) {
 		$closed = $this->transition(
 			$competition_id,
-			array( $this, 'can_close_competition' ),
+			function ( $competition ) {
+				$allowed = $this->can_close_competition( $competition );
+
+				return true === $allowed ? $this->cast_live_ballots( $competition, $this->categories_accepting_votes( $competition ) ) : $allowed;
+			},
 			function ( array $state, object $competition ) {
 				foreach ( $this->categories_accepting_votes( $competition ) as $category_slug ) {
 					$state = $this->with_stage( $state, $category_slug, self::STAGE_CRITIQUE );

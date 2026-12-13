@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\API\Live_Judging_API;
 use PhotoCompetitionManager\Dependencies;
 
 /**
@@ -390,6 +391,17 @@ class Admin_Screen {
 				'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
 				'nonce'     => wp_create_nonce( 'photo_comp_admin_slideshow' ),
 				'stepNonce' => wp_create_nonce( 'photo_comp_voting_step' ),
+				'restNonce' => wp_create_nonce( 'wp_rest' ),
+				'liveUrls'  => array(
+					'start' => Live_Judging_API::url( 'start' ),
+					'show'  => Live_Judging_API::url( 'show' ),
+					'stop'  => Live_Judging_API::url( 'stop' ),
+				),
+				'strings'   => array(
+					/* translators: %d: the judge's number in the competition */
+					'judge'        => __( 'Judge %d', 'photo-competition-manager' ),
+					'reconnecting' => __( 'No connection. Trying again…', 'photo-competition-manager' ),
+				),
 			)
 		);
 	}

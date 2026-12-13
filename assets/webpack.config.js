@@ -15,5 +15,6 @@ module.exports = {
 		'submission-category': path.resolve(process.cwd(), 'src', 'submission-category.js'),
 		'voting-validation': path.resolve(process.cwd(), 'src', 'js', 'voting-validation.js'),
 		'voting-gallery': path.resolve(process.cwd(), 'src', 'js', 'voting-gallery.js'),
+		'live-judging': path.resolve(process.cwd(), 'src', 'js', 'live-judging.js'),
 	},
 };

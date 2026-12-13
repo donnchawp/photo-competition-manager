@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Frontend;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\API\Draft_Ballot_API;
+use PhotoCompetitionManager\API\Live_Judging_API;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
@@ -22,6 +23,7 @@ use PhotoCompetitionManager\Service\Email_Service;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Voter;
 use PhotoCompetitionManager\Service\Link_Voter;
+use PhotoCompetitionManager\Service\Live_Judging;
 use PhotoCompetitionManager\Service\Named_Voter;
 use PhotoCompetitionManager\Service\Voter;
 use PhotoCompetitionManager\Service\Voting_Link_Service;
@@ -397,7 +399,9 @@ class Voting_Shortcode {
 			return $this->render_outcome( $competition, $outcome, $auth_mode );
 		}
 
-		if ( $this->is_gallery( $competition ) ) {
+		if ( Live_Judging::enabled( $competition ) ) {
+			$this->enqueue_script( 'live-judging' );
+		} elseif ( $this->is_gallery( $competition ) ) {
 			$this->enqueue_script( 'voting-gallery' );
 		}
 
@@ -467,6 +471,10 @@ class Voting_Shortcode {
 			return '<div class="photo-comp-voting">' . $heading . '<p class="notice">' . esc_html__( 'Judges are scoring this competition.', 'photo-competition-manager' ) . '</p></div>';
 		}
 
+		if ( Live_Judging::enabled( $competition ) ) {
+			return '<div class="photo-comp-voting">' . $heading . $this->render_live_judging( $voter, $token, $settings ) . '</div>';
+		}
+
 		$check = '<p><button type="button" class="button photo-comp-redirect-btn" data-redirect-url="' . esc_url( $this->judge_page_url( $token ) ) . '">' . esc_html__( 'Check again', 'photo-competition-manager' ) . '</button></p>';
 
 		// A refused ballot's category stays on screen with the scores as they were entered.
@@ -505,6 +513,44 @@ class Voting_Shortcode {
 		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? $draft, $token, $view );
 		$output = ob_get_clean();
 		return $output ? $output : '';
+	}
+
+	/**
+	 * A judge's page when judging live: empty until live-judging.js fills it
+	 * with the image the slideshow has on screen. It stays open all evening,
+	 * so it's the same whatever category is open, or none.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param Judge_Voter $judge    The judge.
+	 * @param string      $token    The token from their link.
+	 * @param array       $settings Competition settings.
+	 * @return string
+	 */
+	private function render_live_judging( Judge_Voter $judge, string $token, array $settings ): string {
+		ob_start();
+		?>
+		<div class="photo-comp-live-judging"
+			data-judge="<?php echo esc_attr( $token ); ?>"
+			data-judge-url="<?php echo esc_url( Live_Judging_API::url( 'judge' ) ); ?>"
+			data-draft-url="<?php echo esc_url( Draft_Ballot_API::url() ); ?>">
+			<p class="member-info">
+				<?php
+				/* translators: %d: the judge's number in the competition */
+				echo esc_html( sprintf( __( 'You\'re Judge %d', 'photo-competition-manager' ), $judge->number() ) );
+				?>
+			</p>
+			<noscript><p class="notice"><?php esc_html_e( 'Turn on JavaScript in your browser to score here.', 'photo-competition-manager' ); ?></p></noscript>
+			<p class="live-judging-waiting"><?php esc_html_e( 'Waiting for the slideshow', 'photo-competition-manager' ); ?></p>
+			<div class="live-judging-image" hidden>
+				<p class="live-judging-number"></p>
+				<img alt="" />
+				<?php $this->render_vote_selector_control( 'live_score', 'live_score', Competition_Settings::get_voting_config( $settings )['score_matrix'], Competition_Settings::get_voting_ui_type( $settings ), '' ); ?>
+			</div>
+			<p class="live-judging-status" role="status"></p>
+		</div>
+		<?php
+		return (string) ob_get_clean();
 	}
 
 	/**

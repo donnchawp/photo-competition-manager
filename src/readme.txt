@@ -29,7 +29,7 @@ Photo Competition Manager provides everything photography clubs need to run prof
 **Advanced Capabilities**
 
 * **Competition Types** – Run more than one kind of competition, such as the monthly club competition and an annual cup, one at a time. Each type has its own categories, default settings and names for the club's grades. A competition is open to everyone in its type, or only to the entrants you pick
-* **External Judging** – Let invited judges score a competition instead of the members. Judges get a private link, Voting Controls shows who has scored, and each image's total is the sum of the judges' scores
+* **External Judging** – Let invited judges score a competition instead of the members. Judges get a private link, Voting Controls shows who has scored, and each image's total is the sum of the judges' scores. Judges can also score live in front of an audience: the slideshow waits for every judge, then shows each image's total
 * **Interclub Competitions** – Make a type's entrants clubs. Each club enters a panel of images per category with each photographer named, with optional substitutes and a limit per photographer. Admins can disqualify entries and promote substitutes, and the results rank the clubs in each grade
 * **Voting Controls** – Open/close voting by category, manage voter tokens, track submission and voting status per competition
 * **Results Analytics** – View score distributions, voting participation, and competition statistics from the admin dashboard
@@ -119,6 +119,10 @@ Yes. Each competition picks who scores it on its Settings tab:
 = How does external judging work? =
 
 Add the judges on **Competitions → Judges**. They aren't members and get none of the member emails. On the competition's Settings tab, set "Who scores" to Judges and pick its judges. Each judge has a private link, which you can email with the Judge link email or open on the night. A judge scores every image in the open category from the competition's score list, and Voting Controls shows which judges have scored. An image's total is the sum of the judges' scores.
+
+= Can judges score live, in front of an audience? =
+
+Yes. On the competition's Settings tab, turn on "Judges score live" before voting starts. Each judge opens their link on their phone, and you start the slideshow from Voting Controls. Each phone shows the image on screen with its score buttons. The slideshow waits until every judge has scored, then shows the image's total score and moves on. The audience sees who has scored as Judge 1, Judge 2 and so on, never names or individual scores.
 
 = What are competition types? =
 
