@@ -5,7 +5,11 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
 = 0.7.0 (unreleased) =
 * **Before you upgrade**
   * The plugin now requires PHP 8.0 or later. Sites on PHP 7.4 aren't offered the update
-  * The update runs two database upgrades (versions 17 and 18). They add an empty table for settings kept for each member, and a column to the registrations waiting to be finished. They don't change any existing data
+  * The update runs three database upgrades (versions 17 to 19). The first two add an empty table for settings kept for each member, and a column to the registrations waiting to be finished. The third makes the originals already in your media library private. It doesn't move or rename any files
+* **Private originals**
+  * The full-size originals no longer appear in WordPress's public media list, where anyone could find them. Only administrators and editors see them in the Media Library. Anyone who has the exact address of a file can still open it
+  * New uploads are stored under random file names, so a file's address doesn't say whose it is. Files uploaded earlier keep their names
+  * The originals ZIP, the results and votes CSVs and the Submissions screen name each file after its member, category and entry number, such as `jane-doe-colour-123.jpg`
 * **Voting in several categories at once**
   * New setting, **Let several categories take votes at once**, on the competition type form and a competition's Settings tab. It's off by default, so existing competitions work as before. It can't change once a category's voting has started
   * With it on, every category in the competition can take votes at the same time. Members vote from home, so there's no preview or slideshow before or during voting
