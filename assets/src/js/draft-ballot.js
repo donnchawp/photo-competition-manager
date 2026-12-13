@@ -10,6 +10,9 @@ import { getScore } from './ballot-scores';
 const PAUSE = 1000;
 const RETRY = 10000;
 
+// How long to let a save take before it counts as failed, in milliseconds.
+const TIMEOUT = 15000;
+
 // What the server answers when it refuses a save. Any other error is a failed save.
 const REFUSED = 409;
 
@@ -62,10 +65,15 @@ export function makeDraftStatus() {
  * @return {Promise<{saved?: boolean, refusal?: {code: string, message: string}}>} Whether it was saved, or why it was refused. Neither if the save failed.
  */
 async function save(form, image, score) {
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), TIMEOUT);
 	try {
 		const response = await window.fetch(form.dataset.draftUrl, {
 			method: 'POST',
 			credentials: 'omit',
+			signal: controller.signal,
+			// So the browser finishes the save if the page closes.
+			keepalive: true,
 			body: new URLSearchParams({
 				judge: form.dataset.judge,
 				category: form.elements.category.value,
@@ -77,6 +85,8 @@ async function save(form, image, score) {
 		return response.status === REFUSED ? { refusal: answer } : { saved: response.ok && answer.saved };
 	} catch (e) {
 		return {};
+	} finally {
+		clearTimeout(timeout);
 	}
 }
 
@@ -109,6 +119,9 @@ export function startSavingDraft(form) {
 
 	// One at a time, so an image's older score can't arrive after its newer one.
 	async function saveAll() {
+		clearTimeout(timer);
+		timer = null;
+
 		if (saving) {
 			saveAfter(PAUSE);
 			return;
@@ -153,6 +166,14 @@ export function startSavingDraft(form) {
 		const item = e.target.closest('.voting-image-item');
 		if (item) {
 			scoreChanged(item);
+		}
+	});
+
+	// A phone that's locked or switched to another app may never run the timer. No timer means
+	// nothing to save, or only refused scores, which wait for another change.
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'hidden' && timer) {
+			saveAll();
 		}
 	});
 

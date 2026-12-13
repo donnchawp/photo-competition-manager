@@ -50,6 +50,15 @@ function score( image, value, container = document.querySelector( `[data-image-i
 	select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 }
 
+/**
+ * Hide the page, as locking the phone or switching apps does.
+ */
+function hidePage() {
+	const visibility = jest.spyOn( document, 'visibilityState', 'get' ).mockReturnValue( 'hidden' );
+	document.dispatchEvent( new Event( 'visibilitychange' ) );
+	visibility.mockRestore();
+}
+
 const wait = ( ms ) => jest.advanceTimersByTimeAsync( ms );
 const saves = () => window.fetch.mock.calls.map( ( [ , { body } ] ) => `${ body.get( 'image' ) }=${ body.get( 'score' ) }` );
 const status = ( container = document.querySelector( 'form' ) ) => container.querySelector( '.draft-status' ).textContent;
@@ -117,6 +126,7 @@ describe( 'draft ballot', () => {
 		openPage();
 		score( 1, '5' );
 		await wait( 60000 );
+		hidePage();
 
 		expect( saves() ).toEqual( [ '1=5' ] );
 		expect( status() ).toBe( 'Not saved. Voting is not open for this category.' );
@@ -179,6 +189,35 @@ describe( 'draft ballot', () => {
 
 		expect( saves() ).toEqual( [ '2=4' ] );
 		expect( warnsOnLeave() ).toBe( false );
+	} );
+
+	it( 'gives up on a save that hangs, says so and tries again', async () => {
+		window.fetch.mockImplementationOnce( ( url, { signal } ) => new Promise( ( resolve, reject ) => {
+			signal?.addEventListener( 'abort', () => reject( signal.reason ) );
+		} ) );
+		openPage();
+		score( 1, '5' );
+		await wait( 20000 );
+		expect( saves() ).toEqual( [ '1=5' ] );
+		expect( status() ).toBe( 'Not saved, check your connection' );
+
+		await wait( 15000 );
+		expect( saves() ).toEqual( [ '1=5', '1=5' ] );
+		expect( status() ).toBe( 'Saved' );
+	} );
+
+	it( 'saves straight away when the judge locks their phone or switches apps', async () => {
+		openPage();
+		score( 1, '5' );
+		hidePage();
+
+		expect( saves() ).toEqual( [ '1=5' ] );
+		// So the browser finishes the save if it closes the page.
+		expect( window.fetch.mock.calls[ 0 ][ 1 ].keepalive ).toBe( true );
+
+		await wait( 5000 );
+		hidePage();
+		expect( saves() ).toEqual( [ '1=5' ] );
 	} );
 
 	it( 'saves and says so in the full-screen view', async () => {
