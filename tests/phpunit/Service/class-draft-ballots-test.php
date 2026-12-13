@@ -176,6 +176,65 @@ class Draft_Ballots_Test extends WP_UnitTestCase {
 		$this->assertSame( 'voting_closed', $this->refusal( $one, '3' ) );
 	}
 
+	/**
+	 * A page left open on one device doesn't have the scores saved on another
+	 * since, and a ballot can't be changed once it's cast.
+	 *
+	 * @dataProvider scores_changed_on_another_device
+	 *
+	 * @param string   $saved  The first image's score, saved on the other device.
+	 * @param string   $posted Its score on the page being submitted.
+	 * @param string[] $seen   The scores the page knows were saved for it.
+	 * @param bool     $casts  Whether the ballot is cast.
+	 */
+	public function test_a_ballot_is_refused_when_another_device_saved_a_score_the_page_never_had( string $saved, string $posted, array $seen, bool $casts ): void {
+		list( $one, $two ) = $this->images['colour'];
+		$this->save( $one, '5' );
+		$this->save( $one, $saved );
+
+		$result = $this->ballots->cast(
+			$this->competition,
+			'colour',
+			$this->judge,
+			array(
+				$one => $posted,
+				$two => '3',
+			),
+			$seen ? array( $one => $seen ) : array()
+		);
+
+		if ( $casts ) {
+			$this->assertTrue( $result );
+			return;
+		}
+		$this->assertWPError( $result );
+		$this->assertSame( 'draft_changed', $result->get_error_code() );
+		$this->assertSame(
+			array(
+				$one => $saved,
+				$two => '3',
+			),
+			$result->get_error_data()['scores'],
+			'the latest score, and the ones only this page has'
+		);
+		$this->assertFalse( $this->ballots->has_cast( $this->competition, 'colour', $this->judge ) );
+		$this->assertSame( '' === $saved ? array() : array( $one => (int) $saved ), $this->draft(), 'the draft is kept' );
+	}
+
+	/**
+	 * @return array<string, array{string, string, string[], bool}>
+	 */
+	public function scores_changed_on_another_device(): array {
+		return array(
+			'changed'                                 => array( '4', '5', array( '5' ), false ),
+			'cleared'                                 => array( '', '5', array( '5' ), false ),
+			'scored, and the page opened before it'   => array( '4', '5', array(), false ),
+			'changed to what the page has'            => array( '4', '4', array( '5' ), true ),
+			'changed on this page, not saved yet'     => array( '4', '3', array( '4' ), true ),
+			'changed on this page, the answer lost'   => array( '4', '3', array( '5', '4' ), true ),
+		);
+	}
+
 	public function test_a_save_is_refused_for_an_image_or_score_the_ballot_doesnt_have(): void {
 		$one = $this->images['colour'][0];
 

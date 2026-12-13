@@ -97,6 +97,9 @@ async function save(form, image, score) {
  */
 export function startSavingDraft(form) {
 	const unsaved = new Map();
+	// Image ID => the scores the server may have from this page. Submitted with the ballot, so
+	// the server can tell when another device has changed one since.
+	const seen = JSON.parse(form.elements.draft_seen.value);
 	let timer = null;
 	let saving = false;
 
@@ -117,6 +120,50 @@ export function startSavingDraft(form) {
 		timer = setTimeout(saveAll, delay);
 	}
 
+	function setSeen(image, scores) {
+		seen[image] = scores;
+		form.elements.draft_seen.value = JSON.stringify(seen);
+	}
+
+	/**
+	 * Save an image's score as it is now.
+	 *
+	 * @param {string} image Image ID.
+	 * @return {Promise<{problem: string, stop: boolean}>} Why it wasn't saved, or '', and whether the others won't be either.
+	 */
+	async function saveImage(image) {
+		const score = unsaved.get(image);
+		// Until the server answers, it may have this score or the one before.
+		setSeen(image, [...(seen[image] || ['']), score]);
+
+		const { saved, refusal } = await save(form, image, score);
+		if (refusal) {
+			return {
+				/* translators: %s: why the scores weren't saved */
+				problem: sprintf(__('Not saved. %s', 'photo-competition-manager'), refusal.message),
+				stop: !IMAGE_REFUSALS.includes(refusal.code),
+			};
+		}
+		if (!saved) {
+			saveAfter(RETRY);
+			return { problem: __('Not saved, check your connection', 'photo-competition-manager'), stop: true };
+		}
+
+		setSeen(image, [score]);
+		if (unsaved.get(image) === score) {
+			unsaved.delete(image);
+		}
+		return { problem: '', stop: false };
+	}
+
+	function showResult(problem) {
+		if (problem) {
+			show(problem, true);
+		} else if (unsaved.size === 0) {
+			show(__('Saved', 'photo-competition-manager'));
+		}
+	}
+
 	// One at a time, so an image's older score can't arrive after its newer one.
 	async function saveAll() {
 		clearTimeout(timer);
@@ -129,29 +176,28 @@ export function startSavingDraft(form) {
 
 		saving = true;
 		let problem = '';
-		for (const [image, score] of Array.from(unsaved)) {
-			const { saved, refusal } = await save(form, image, score);
-			if (refusal) {
-				/* translators: %s: why the scores weren't saved */
-				problem = sprintf(__('Not saved. %s', 'photo-competition-manager'), refusal.message);
-				if (!IMAGE_REFUSALS.includes(refusal.code)) {
-					break;
-				}
-			} else if (!saved) {
-				problem = __('Not saved, check your connection', 'photo-competition-manager');
-				saveAfter(RETRY);
+		for (const image of Array.from(unsaved.keys())) {
+			// Saved meanwhile, when the page was hidden.
+			if (!unsaved.has(image)) {
+				continue;
+			}
+			const result = await saveImage(image);
+			problem = result.problem || problem;
+			if (result.stop) {
 				break;
-			} else if (unsaved.get(image) === score) {
-				unsaved.delete(image);
 			}
 		}
 		saving = false;
+		showResult(problem);
+	}
 
-		if (problem) {
-			show(problem, true);
-		} else if (unsaved.size === 0) {
-			show(__('Saved', 'photo-competition-manager'));
-		}
+	// All at once, because the page may not live to send a second one.
+	async function saveAllNow() {
+		clearTimeout(timer);
+		timer = null;
+
+		const results = await Promise.all(Array.from(unsaved.keys(), saveImage));
+		showResult(results.map(({ problem }) => problem).find(Boolean));
 	}
 
 	function scoreChanged(item) {
@@ -169,11 +215,11 @@ export function startSavingDraft(form) {
 		}
 	});
 
-	// A phone that's locked or switched to another app may never run the timer. No timer means
-	// nothing to save, or only refused scores, which wait for another change.
+	// A phone that's locked or switched to another app may never run the timer, or the rest of a
+	// save. Neither means nothing to save, or only refused scores, which wait for another change.
 	document.addEventListener('visibilitychange', () => {
-		if (document.visibilityState === 'hidden' && timer) {
-			saveAll();
+		if (document.visibilityState === 'hidden' && (timer || saving)) {
+			saveAllNow();
 		}
 	});
 

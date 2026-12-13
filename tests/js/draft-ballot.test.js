@@ -30,6 +30,7 @@ function openPage( shown = {}, draft = shown ) {
 		<div class="photo-comp-voting">
 			<form class="voting-form voting-gallery" data-draft-url="${ URL }" data-judge="token" data-draft='${ JSON.stringify( draft ) }'>
 				<input type="hidden" name="category" value="colour" />
+				<input type="hidden" name="draft_seen" value='${ JSON.stringify( Object.fromEntries( Object.entries( draft ).map( ( [ id, value ] ) => [ id, [ value ] ] ) ) ) }' />
 				${ items }
 				<div class="voting-submit"><button type="submit">Submit</button></div>
 			</form>
@@ -218,6 +219,44 @@ describe( 'draft ballot', () => {
 		await wait( 5000 );
 		hidePage();
 		expect( saves() ).toEqual( [ '1=5' ] );
+	} );
+
+	it( 'sends every score still waiting when the page is hidden, even with a save running', async () => {
+		let finish;
+		window.fetch.mockImplementationOnce( () => new Promise( ( resolve ) => {
+			finish = () => resolve( { ok: true, status: 200, json: () => Promise.resolve( { saved: true } ) } );
+		} ) );
+		openPage( { 1: '4' } );
+		score( 1, '5' );
+		score( 2, '5' );
+		await wait( 1500 );
+		expect( saves() ).toEqual( [ '1=5' ] );
+		score( 2, '4' );
+
+		hidePage();
+
+		expect( saves() ).toContain( '2=4' );
+		finish();
+		await wait( 5000 );
+		expect( saves() ).not.toContain( '2=5' );
+		expect( status() ).toBe( 'Saved' );
+		expect( warnsOnLeave() ).toBe( false );
+	} );
+
+	it( 'submits what the page knows was saved, so a change on another device shows', async () => {
+		openPage( { 1: '5' } );
+		const seen = () => JSON.parse( document.querySelector( '[name="draft_seen"]' ).value );
+		expect( seen() ).toEqual( { 1: [ '5' ] } );
+
+		score( 2, '4' );
+		await wait( 2000 );
+		expect( seen() ).toEqual( { 1: [ '5' ], 2: [ '4' ] } );
+
+		// The save may have arrived, even though the answer didn't.
+		window.fetch.mockImplementationOnce( () => Promise.reject( new TypeError() ) );
+		score( 1, '4' );
+		await wait( 2000 );
+		expect( seen()[ 1 ] ).toEqual( [ '5', '4' ] );
 	} );
 
 	it( 'saves and says so in the full-screen view', async () => {

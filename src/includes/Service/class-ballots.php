@@ -289,26 +289,40 @@ final class Ballots {
 	 * each score is a whole number in the competition's score matrix, and not
 	 * negative. An unanswered entry (an empty score) isn't scored.
 	 *
-	 * Error codes: not_your_category, voting_closed, empty_ballot,
-	 * incomplete_ballot (data: voted, total), invalid_score, already_cast and
-	 * insert_failed. The message is for the voter, and says scores to a judge.
+	 * A judge's ballot is refused when their draft has a score the page they
+	 * submitted never had, because they changed it on another device since.
+	 *
+	 * Error codes: not_your_category, voting_closed, draft_changed (data:
+	 * scores, the ones posted with the changed ones from the draft),
+	 * empty_ballot, incomplete_ballot (data: voted, total), invalid_score,
+	 * already_cast and insert_failed. The message is for the voter, and says
+	 * scores to a judge.
 	 *
 	 * Casting a judge's ballot deletes their draft of it. A refused ballot
 	 * leaves the draft alone.
 	 *
-	 * @param object                   $competition Competition row.
-	 * @param string                   $category    Category slug.
-	 * @param Voter                    $voter       Who is voting.
-	 * @param array<int|string, mixed> $scores      Image ID => score, as the form posted them.
+	 * @param object                    $competition Competition row.
+	 * @param string                    $category    Category slug.
+	 * @param Voter                     $voter       Who is voting.
+	 * @param array<int|string, mixed>  $scores      Image ID => score, as the form posted them.
+	 * @param array<int, string[]>|null $seen       Image ID => the draft scores a judge's page knows may be saved, or null not to check.
 	 * @return true|WP_Error
 	 */
-	public function cast( object $competition, string $category, Voter $voter, array $scores ) {
+	public function cast( object $competition, string $category, Voter $voter, array $scores, ?array $seen = null ) {
 		if ( ! $voter->may_vote_in( $category ) ) {
 			return new WP_Error( 'not_your_category', __( 'Your voting link is for another category.', 'photo-competition-manager' ) );
 		}
 
 		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
 			return self::voting_closed_error();
+		}
+
+		// First, or the page would come back with the older scores and save them over the newer ones.
+		if ( null !== $seen && $voter instanceof Judge_Voter && ! $this->has_cast( $competition, $category, $voter ) ) {
+			$changed = $this->draft_changed_error( $competition, $category, $voter, $scores, $seen );
+			if ( $changed ) {
+				return $changed;
+			}
 		}
 
 		$entries = $this->entry_ids( $competition, $category );
@@ -361,6 +375,46 @@ final class Ballots {
 		}
 
 		return true;
+	}
+
+	/**
+	 * The error for a judge's ballot when their draft has scores the page they
+	 * submitted never had.
+	 *
+	 * @param object                   $competition Competition row.
+	 * @param string                   $category    Category slug.
+	 * @param Judge_Voter              $judge       The judge.
+	 * @param array<int|string, mixed> $scores      Image ID => score, as the form posted them.
+	 * @param array<int, string[]>     $seen        Image ID => the draft scores the page knows may be saved.
+	 * @return WP_Error|null Null when there are none.
+	 */
+	private function draft_changed_error( object $competition, string $category, Judge_Voter $judge, array $scores, array $seen ): ?WP_Error {
+		$draft   = $this->draft( $competition, $category, $judge );
+		$numbers = array();
+		foreach ( $this->workflow->judged_entries( $competition, $category ) as $entry ) {
+			$image_id = (int) $entry->id;
+			$saved    = (string) ( $draft[ $image_id ] ?? '' );
+			$posted   = $scores[ $image_id ] ?? '';
+
+			if ( $saved !== $posted && ! in_array( $saved, $seen[ $image_id ] ?? array( '' ), true ) ) {
+				$scores[ $image_id ] = $saved;
+				$numbers[]           = '#' . $entry->random_number;
+			}
+		}
+
+		if ( ! $numbers ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'draft_changed',
+			sprintf(
+				/* translators: %s: list of image numbers, e.g. "#4, #7" */
+				__( 'Your scores weren\'t submitted. You changed these on another device after opening this page: %s. The latest scores are shown now. Check them, then submit again.', 'photo-competition-manager' ),
+				implode( ', ', $numbers )
+			),
+			array( 'scores' => $scores )
+		);
 	}
 
 	/**

@@ -241,7 +241,7 @@ class Voting_Shortcode {
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Ballots::cast() accepts only whole-number scores in the matrix.
 		$scores = isset( $_POST['votes'] ) && is_array( $_POST['votes'] ) ? wp_unslash( $_POST['votes'] ) : array();
-		$result = is_wp_error( $voter ) ? $voter : $this->ballots->cast( $competition, $category, $voter, $scores );
+		$result = is_wp_error( $voter ) ? $voter : $this->ballots->cast( $competition, $category, $voter, $scores, $this->posted_draft_seen() );
 
 		if ( true === $result || 'already_cast' === $result->get_error_code() ) {
 			if ( $voter instanceof Named_Voter ) {
@@ -258,8 +258,20 @@ class Voting_Shortcode {
 			'name'     => $name,
 			'password' => $password,
 			'category' => $category,
-			'scores'   => array_filter( $scores, 'is_scalar' ),
+			'scores'   => array_filter( $result->get_error_data()['scores'] ?? $scores, 'is_scalar' ),
 		);
+	}
+
+	/**
+	 * The draft scores a judge's page posts as the ones it knows may be saved.
+	 *
+	 * @return array<int, string[]>|null Image ID => scores, '' for none. Null when the form has no such field.
+	 */
+	private function posted_draft_seen(): ?array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- handle_ballot() checks the nonce. Only compared with saved scores.
+		$seen = isset( $_POST['draft_seen'] ) && is_string( $_POST['draft_seen'] ) ? json_decode( wp_unslash( $_POST['draft_seen'] ), true ) : null;
+
+		return is_array( $seen ) ? array_filter( $seen, 'is_array' ) : null;
 	}
 
 	/**
@@ -787,6 +799,10 @@ class Voting_Shortcode {
 					<?php wp_nonce_field( $view['nonce_action'], 'photo_competition_vote_nonce' ); ?>
 					<?php if ( $view['post_category'] ) : ?>
 						<input type="hidden" name="category" value="<?php echo esc_attr( $category ); ?>" />
+					<?php endif; ?>
+					<?php if ( isset( $view['draft'] ) ) : ?>
+						<?php // Image ID => the saved scores this page knows of, so a change on another device shows. draft-ballot.js keeps it up to date. ?>
+						<input type="hidden" name="draft_seen" value="<?php echo esc_attr( (string) wp_json_encode( (object) array_map( fn( int $score ) => array( (string) $score ), $view['draft'] ) ) ); ?>" />
 					<?php endif; ?>
 
 					<?php $this->render_images_grid( $competition, $images, $filled_in, 'vote_', $settings ); ?>

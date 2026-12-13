@@ -1057,6 +1057,38 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/value="4"\s+checked/', $html );
 	}
 
+	public function test_a_judge_is_shown_scores_changed_on_another_device_and_can_then_submit(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+		$_GET['judge']       = $token;
+		$_POST['draft_seen'] = wp_slash( $this->draft_seen( $this->shortcode->render() ) );
+		$this->save_draft( $token, 'colour', '5' );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+
+		$this->assertSame( 0, $this->vote_count() );
+		$this->assertStringContainsString( 'another device', $html );
+		$this->assertMatchesRegularExpression( '/value="5"\s+checked/', $html );
+
+		// They've seen it now, so whatever they choose is cast.
+		$_POST['draft_seen'] = wp_slash( $this->draft_seen( $html ) );
+		$this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+		$this->assertSame( 1, $this->vote_count() );
+	}
+
+	/**
+	 * What a judge's page posts as the saved scores it knows of.
+	 *
+	 * @param string $html The page.
+	 * @return string
+	 */
+	private function draft_seen( string $html ): string {
+		$this->assertSame( 1, preg_match( '/name="draft_seen" value="([^"]*)"/', $html, $match ) );
+
+		return html_entity_decode( $match[1], ENT_QUOTES );
+	}
+
 	public function test_a_judge_is_told_beforehand_that_submitting_is_final(): void {
 		$_GET['judge'] = $this->make_judged_with_judge();
 		$this->view_page();
