@@ -743,7 +743,11 @@
 	}
 }
 
-/* Judging live: who has scored, along the bottom */
+/* Judging live: who has scored, along the bottom, clear of the image being judged */
+#photo-comp-slideshow-modal.is-live .slideshow-image-container {
+	padding-bottom: 5rem;
+}
+
 .slideshow-judges {
 	position: absolute;
 	bottom: 20px;

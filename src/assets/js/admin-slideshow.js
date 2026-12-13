@@ -406,6 +406,7 @@
 				this.duration = duration;
 				this.loops = false;
 				this.live = { category: category, run: data.run, total: null, timer: null, isAsking: false };
+				this.$display.addClass('is-live');
 				this.start(data.start);
 			});
 		}
@@ -598,6 +599,7 @@
 			clearTimeout(this.live.timer);
 			this.postLive('stop', { run: this.live.run });
 			this.live = null;
+			this.$display.removeClass('is-live');
 			this.$judges.empty();
 			this.$liveTotal.hide();
 		}

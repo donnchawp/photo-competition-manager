@@ -224,7 +224,7 @@ final class Live_Judging {
 	 * @return void
 	 */
 	public function stop( string $run ): void {
-		if ( '' !== $run && $run === self::slide()['run'] ) {
+		if ( '' !== $run && self::slide()['run'] === $run ) {
 			delete_option( self::OPTION );
 		}
 	}
