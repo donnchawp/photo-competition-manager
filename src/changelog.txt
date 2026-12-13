@@ -6,6 +6,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
 * **Before you upgrade**
   * The plugin now requires PHP 8.0 or later. Sites on PHP 7.4 aren't offered the update
   * The update runs three database upgrades (versions 17 to 19). The first two add an empty table for settings kept for each member, and a column to the registrations waiting to be finished. The third makes the originals already in your media library private. It doesn't move or rename any files
+  * If you've used originals from the Media Library in a `[gallery]` on a page or post, they'll stop showing there. Upload separate copies of those photos and use them instead
 * **Private originals**
   * The full-size originals no longer appear in WordPress's public media list, where anyone could find them. Only administrators and editors see them in the Media Library. Anyone who has the exact address of a file can still open it
   * New uploads are stored under random file names, so a file's address doesn't say whose it is. Files uploaded earlier keep their names
