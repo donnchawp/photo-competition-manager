@@ -124,7 +124,7 @@ class Awards_Controller {
 
 		switch ( $this->get_post_string( 'change' ) ) {
 			case 'give':
-				$result = $this->awards->give( $competition_id, $category, $grade, $award, $entry_id, absint( $this->get_post_string( 'replaced_id' ) ) );
+				$result = $this->awards->give( $competition_id, $category, $grade, $award, $entry_id );
 				break;
 			case 'remove':
 				$result = $this->awards->remove( $competition_id, $category, $grade, $award, $entry_id );
@@ -216,6 +216,7 @@ class Awards_Controller {
 		);
 
 		return $selected ? $data + $this->state( $competition, $selected ) + array(
+			'award_names' => Awards::names( $competition ),
 			'regraded'    => $selected['regraded'],
 			'shortlist'   => array_map( fn( array $entry ): array => $this->image( $competition, $entry ), $selected['shortlist'] ),
 			'ajax_url'    => admin_url( 'admin-ajax.php' ),
@@ -229,7 +230,7 @@ class Awards_Controller {
 	 * @param object               $competition Competition row.
 	 * @param array<string, mixed> $group       One of Awards::groups().
 	 * @return array{summary: string, status: string, awards: array<int, string>, progress: string, ready: bool, locked: bool}
-	 *         `summary` is the rendered award slots, and `status` the same in words. `awards` is entry ID => one of Awards::CHOICES.
+	 *         `summary` is the rendered award slots, and `status` the same in words. `awards` is entry ID => the ID of the award it holds.
 	 */
 	private function state( object $competition, array $group ): array {
 		$can_change = $this->workflow->can_change_awards( $competition, $group['regraded'] );
@@ -237,7 +238,7 @@ class Awards_Controller {
 		$held       = array();
 		$status     = array();
 
-		foreach ( Awards::labels() as $award => $label ) {
+		foreach ( Awards::names( $competition ) as $award => $label ) {
 			$entry           = $group['awards'][ $award ];
 			$slots[ $award ] = array(
 				'label' => $label,
@@ -245,7 +246,7 @@ class Awards_Controller {
 			);
 
 			if ( $entry ) {
-				$held[ (int) $entry['image']->id ] = Awards::choice( $award );
+				$held[ (int) $entry['image']->id ] = $award;
 				/* translators: 1: award, e.g. "Gold", 2: image number */
 				$status[] = sprintf( __( '%1$s: image %2$d', 'photo-competition-manager' ), $label, $slots[ $award ]['image']['number'] );
 			}

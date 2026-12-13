@@ -83,7 +83,13 @@ class Type_Settings_Form {
 				'give_awards'         => '1' === $this->get_post_string( 'give_awards' ),
 			)
 		);
-		$settings['slideshow']  = array_merge(
+
+		// Without the list there's nothing to tell "every award removed" from "not on this form".
+		if ( '1' === $this->get_post_string( 'awards_section' ) ) {
+			$settings['voting']['awards'] = Competition_Settings::sanitize_awards( $this->get_post_array( 'awards' ), $current );
+		}
+
+		$settings['slideshow'] = array_merge(
 			$current['slideshow'] ?? array(),
 			array(
 				'progress_meter_type' => $progress_meter_type,
@@ -194,6 +200,7 @@ class Type_Settings_Form {
 				'click_to_zoom'    => (bool) ( $voting['click_image_to_zoom'] ?? false ),
 				'several'          => (bool) ( $voting['several_categories'] ?? false ),
 				'give_awards'      => (bool) ( $voting['give_awards'] ?? false ),
+				'award_list_html'  => $this->render_award_list( array( 'voting' => $voting ) ),
 				'score_matrix_str' => implode( ', ', $voting['score_matrix'] ),
 			)
 		);

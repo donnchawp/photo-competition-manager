@@ -77,6 +77,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 				'id'            => $id,
 				'random_number' => $random_number,
 				'category'      => 'colour',
+				'member_id'     => 0,
 			);
 		}
 		$votes = array(
@@ -102,14 +103,16 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_each_of_a_members_images_in_a_category_gets_its_own_votes_csv_column(): void {
-		// Member 7's images 22 and 21 share their number, so their headers name the file; member 3 has one image.
+		// Jane's images 22 and 21 share number 7, so their headers name the file; number 3 has one image.
+		$jane   = $this->create_member();
 		$images = array();
 		foreach ( array( 22 => 7, 23 => 3, 21 => 7 ) as $id => $random_number ) {
 			$images[] = (object) array(
 				'id'            => $id,
 				'random_number' => $random_number,
 				'category'      => 'colour',
-				'filename'      => 'photo-' . $id . '.jpg',
+				'member_id'     => $jane,
+				'filename'      => 'neutral-' . $id . '.jpg',
 			);
 		}
 		$votes = array(
@@ -122,7 +125,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		$this->assertSame(
 			array(
 				array( 'Category: colour' ),
-				array( 'Voter', 'Image #3', 'Image #7a (photo-21.jpg)', 'Image #7b (photo-22.jpg)' ),
+				array( 'Voter', 'Image #3', 'Image #7a (jane-doe-colour-21.jpg)', 'Image #7b (jane-doe-colour-22.jpg)' ),
 				array( 'Ann', 9, 5, 7 ),
 				array( 'Bob', '', '', 6 ),
 				array( '' ),
@@ -132,14 +135,16 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_a_number_split_in_one_category_has_the_same_columns_in_every_category(): void {
-		// Member 7 has two colour images and one mono image.
+		// Jane has two colour images and one mono image.
+		$jane   = $this->create_member();
 		$images = array();
 		foreach ( array( 21 => 'colour', 22 => 'colour', 23 => 'mono' ) as $id => $category ) {
 			$images[] = (object) array(
 				'id'            => $id,
 				'random_number' => 7,
 				'category'      => $category,
-				'filename'      => 'photo-' . $id . '.jpg',
+				'member_id'     => $jane,
+				'filename'      => 'neutral-' . $id . '.jpg',
 			);
 		}
 		$mono = $this->vote( 23, 8, 'Ann' );
@@ -149,11 +154,11 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		$this->assertSame(
 			array(
 				array( 'Category: colour' ),
-				array( 'Voter', 'Image #7a (photo-21.jpg)', 'Image #7b (photo-22.jpg)' ),
+				array( 'Voter', 'Image #7a (jane-doe-colour-21.jpg)', 'Image #7b (jane-doe-colour-22.jpg)' ),
 				array( 'Ann', 5, 6 ),
 				array( '' ),
 				array( 'Category: mono' ),
-				array( 'Voter', 'Image #7a (photo-23.jpg)', 'Image #7b' ),
+				array( 'Voter', 'Image #7a (jane-doe-mono-23.jpg)', 'Image #7b' ),
 				array( 'Ann', 8, 0 ),
 				array( '' ),
 			),
@@ -172,6 +177,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 			'id'            => 11,
 			'random_number' => 1,
 			'category'      => 'colour',
+			'member_id'     => 0,
 		);
 		$judged = function ( int $judge_id, int $score ): object {
 			$vote           = $this->vote( 11, $score, null );
@@ -208,34 +214,32 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		$zip = new ZipArchive();
 		$this->assertTrue( $zip->open( $zip_path ) );
 		$this->assertSame( 1, $zip->numFiles );
-		$this->assertSame( basename( $full_size ), $zip->getNameIndex( 0 ) );
 		$this->assertSame( filesize( $full_size ), $zip->statIndex( 0 )['size'] );
 		$zip->close();
 	}
 
-	public function test_originals_with_the_same_name_in_different_months_both_go_in_the_zip(): void {
-		$this->competition_id = $this->create_competition();
-		$september            = $this->original_in( '2026/09', 'jane-doe-colour-original.jpg' );
-		$october              = $this->original_in( '2026/10', 'jane-doe-colour-original.jpg' );
+	public function test_the_originals_zip_names_each_file_after_its_entrant_category_and_entry(): void {
+		$this->competition_id = $this->create_competition( 2 );
+		$member_id            = $this->create_member();
+		$entries              = new Entries();
+		$first                = $entries->add( Actor::admin(), $this->competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
+		$second               = $entries->add( Actor::admin(), $this->competition_id, $member_id, 'colour', $this->photo( array( 0, 0, 200 ) ) );
 
-		$zip_path          = ( new Export_Screen() )->build_originals_zip(
-			$this->competition_id,
-			array(
-				11 => $september,
-				12 => $october,
-			)
-		);
+		$zip_path          = ( new Export_Screen() )->build_originals_zip( $this->competition_id, $entries->originals( $this->competition_id ) );
 		$this->tmp_files[] = $zip_path;
 
 		$zip = new ZipArchive();
 		$this->assertTrue( $zip->open( $zip_path ) );
-		$this->assertSame( 2, $zip->numFiles );
+		$this->assertEqualsCanonicalizing(
+			array( "jane-doe-colour-{$first}.jpg", "jane-doe-colour-{$second}.jpg" ),
+			array( $zip->getNameIndex( 0 ), $zip->getNameIndex( 1 ) )
+		);
 		$zip->close();
 	}
 
 	public function test_each_originals_zip_is_a_new_file_outside_uploads_where_the_site_cant_serve_it(): void {
 		$this->competition_id = $this->create_competition();
-		$originals            = array( 11 => $this->original_in( '2026/09', 'jane-doe-colour-original.jpg' ) );
+		$originals            = array( 11 => $this->original( 'original.jpg' ) );
 		$screen               = new Export_Screen();
 
 		$first             = $screen->build_originals_zip( $this->competition_id, $originals );
@@ -254,7 +258,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		// Only this test's cleanup runs at the simulated end of the request; the test case restores the hooks.
 		remove_all_actions( 'shutdown' );
 
-		$zip_path          = ( new Export_Screen() )->build_originals_zip( $this->competition_id, array( 11 => $this->original_in( '2026/09', 'jane-doe-colour-original.jpg' ) ) );
+		$zip_path          = ( new Export_Screen() )->build_originals_zip( $this->competition_id, array( 11 => $this->original( 'original.jpg' ) ) );
 		$this->tmp_files[] = $zip_path;
 		$this->assertFileExists( $zip_path );
 
@@ -268,7 +272,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		$this->competition_id = $this->create_competition();
 		$missing              = wp_upload_dir()['basedir'] . '/2026/09/gone-original.jpg';
 
-		$result = ( new Export_Screen() )->build_originals_zip( $this->competition_id, array( 11 => $missing ) );
+		$result = ( new Export_Screen() )->build_originals_zip( $this->competition_id, array( 11 => array( 'path' => $missing, 'name' => 'gone.jpg' ) ) );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'zip_failed', $result->get_error_code() );
@@ -280,17 +284,17 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		}
 
 		$this->competition_id = $this->create_competition();
-		$locked               = $this->original_in( '2026/09', 'locked-original.jpg' );
-		chmod( $locked, 0 );
+		$locked               = $this->original( 'locked.jpg' );
+		chmod( $locked['path'], 0 );
 
 		try {
-			if ( is_readable( $locked ) ) {
+			if ( is_readable( $locked['path'] ) ) {
 				// Docker Desktop's shared folders on macOS let the owner read a mode-0 file.
 				$this->markTestSkipped( 'This file system ignores file permissions.' );
 			}
 			$result = ( new Export_Screen() )->build_originals_zip( $this->competition_id, array( 11 => $locked ) );
 		} finally {
-			chmod( $locked, 0644 );
+			chmod( $locked['path'], 0644 );
 		}
 
 		$this->assertWPError( $result );
@@ -343,29 +347,32 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * A JPEG at the given place under uploads, removed in tear_down.
+	 * A JPEG in a month folder under uploads, removed in tear_down.
 	 *
-	 * @param string $folder   Month folder under uploads, such as 2026/09.
 	 * @param string $filename File name.
-	 * @return string Path.
+	 * @return array{path: string, name: string} As Entries::originals() gives each original.
 	 */
-	private function original_in( string $folder, string $filename ): string {
-		$directory = wp_upload_dir()['basedir'] . '/' . $folder;
+	private function original( string $filename ): array {
+		$directory = wp_upload_dir()['basedir'] . '/2026/09';
 		wp_mkdir_p( $directory );
 
 		$path              = $directory . '/' . $filename;
 		$this->tmp_files[] = $path;
 		copy( $this->photo( array( 200, 0, 0 ) )['tmp_name'], $path );
 
-		return $path;
+		return array(
+			'path' => $path,
+			'name' => $filename,
+		);
 	}
 
 	/**
 	 * Create a competition with a colour category.
 	 *
+	 * @param int $quota Images each member may enter.
 	 * @return int Competition ID.
 	 */
-	private function create_competition(): int {
+	private function create_competition( int $quota = 1 ): int {
 		return (int) ( new Competitions_Repository() )->create(
 			array(
 				'type_id'    => Type_Fixtures::id(),
@@ -377,7 +384,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 						array(
 							'slug'  => 'colour',
 							'label' => 'Colour',
-							'quota' => 1,
+							'quota' => $quota,
 						),
 					),
 				),

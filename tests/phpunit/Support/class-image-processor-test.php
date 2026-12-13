@@ -43,8 +43,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Delete the originals and thumbnails process() leaves under uploads, so the
-	 * next run gets the same filenames instead of suffixed ones.
+	 * Delete the files process() leaves behind.
 	 */
 	public function tearDown(): void {
 		$this->remove_added_uploads();
@@ -290,7 +289,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		// The image editor warns when the save fails, and the test is about what process() returns.
 		set_error_handler( '__return_true' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_error_handler
-		$result = $this->processor->process( $file, $not_a_directory, 'john-doe-colour.jpg', 'John Doe', array(), array() );
+		$result = $this->processor->process( $file, $not_a_directory, 'John Doe', array(), array() );
 		restore_error_handler();
 
 		$this->assertWPError( $result );
@@ -329,15 +328,14 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		wp_mkdir_p( $directory );
 		$this->directories[] = $directory;
 
-		$result = $this->processor->process( $file, $directory, 'john-doe-colour-1.jpg', 'John Doe', array(), $constraints );
+		$result = $this->processor->process( $file, $directory, 'John Doe', array(), $constraints );
 
 		// Should succeed and return array with filename and attachment_id.
 		$this->assertIsArray( $result );
 		$this->assertArrayHasKey( 'filename', $result );
 		$this->assertArrayHasKey( 'attachment_id', $result );
-		$this->assertEquals( 'john-doe-colour-1.jpg', $result['filename'] );
 		$this->assertIsInt( $result['attachment_id'] );
-		$this->assertFileExists( trailingslashit( $directory ) . 'john-doe-colour-1-thumb.jpg' );
+		$this->assertFileExists( trailingslashit( $directory ) . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 
 		// Verify the processed image exists and is resized.
 		$image_path = trailingslashit( $directory ) . $result['filename'];
@@ -482,7 +480,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 			'error'    => UPLOAD_ERR_OK,
 			'size'     => filesize( $tmp_file ),
 		);
-		$result = $this->processor->process( $file, $directory, 'jane-murphy-colour-1.jpg', 'Jane Murphy', array(), array() );
+		$result = $this->processor->process( $file, $directory, 'Jane Murphy', array(), array() );
 		wp_delete_file( $tmp_file );
 
 		$this->assertIsArray( $result );

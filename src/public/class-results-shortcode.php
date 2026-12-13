@@ -182,7 +182,7 @@ class Results_Shortcode {
 		$name_header   = $interclub ? __( 'Photographer — Club', 'photo-competition-manager' ) : __( 'Member', 'photo-competition-manager' );
 		$club_rankings = $interclub && ! $hide_names ? $this->ranking->rank_clubs( (int) $competition->id, $rankings ) : array();
 		$labels        = new Competition_Labels();
-		$award_labels  = Awards::labels();
+		$award_names   = Awards::names( $competition );
 
 		// The share link works before results are published, when the judges may still be changing their picks.
 		$awards = $this->workflow->results_published( $competition ) ? $this->workflow->awards( $competition ) : array();
@@ -311,7 +311,7 @@ class Results_Shortcode {
 															<td class="member-name" data-label="<?php echo esc_attr( $name_header ); ?>"><?php echo esc_html( $labels->entry_by( $competition, $image, $member ) ); ?></td>
 														<?php endif; ?>
 														<td class="score" data-label="<?php esc_attr_e( 'Score', 'photo-competition-manager' ); ?>"><?php echo esc_html( number_format( $total_score, 0 ) ); ?><?php if ( '' !== $award ) : ?>
-															<span class="photo-comp-award photo-comp-award-<?php echo esc_attr( $award ); ?>"><?php echo esc_html( $award_labels[ $award ] ); ?></span>
+															<span class="photo-comp-award photo-comp-award-<?php echo esc_attr( $award ); ?>"><?php echo esc_html( $award_names[ $award ] ); ?></span>
 														<?php endif; ?></td>
 													</tr>
 												<?php endforeach; ?>

@@ -112,6 +112,21 @@ class Competition_Settings {
 	);
 
 	/**
+	 * The most awards a competition can give in each category and grade. The
+	 * Awards page has a number key for each.
+	 *
+	 * @since 0.7.0
+	 */
+	public const MAX_AWARDS = 10;
+
+	/**
+	 * The longest an award's name can be, in characters.
+	 *
+	 * @since 0.7.0
+	 */
+	public const MAX_AWARD_NAME_LENGTH = 40;
+
+	/**
 	 * Query parameter that carries a competition's share hash.
 	 *
 	 * @since 0.6.0
@@ -187,7 +202,7 @@ class Competition_Settings {
 				'click_image_to_zoom' => false, // Whether images are clickable to open full-size in voting form.
 				'ui_type'             => 'default',
 				'several_categories'  => false, // Whether several categories can take votes at once.
-				'give_awards'         => false, // Whether the judges give Gold, Silver, Bronze and two Honourable Mentions.
+				'give_awards'         => false, // Whether the judges give awards. awards() says which.
 			),
 			'slideshow'       => array(
 				'duration_seconds'    => 10,
@@ -606,6 +621,81 @@ class Competition_Settings {
 		$categories = self::global_settings()['categories'] ?? array();
 
 		return ! empty( $categories ) ? $categories : self::defaults()['categories'];
+	}
+
+	/**
+	 * The awards a competition or type gives in each category and grade, in
+	 * the order they're shown. Two can have the same name, so an award is only
+	 * ever known by its ID, which it keeps when it's renamed.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array<string, mixed> $settings Competition or type settings, parsed or as stored.
+	 * @return array<string, string> Award ID => name. The default awards when the settings list none.
+	 */
+	public static function awards( array $settings ): array {
+		$defaults = self::default_awards();
+		$awards   = array();
+		foreach ( $settings['voting']['awards'] ?? array() as $award ) {
+			$awards[ $award['id'] ] = '' !== $award['name'] ? $award['name'] : $defaults[ $award['id'] ];
+		}
+
+		return $awards ? $awards : $defaults;
+	}
+
+	/**
+	 * The awards given unless a club makes its own list. Awards already saved
+	 * and the badge colours go by these IDs.
+	 *
+	 * @return array<string, string> Award ID => name.
+	 */
+	private static function default_awards(): array {
+		return array(
+			'gold'         => __( 'Gold', 'photo-competition-manager' ),
+			'silver'       => __( 'Silver', 'photo-competition-manager' ),
+			'bronze'       => __( 'Bronze', 'photo-competition-manager' ),
+			'honourable_1' => __( 'Honourable Mention 1', 'photo-competition-manager' ),
+			'honourable_2' => __( 'Honourable Mention 2', 'photo-competition-manager' ),
+		);
+	}
+
+	/**
+	 * Sanitize the list of awards posted from a settings form, to store as the
+	 * `awards` of the voting settings.
+	 *
+	 * An award posted with a blank name is left out. One that isn't on the
+	 * current list is new, and gets an ID no award has had before: Undo on the
+	 * Awards page can still remember one that has since been removed.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array<int|string, mixed> $posted  Posted names, keyed by award ID, or by anything else for a new award.
+	 * @param array<string, mixed>     $current Current settings.
+	 * @return array<int, array{id: string, name: string}> A default award's name is '' until it's renamed, so it's still
+	 *                                                     translated. Empty for the default awards.
+	 */
+	public static function sanitize_awards( array $posted, array $current ): array {
+		$known    = self::awards( $current );
+		$defaults = self::default_awards();
+		$awards   = array();
+
+		foreach ( $posted as $id => $name ) {
+			$name = is_string( $name ) ? trim( mb_substr( sanitize_text_field( $name ), 0, self::MAX_AWARD_NAME_LENGTH ) ) : '';
+			if ( '' === $name ) {
+				continue;
+			}
+
+			if ( ! isset( $known[ $id ] ) ) {
+				$id = 'award_' . bin2hex( random_bytes( 6 ) );
+			}
+
+			$awards[] = array(
+				'id'   => $id,
+				'name' => ( $defaults[ $id ] ?? null ) === $name ? '' : $name,
+			);
+		}
+
+		return array_slice( $awards, 0, self::MAX_AWARDS );
 	}
 
 	/**

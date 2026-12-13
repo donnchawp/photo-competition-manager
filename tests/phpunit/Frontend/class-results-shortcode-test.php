@@ -169,7 +169,16 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 							'quota' => 1,
 						),
 					),
-					'voting'     => array( 'give_awards' => true ),
+					'voting'     => array(
+						'give_awards' => true,
+						// Two with one name, and a name to escape.
+						'awards'      => array(
+							array( 'id' => 'gold', 'name' => '' ),
+							array( 'id' => 'hc_1', 'name' => 'Highly Commended' ),
+							array( 'id' => 'otter', 'name' => 'Otter & <i>Co</i>' ),
+							array( 'id' => 'hc_2', 'name' => 'Highly Commended' ),
+						),
+					),
 				),
 			)
 		);
@@ -178,8 +187,8 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 			$entries[ $score ] = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Scored ' . $score, 'beginner', array( $score ) );
 		}
 		// The judges don't have to follow the scores.
-		foreach ( array( 'gold' => 7, 'silver' => 9, 'bronze' => 8, 'honourable_1' => 5, 'honourable_2' => 6 ) as $award => $score ) {
-			$this->assertTrue( ( new Awards() )->give( $id, 'colour', 'beginner', Awards::choice( $award ), $entries[ $score ] ) );
+		foreach ( array( 'gold' => 7, 'hc_1' => 9, 'otter' => 8, 'hc_2' => 6 ) as $award => $score ) {
+			$this->assertTrue( ( new Awards() )->give( $id, 'colour', 'beginner', $award, $entries[ $score ] ) );
 		}
 		( new Competitions_Repository() )->update_share_hash( $id, 'share-hash' );
 		$_GET['share'] = 'share-hash';
@@ -188,7 +197,7 @@ class Results_Shortcode_Test extends WP_UnitTestCase {
 
 		Workflow_Fixtures::publish_results( $id );
 
-		$this->assertSame( array( '9 Silver', '8 Bronze', '7 Gold', '6 Honourable Mention', '5 Honourable Mention', '4' ), $this->scores( 'awards-night' ) );
+		$this->assertSame( array( '9 Highly Commended', '8 Otter & <i>Co</i>', '7 Gold', '6 Highly Commended', '5', '4' ), $this->scores( 'awards-night' ) );
 
 		$competitions = new Competitions_Repository();
 		$settings     = json_decode( $competitions->find( $id )->settings, true );

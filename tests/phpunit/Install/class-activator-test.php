@@ -1073,6 +1073,40 @@ class Activator_Test extends WP_UnitTestCase {
 		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
+	public function test_upgrade_to_19_makes_only_the_plugins_originals_private(): void {
+		$original = self::factory()->attachment->create_object( 'jane-doe-colour-original.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) );
+		update_post_meta( $original, '_photo_comp_slug', 'spring-show' );
+		$logo = self::factory()->attachment->create_object( 'logo.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) );
+		update_option( 'photo_comp_db_version', 18 );
+
+		Activator::maybe_upgrade();
+
+		$this->assertSame( 'private', get_post_status( $original ) );
+		// Read afresh: a wrongly changed row would otherwise hide behind the cache.
+		clean_post_cache( $logo );
+		$this->assertSame( 'inherit', get_post( $logo )->post_status );
+		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
+	}
+
+	/**
+	 * Otherwise the originals would stay public for good.
+	 */
+	public function test_upgrade_to_19_runs_again_if_it_cannot_update_the_originals(): void {
+		global $wpdb;
+		$original = self::factory()->attachment->create_object( 'jane-doe-colour-original.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) );
+		update_post_meta( $original, '_photo_comp_slug', 'spring-show' );
+		update_option( 'photo_comp_db_version', 18 );
+		$broken = static fn( string $query ): string => 0 === strpos( $query, "UPDATE `{$wpdb->posts}`" ) ? 'UPDATE missing_table SET x = 1' : $query;
+		add_filter( 'query', $broken );
+		$suppress = $wpdb->suppress_errors( true );
+
+		Activator::maybe_upgrade();
+
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', $broken );
+		$this->assertSame( 18, (int) get_option( 'photo_comp_db_version' ) );
+	}
+
 	public function test_upgrade_to_17_deletes_originals_zips_that_cancelled_downloads_left_in_uploads(): void {
 		// The web server may serve uploads, and the old ZIP's name was easy to guess.
 		$folder = wp_upload_dir()['basedir'] . '/photo-competition-manager-temp';

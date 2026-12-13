@@ -794,6 +794,8 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$by_header = array_combine( $rows[0], $rows[1] );
 		$this->assertSame( 'Lee Camera Club', $by_header['Member Name'] );
 		$this->assertSame( 'Ann Murphy', $by_header['Photographer'] );
+		// The same name as in the originals ZIP, which is the club's and never the photographer's.
+		$this->assertSame( "lee-camera-club-colour-{$image_id}.jpg", $by_header['Filename'] );
 	}
 
 	/**

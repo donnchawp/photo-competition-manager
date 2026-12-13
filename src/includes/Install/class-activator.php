@@ -233,6 +233,12 @@ class Activator {
 			return;
 		}
 
+		// Originals were ordinary attachments, which WordPress lists to
+		// anyone through the REST API. New ones are saved as private.
+		if ( $installed < 19 && ! self::make_originals_private() ) {
+			return;
+		}
+
 		// A judge's scores are saved as they work, apart from the votes, until
 		// they submit their ballot.
 		if ( $installed < 20 && ! self::add_missing_table( 'photocomp_draft_scores' ) ) {
@@ -847,6 +853,47 @@ class Activator {
 		}
 
 		return self::column_exists( $registrations, 'stop_announcements' );
+	}
+
+	/**
+	 * Make the originals of existing entries private, as new ones are.
+	 *
+	 * Only attachments the plugin made, which carry its meta. Their files
+	 * aren't moved or renamed. One update rather than a wp_update_post() for
+	 * each: a club can have thousands.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return bool False if the originals can't be read or updated, so the step runs again.
+	 */
+	private static function make_originals_private(): bool {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT p.ID FROM %i p INNER JOIN %i m ON m.post_id = p.ID AND m.meta_key = '_photo_comp_slug' WHERE p.post_type = 'attachment' AND p.post_status = 'inherit'",
+				$wpdb->posts,
+				$wpdb->postmeta
+			)
+		);
+		if ( '' !== $wpdb->last_error ) {
+			return false;
+		}
+
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i p INNER JOIN %i m ON m.post_id = p.ID AND m.meta_key = '_photo_comp_slug' SET p.post_status = 'private' WHERE p.post_type = 'attachment' AND p.post_status = 'inherit'",
+				$wpdb->posts,
+				$wpdb->postmeta
+			)
+		);
+		// phpcs:enable
+
+		wp_cache_delete_multiple( $ids, 'posts' );
+		wp_cache_set_posts_last_changed();
+
+		return false !== $updated;
 	}
 
 	/**

@@ -763,10 +763,10 @@ class Voting_Controller {
 			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ) );
 		}
 
-		// Judges' progress for every category taking votes.
-		foreach ( $open_here as $progress_slug ) {
+		// Not when several categories take votes at once: there would be a panel for each.
+		if ( ! $as_one ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			echo $this->render_judges_progress( $active_competition, $progress_slug );
+			echo $this->render_judges_progress( $active_competition, $open_here[0] ?? '' );
 		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.

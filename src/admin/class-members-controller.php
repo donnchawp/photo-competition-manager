@@ -118,7 +118,7 @@ class Members_Controller {
 
 		wp_enqueue_script(
 			'photo-comp-members-admin',
-			PHOTO_COMPETITION_MANAGER_URL . 'assets/build/admin/members-admin.js',
+			PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-members.js',
 			array(),
 			PHOTO_COMPETITION_MANAGER_VERSION,
 			true

@@ -172,6 +172,7 @@ class Competitions_Controller {
 		}
 
 		$this->enqueue_category_grade_script();
+		$this->enqueue_award_list_script();
 
 		wp_enqueue_script(
 			'photo-comp-admin-confirm',
@@ -640,6 +641,17 @@ class Competitions_Controller {
 				);
 
 				$this->redirect_with_settings_errors( $this->settings_tab_url( $competition_id ) );
+			}
+
+			// Awards given are kept by award, so the list can't gain or lose any under them.
+			$old_awards = Competition_Settings::awards( $existing_settings );
+			$new_awards = Competition_Settings::awards( $settings );
+			if ( $existing_competition && ( array_diff_key( $old_awards, $new_awards ) || array_diff_key( $new_awards, $old_awards ) ) ) {
+				$allowed = $this->workflow->can_add_or_remove_awards( $existing_competition );
+
+				if ( is_wp_error( $allowed ) ) {
+					$this->notice_and_redirect( 'photo_competition_manager', $allowed, '', '', $this->settings_tab_url( $competition_id ) );
+				}
 			}
 
 			$voting_password       = $settings['voting']['password'];
@@ -1307,6 +1319,7 @@ class Competitions_Controller {
 				'several'             => Ballots::takes_several_categories( $competition ),
 				'several_locked'      => $this->workflow->has_any_voting_started( $competition ),
 				'give_awards'         => Awards::enabled( $competition ),
+				'award_list_html'     => $this->render_award_list( $settings, $this->workflow->can_add_or_remove_awards( $competition ) ),
 				'password_value'      => $password_value,
 				'is_legacy_hash'      => $is_legacy_hash,
 				'click_to_zoom'       => $click_to_zoom,

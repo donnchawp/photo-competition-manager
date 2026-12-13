@@ -1116,6 +1116,23 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * When several categories take votes at once there would be a panel for
+	 * each of them, so none is shown.
+	 */
+	public function test_render_judged_voting_in_several_categories_at_once_has_no_progress(): void {
+		$comp_id  = $this->seed_judged_competition();
+		$settings = json_decode( $this->competitions->find( $comp_id )->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$this->assertTrue( $this->competitions->update( $comp_id, array( 'settings' => $settings ) ) );
+
+		$html = $this->render_html();
+
+		$this->assertStringContainsString( 'Lock in votes in every category', $html );
+		$this->assertStringNotContainsString( 'photo-comp-judges-progress', $html );
+	}
+
+	/**
 	 * In a judged competition the judges score on their own links, so the
 	 * workflow steps mustn't tell the club that members are voting (#243).
 	 */

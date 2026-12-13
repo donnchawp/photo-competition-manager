@@ -14,20 +14,13 @@ document.addEventListener( 'DOMContentLoaded', function () {
 		return;
 	}
 
-	const SHORTCUTS = { g: 'gold', s: 'silver', b: 'bronze', h: 'honourable' };
-
 	const summary = app.querySelector( '.photo-comp-awards-summary' );
 	const preview = app.querySelector( '.photo-comp-awards-preview' );
-	const chooser = app.querySelector( '.photo-comp-awards-chooser' );
 	const images = Array.from( app.querySelectorAll( 'button.photo-comp-awards-open' ) );
 
 	// Clicks to save, the first of them being saved now. A click is { entry, award }, { holder, remove } or { undo }.
 	let clicks = [];
 	let previewed = 0;
-
-	function awardButton( within, award ) {
-		return within.querySelector( '[data-award="' + award + '"]' );
-	}
 
 	/**
 	 * Do something to each image's award buttons, on the shortlist and in the preview.
@@ -84,7 +77,10 @@ document.addEventListener( 'DOMContentLoaded', function () {
 	 */
 	function showState( state ) {
 		const hadFocus = summary.contains( document.activeElement );
+		// On a phone the awards scroll sideways.
+		const scrolled = summary.firstElementChild.scrollLeft;
 		summary.innerHTML = state.summary;
+		summary.firstElementChild.scrollLeft = scrolled;
 		if ( hadFocus ) {
 			( summary.querySelector( '[data-undo]:not([disabled])' ) || summary ).focus( { preventScroll: true } );
 		}
@@ -117,23 +113,12 @@ document.addEventListener( 'DOMContentLoaded', function () {
 			return { change: 'remove', award: click.award, entry_id: click.entry };
 		}
 
-		const fields = { change: 'give', award: click.award, entry_id: click.entry };
-		if ( click.replaces ) {
-			fields.replaced_id = click.replaces;
-		}
-		return fields;
+		return { change: 'give', award: click.award, entry_id: click.entry };
 	}
 
 	function saveNext() {
 		showSaving();
 		if ( ! clicks.length ) {
-			return;
-		}
-
-		const fields = requestFor( clicks[ 0 ] );
-		const honourables = summary.querySelectorAll( '[data-slot^="honourable"][data-holder]' );
-		if ( 'give' === fields.change && 'honourable' === fields.award && ! fields.replaced_id && honourables.length > 1 ) {
-			askWhichToReplace( honourables );
 			return;
 		}
 
@@ -148,7 +133,7 @@ document.addEventListener( 'DOMContentLoaded', function () {
 				competition_id: app.dataset.competitionId,
 				category: app.dataset.category,
 				grade: app.dataset.grade,
-			}, fields ) ),
+			}, requestFor( clicks[ 0 ] ) ) ),
 		} )
 			.then( function ( response ) {
 				return response.json();
@@ -185,41 +170,6 @@ document.addEventListener( 'DOMContentLoaded', function () {
 			showSaving();
 		}
 	}
-
-	/**
-	 * Ask which Honourable Mention the click being saved replaces.
-	 *
-	 * @param {NodeList} honourables The two slots.
-	 */
-	function askWhichToReplace( honourables ) {
-		chooser.querySelector( '.photo-comp-awards-chooser-images' ).replaceChildren(
-			...Array.from( honourables ).map( function ( slot ) {
-				const button = document.createElement( 'button' );
-				button.type = 'button';
-				button.className = 'button';
-				button.dataset.replaces = slot.dataset.holder;
-				slot.querySelectorAll( 'img, .photo-comp-awards-slot-number' ).forEach( ( part ) => button.append( part.cloneNode( true ) ) );
-				return button;
-			} )
-		);
-		chooser.showModal();
-	}
-
-	chooser.addEventListener( 'click', function ( e ) {
-		const choice = e.target.closest( '[data-replaces]' );
-		if ( choice ) {
-			clicks[ 0 ].replaces = choice.dataset.replaces;
-			chooser.close();
-		}
-	} );
-
-	// Also fires when the browser closes it, with Escape. Without an answer the click is dropped.
-	chooser.addEventListener( 'close', function () {
-		if ( ! clicks[ 0 ].replaces ) {
-			clicks.shift();
-		}
-		saveNext();
-	} );
 
 	function showImage( index ) {
 		const image = images[ index ];
@@ -284,14 +234,14 @@ document.addEventListener( 'DOMContentLoaded', function () {
 		}
 
 		const step = { ArrowLeft: -1, ArrowRight: 1 }[ e.key ];
-		const award = SHORTCUTS[ e.key.toLowerCase() ];
+		const award = Array.from( image.querySelectorAll( '[data-award]' ) ).find( ( button ) => button.getAttribute( 'aria-keyshortcuts' ) === e.key );
 		if ( step && image === preview ) {
 			e.preventDefault();
 			showImage( previewed + step );
 		} else if ( award && ! e.repeat ) {
 			e.preventDefault();
 			// A disabled button ignores this, so nothing changes once the awards are locked.
-			awardButton( image, award ).click();
+			award.click();
 		}
 	} );
 } );

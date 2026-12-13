@@ -11,14 +11,15 @@
  * many awards are given, active, ready once it has them all). The rest are set only when it has any.
  * $data['category'] and $data['grade']: the selected one's slugs.
  * $data['summary']: the rendered award slots, and $data['status'] (string):
- * the same in words. $data['awards']: entry ID => the choice of award it holds.
+ * the same in words. $data['awards']: entry ID => the ID of the award it holds.
+ * $data['award_names']: award ID => name, in the club's order.
  * $data['locked'] (bool): the awards can't change. $data['regraded'] (bool):
  * they can only because an image's grade was corrected after they were locked.
  * $data['shortlist']: the images to pick from, best first, each with id,
  * number, score, thumb and full ('' when its file is missing).
  * $data['ajax_url'] and $data['ajax_action'].
  *
- * Each image has a button for each award, and the preview has the same four.
+ * Each image has a button for each award, and the preview has the same ones.
  * admin-awards.js saves each click and shows what the server returns.
  *
  * @package PhotoCompetitionManager
@@ -28,17 +29,14 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included inside a method, so these are its locals.
 
-$choices = array(
-	'gold'       => array( __( 'Gold', 'photo-competition-manager' ), '', 'G' ),
-	'silver'     => array( __( 'Silver', 'photo-competition-manager' ), '', 'S' ),
-	'bronze'     => array( __( 'Bronze', 'photo-competition-manager' ), '', 'B' ),
-	'honourable' => array( _x( 'HM', 'short for Honourable Mention', 'photo-competition-manager' ), __( 'HM, Honourable Mention', 'photo-competition-manager' ), 'H' ),
-);
+$award_buttons = static function ( string $held ) use ( $data ): void {
+	$position = 0;
 
-$award_buttons = static function ( string $held ) use ( $choices, $data ): void {
 	echo '<div class="photo-comp-awards-choices" role="group" aria-label="' . esc_attr__( 'Award', 'photo-competition-manager' ) . '">';
-	foreach ( $choices as $choice => list( $text, $name, $key ) ) {
-		echo '<button type="button" class="photo-comp-awards-choice photo-comp-awards-choice-' . esc_attr( $choice ) . '" data-award="' . esc_attr( $choice ) . '" aria-pressed="' . ( $choice === $held ? 'true' : 'false' ) . '" aria-keyshortcuts="' . esc_attr( $key ) . '"' . ( '' !== $name ? ' aria-label="' . esc_attr( $name ) . '"' : '' ) . disabled( $data['locked'], true, false ) . '>' . esc_html( $text ) . '</button>';
+	foreach ( $data['award_names'] as $award => $name ) {
+		// The number key that gives it: 0 is the tenth.
+		$key = ( ++$position ) % 10;
+		echo '<button type="button" class="photo-comp-awards-choice photo-comp-awards-choice-' . esc_attr( $award ) . '" data-award="' . esc_attr( $award ) . '" aria-pressed="' . ( $award === $held ? 'true' : 'false' ) . '" aria-keyshortcuts="' . esc_attr( (string) $key ) . '"' . disabled( $data['locked'], true, false ) . '>' . esc_html( $name ) . '</button>';
 	}
 	echo '</div>';
 };
@@ -69,7 +67,7 @@ if ( $data['regraded'] ) {
 }
 
 if ( ! $data['locked'] ) {
-	echo '<p>' . esc_html__( 'Click an award under an image to give it, and again to take it away. Images without an award have a red line around them. If another image has that award, the two swap awards, or it moves when this image has none. Click an image to see it larger. With an image selected, the keys G, S, B and H give awards too. Changes are saved straight away. A category and grade goes green once it has all its awards.', 'photo-competition-manager' ) . '</p>';
+	echo '<p>' . esc_html__( 'Click an award under an image to give it, and again to take it away. Images without an award have a red line around them. If another image has that award, the two swap awards, or it moves when this image has none. Click an image to see it larger. With an image selected, the number keys give awards too, in the order of the buttons: 1 for the first, 2 for the second, and 0 for the tenth. Changes are saved straight away. A category and grade goes green once it has all its awards.', 'photo-competition-manager' ) . '</p>';
 }
 
 echo '<div class="photo-comp-awards-app" data-ajax-url="' . esc_url( $data['ajax_url'] ) . '" data-action="' . esc_attr( $data['ajax_action'] ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'photo_comp_awards_' . $data['competition_id'] ) ) . '" data-competition-id="' . esc_attr( (string) $data['competition_id'] ) . '" data-category="' . esc_attr( $data['category'] ) . '" data-grade="' . esc_attr( $data['grade'] ) . '" data-failed="' . esc_attr__( 'That change couldn\'t be saved. Check your connection and try again, or reload the page.', 'photo-competition-manager' ) . '">';
@@ -110,12 +108,6 @@ echo '<button type="button" class="photo-comp-awards-preview-previous" data-step
 $award_buttons( '' );
 echo '<button type="button" class="photo-comp-awards-preview-next" data-step="1" aria-label="' . esc_attr__( 'Next image', 'photo-competition-manager' ) . '">&rsaquo;</button>';
 echo '<p class="photo-comp-awards-error" role="alert"></p>';
-echo '</dialog>';
-
-echo '<dialog class="photo-comp-awards-chooser" aria-labelledby="photo-comp-awards-chooser-title">';
-echo '<p id="photo-comp-awards-chooser-title"><strong>' . esc_html__( 'Both Honourable Mentions are given. Which one should this image replace?', 'photo-competition-manager' ) . '</strong></p>';
-echo '<div class="photo-comp-awards-chooser-images"></div>';
-echo '<button type="button" class="button" data-close>' . esc_html__( 'Cancel', 'photo-competition-manager' ) . '</button>';
 echo '</dialog>';
 
 echo '</div></div>';

@@ -26,21 +26,6 @@ use WP_Error;
 class Awards {
 
 	/**
-	 * A category and grade's awards, best first.
-	 */
-	const AWARDS = array( 'gold', 'silver', 'bronze', 'honourable_1', 'honourable_2' );
-
-	/**
-	 * What the judges choose from. The two Honourable Mentions are one choice:
-	 * which of them an image holds means nothing.
-	 */
-	const CHOICES = array( 'gold', 'silver', 'bronze', self::HONOURABLE );
-
-	private const HONOURABLE = 'honourable';
-
-	private const HONOURABLES = array( 'honourable_1', 'honourable_2' );
-
-	/**
 	 * Results ranking.
 	 *
 	 * @var Results_Ranking
@@ -81,32 +66,16 @@ class Awards {
 	}
 
 	/**
-	 * Each award's name.
+	 * The awards a competition gives in each category and grade, in the order
+	 * they're shown. None ranks above another.
 	 *
 	 * @since 0.7.0
 	 *
-	 * @return array<string, string> Award => name.
+	 * @param object $competition Competition row.
+	 * @return array<string, string> Award ID => name.
 	 */
-	public static function labels(): array {
-		return array(
-			'gold'         => __( 'Gold', 'photo-competition-manager' ),
-			'silver'       => __( 'Silver', 'photo-competition-manager' ),
-			'bronze'       => __( 'Bronze', 'photo-competition-manager' ),
-			'honourable_1' => __( 'Honourable Mention', 'photo-competition-manager' ),
-			'honourable_2' => __( 'Honourable Mention', 'photo-competition-manager' ),
-		);
-	}
-
-	/**
-	 * The choice an award is given with.
-	 *
-	 * @since 0.7.0
-	 *
-	 * @param string $award One of AWARDS, or '' for none.
-	 * @return string One of CHOICES, or ''.
-	 */
-	public static function choice( string $award ): string {
-		return in_array( $award, self::HONOURABLES, true ) ? self::HONOURABLE : $award;
+	public static function names( object $competition ): array {
+		return Competition_Settings::awards( Competition_Settings::decode( $competition->settings ) );
 	}
 
 	/**
@@ -127,6 +96,7 @@ class Awards {
 	 */
 	public function groups( object $competition, string $only_category = '' ): array {
 		$groups = array();
+		$names  = self::names( $competition );
 		$given  = $this->workflow->awards( $competition );
 		$locked = $this->workflow->grades_when_awards_locked( $competition );
 
@@ -151,8 +121,8 @@ class Awards {
 					continue;
 				}
 
-				$awards  = array_fill_keys( self::AWARDS, null );
-				$holders = array_fill_keys( self::AWARDS, array() );
+				$awards  = array_fill_keys( array_keys( $names ), null );
+				$holders = array_fill_keys( array_keys( $names ), array() );
 				foreach ( $entries as $index => $entry ) {
 					$entry['award']    = $given[ (int) $entry['image']->id ] ?? '';
 					$entries[ $index ] = $entry;
@@ -167,12 +137,12 @@ class Awards {
 					'grade'     => $grade['slug'],
 					/* translators: 1: category name, 2: grade name */
 					'label'     => sprintf( __( '%1$s: %2$s', 'photo-competition-manager' ), $category['label'], $grade['label'] ),
-					'shortlist' => self::shortlist( $entries ),
+					'shortlist' => self::shortlist( $entries, count( $names ) ),
 					'awards'    => $awards,
 					'holders'   => $holders,
 					'entry_ids' => array_map( static fn( array $entry ): int => (int) $entry['image']->id, $entries ),
 					'given'     => count( array_filter( $awards ) ),
-					'needed'    => min( count( self::AWARDS ), count( $entries ) ),
+					'needed'    => min( count( $names ), count( $entries ) ),
 					'regraded'  => isset( $regraded[ $grade['slug'] ] ),
 				);
 			}
@@ -264,18 +234,17 @@ class Awards {
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category       Category slug.
 	 * @param string $grade          Grade slug.
-	 * @param string $choice         One of CHOICES.
+	 * @param string $award          Award ID.
 	 * @param int    $entry_id       Entry ID.
-	 * @param int    $replaced_id    The entry whose Honourable Mention it takes when both are given.
-	 * @return true|WP_Error 'competition_not_found', 'unknown_award', 'not_shortlisted', 'choose_honourable', 'no_awards', 'awards_locked' or 'awards_changed'.
+	 * @return true|WP_Error 'competition_not_found', 'unknown_award', 'not_shortlisted', 'no_awards', 'awards_locked' or 'awards_changed'.
 	 */
-	public function give( int $competition_id, string $category, string $grade, string $choice, int $entry_id, int $replaced_id = 0 ) {
+	public function give( int $competition_id, string $category, string $grade, string $award, int $entry_id ) {
 		return $this->change(
 			$competition_id,
 			$category,
 			$grade,
-			static function ( array $group ) use ( $choice, $entry_id, $replaced_id ) {
-				if ( ! in_array( $choice, self::CHOICES, true ) ) {
+			static function ( array $group ) use ( $award, $entry_id ) {
+				if ( ! isset( $group['holders'][ $award ] ) ) {
 					return self::unknown_award();
 				}
 
@@ -286,18 +255,8 @@ class Awards {
 
 				$held    = array_map( static fn( array $entry ): int => (int) $entry['image']->id, array_filter( $group['awards'] ) );
 				$current = (string) array_search( $entry_id, $held, true );
-				if ( self::choice( $current ) === $choice ) {
+				if ( $current === $award ) {
 					return array();
-				}
-
-				$award = $choice;
-				if ( self::HONOURABLE === $choice ) {
-					$given = array_intersect_key( $held, array_flip( self::HONOURABLES ) );
-					$free  = array_values( array_diff( self::HONOURABLES, array_keys( $given ) ) );
-					$award = $free[0] ?? (string) array_search( $replaced_id, $given, true );
-					if ( '' === $award ) {
-						return new WP_Error( 'choose_honourable', __( 'Both Honourable Mentions are given. Choose which one to replace.', 'photo-competition-manager' ) );
-					}
 				}
 
 				$changes = array_fill_keys( $group['holders'][ $award ], null );
@@ -320,19 +279,19 @@ class Awards {
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category       Category slug.
 	 * @param string $grade          Grade slug.
-	 * @param string $choice         The award to take away, one of CHOICES.
+	 * @param string $award          ID of the award to take away.
 	 * @param int    $entry_id       Entry ID.
 	 * @return true|WP_Error 'competition_not_found', 'unknown_award', 'no_awards', 'awards_locked' or 'awards_changed'.
 	 */
-	public function remove( int $competition_id, string $category, string $grade, string $choice, int $entry_id ) {
+	public function remove( int $competition_id, string $category, string $grade, string $award, int $entry_id ) {
 		return $this->change(
 			$competition_id,
 			$category,
 			$grade,
-			static function ( array $group ) use ( $choice, $entry_id ) {
-				foreach ( $group['holders'] as $award => $holders ) {
+			static function ( array $group ) use ( $award, $entry_id ) {
+				foreach ( $group['holders'] as $held => $holders ) {
 					if ( in_array( $entry_id, $holders, true ) ) {
-						return self::choice( $award ) === $choice
+						return $held === $award
 							? array( $entry_id => null )
 							: new WP_Error( 'awards_changed', __( 'That image has a different award now. Check the awards and try again.', 'photo-competition-manager' ) );
 					}
@@ -376,10 +335,14 @@ class Awards {
 	public function undoable( object $competition, array $group ): ?array {
 		$undo = $this->workflow->awards_undo( $competition );
 
-		// An image that has left the grade since would take an award with it.
-		return $undo && $undo['category'] === $group['category'] && $undo['grade'] === $group['grade'] && ! array_diff( array_keys( $undo['awards'] ), $group['entry_ids'] )
-			? $undo['awards']
-			: null;
+		if ( ! $undo || $undo['category'] !== $group['category'] || $undo['grade'] !== $group['grade'] ) {
+			return null;
+		}
+
+		// An image that has left the grade since would take an award with it, and an award may have been taken off the list.
+		return array_diff( array_keys( $undo['awards'] ), $group['entry_ids'] ) || array_diff( array_filter( $undo['awards'] ), array_keys( $group['awards'] ) )
+			? null
+			: $undo['awards'];
 	}
 
 	/**
@@ -457,10 +420,11 @@ class Awards {
 	 * first, until there's at least one for each award. Ties are never split.
 	 *
 	 * @param array<int, array{total_score: int}> $entries Entries, highest score first.
+	 * @param int                                 $awards  How many awards there are.
 	 * @return array<int, array{total_score: int}>
 	 */
-	private static function shortlist( array $entries ): array {
-		$last = $entries[ count( self::AWARDS ) - 1 ] ?? end( $entries );
+	private static function shortlist( array $entries, int $awards ): array {
+		$last = $entries[ $awards - 1 ] ?? end( $entries );
 
 		return array_values( array_filter( $entries, static fn( array $entry ): bool => $entry['total_score'] >= $last['total_score'] ) );
 	}

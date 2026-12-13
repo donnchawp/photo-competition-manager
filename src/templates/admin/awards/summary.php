@@ -1,6 +1,6 @@
 <?php
 /**
- * The Awards page's summary: the five award slots, how many are given, and
+ * The Awards page's summary: a slot for each award, how many are given, and
  * Undo. Rendered with the page, and again after each change.
  *
  * Reads $data['slots']: award => its label and the image that holds it (id,
@@ -10,8 +10,6 @@
  *
  * @package PhotoCompetitionManager
  */
-
-use PhotoCompetitionManager\Service\Awards;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -28,14 +26,12 @@ foreach ( $data['slots'] as $award => $slot ) {
 	}
 	echo '</span>';
 	echo '<span class="photo-comp-awards-slot-text"><span class="photo-comp-award photo-comp-award-' . esc_attr( $award ) . '">';
-	// The buttons under the images say HM too.
-	echo Awards::choice( $award ) === $award ? esc_html( $slot['label'] ) : '<span aria-hidden="true">' . esc_html_x( 'HM', 'short for Honourable Mention', 'photo-competition-manager' ) . '</span><span class="screen-reader-text">' . esc_html( $slot['label'] ) . '</span>';
-	echo '</span> ';
+	echo esc_html( $slot['label'] ) . '</span> ';
 	/* translators: %d: image number */
 	echo '<span class="photo-comp-awards-slot-number">' . esc_html( $image ? sprintf( __( 'Image %d', 'photo-competition-manager' ), $image['number'] ) : __( 'Empty', 'photo-competition-manager' ) ) . '</span></span>';
 	if ( $image && '' === $data['locked'] ) {
 		/* translators: 1: award, e.g. "Gold", 2: image number */
-		echo '<button type="button" class="photo-comp-awards-remove" data-remove="' . esc_attr( Awards::choice( $award ) ) . '" aria-label="' . esc_attr( sprintf( __( 'Remove %1$s from image %2$d', 'photo-competition-manager' ), $slot['label'], $image['number'] ) ) . '">&times;</button>';
+		echo '<button type="button" class="photo-comp-awards-remove" data-remove="' . esc_attr( $award ) . '" aria-label="' . esc_attr( sprintf( __( 'Remove %1$s from image %2$d', 'photo-competition-manager' ), $slot['label'], $image['number'] ) ) . '">&times;</button>';
 	}
 	echo '</li>';
 }

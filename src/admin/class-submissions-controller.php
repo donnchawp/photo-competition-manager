@@ -851,7 +851,7 @@ class Submissions_Controller {
 				'category'             => $submission->category,
 				'full_url'             => $urls['full'],
 				'thumb_url'            => $thumb_url,
-				'filename'             => $submission->filename,
+				'filename'             => Entries::readable_filename( $submission, $member_map[ $submission->member_id ] ?? null ),
 				'random_number'        => $submission->random_number,
 				'total_score'          => $total_score,
 				'vote_count'           => $vote_count,

@@ -279,8 +279,8 @@ class Export_Screen {
 	 * Columns are aligned across all categories using the entries' random_number: a member's one
 	 * number, or in an interclub competition each image's number within its category. A number
 	 * with more than one image in a category gets a column per image (Image #7a, Image #7b),
-	 * in image ID order, and each category's header names the file in those columns. If a
-	 * column has no entry in a category, it shows 0 for all voters.
+	 * in image ID order, and each category's header names the file in those columns, as the
+	 * originals ZIP does. If a column has no entry in a category, it shows 0 for all voters.
 	 * Votes for entries that no longer exist are left out.
 	 *
 	 * @since 0.4.0
@@ -293,6 +293,7 @@ class Export_Screen {
 		// Each image is filed under its category and number, in image ID order. A member enters
 		// every image under their one number, so a number can hold more than one image in a category.
 		usort( $images, static fn( $a, $b ) => (int) $a->id <=> (int) $b->id );
+		$members          = $this->members_repository->find_many( array_column( $images, 'member_id' ) );
 		$image_ids_by_cat = array(); // category => random_number => image IDs.
 		$filename_by_id   = array(); // image_id => filename, for the images still entered.
 		$widths           = array(); // random_number => columns: its most images in one category.
@@ -300,7 +301,7 @@ class Export_Screen {
 			$random_number = (int) $image->random_number;
 
 			$image_ids_by_cat[ $image->category ][ $random_number ][] = (int) $image->id;
-			$filename_by_id[ (int) $image->id ]                       = (string) ( $image->filename ?? '' );
+			$filename_by_id[ (int) $image->id ]                       = Entries::readable_filename( $image, $members[ (int) $image->member_id ] ?? null );
 			$widths[ $random_number ]                                 = max( $widths[ $random_number ] ?? 0, count( $image_ids_by_cat[ $image->category ][ $random_number ] ) );
 		}
 		ksort( $widths, SORT_NUMERIC );
@@ -546,9 +547,10 @@ class Export_Screen {
 	 * Build a ZIP of a competition's originals at the size they were uploaded.
 	 *
 	 * @since 0.4.0
+	 * @since 0.7.0 Takes each original's name in the ZIP with its path.
 	 *
-	 * @param int                $competition_id Competition ID, which starts the temporary file's name.
-	 * @param array<int, string> $originals      Original file paths, from Entries::originals().
+	 * @param int                                           $competition_id Competition ID, which starts the temporary file's name.
+	 * @param array<int, array{path: string, name: string}> $originals      The originals, from Entries::originals().
 	 * @return string|WP_Error Path of the ZIP file, deleted when the request ends.
 	 */
 	public function build_originals_zip( int $competition_id, array $originals ) {
@@ -569,17 +571,9 @@ class Export_Screen {
 			return new WP_Error( 'zip_failed', __( 'Could not create ZIP file.', 'photo-competition-manager' ) );
 		}
 
-		// Add each original to the ZIP. Originals live in month folders, so two can share a name.
-		$names = array();
-		foreach ( $originals as $attachment_id => $file_path ) {
-			$name = basename( $file_path );
-			if ( isset( $names[ $name ] ) ) {
-				$name = $attachment_id . '-' . $name;
-			}
-			$names[ $name ] = true;
-
+		foreach ( $originals as $original ) {
 			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false is handled below.
-			if ( ! @$zip->addFile( $file_path, $name ) ) {
+			if ( ! @$zip->addFile( $original['path'], $original['name'] ) ) {
 				$zip->close();
 				return new WP_Error( 'zip_failed', __( 'Could not create ZIP file.', 'photo-competition-manager' ) );
 			}

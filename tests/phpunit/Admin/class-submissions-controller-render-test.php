@@ -141,11 +141,12 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		}
 
 		// Normalize non-deterministic auto-increment image (submission) IDs,
-		// scoped to the row checkbox value and the status buttons' names.
+		// scoped to the row checkbox value, the status buttons' names and the file names.
 		foreach ( $image_ids as $id ) {
 			$id_pattern = preg_quote( (string) $id, '/' );
 			$html       = preg_replace( '/name="image_ids\[\]" value="' . $id_pattern . '"/', 'name="image_ids[]" value="ID"', $html );
 			$html       = preg_replace( '/name="entry_status\[' . $id_pattern . '\]"/', 'name="entry_status[ID]"', $html );
+			$html       = preg_replace( '/-' . $id_pattern . '\.jpg/', '-ID.jpg', $html );
 		}
 
 		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
@@ -806,7 +807,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'ada-photo.jpg', $html );
+		$this->assertStringContainsString( 'ada-lovelace-colour-', $html );
 		$this->assertStringNotContainsString( 'token=', $html );
 	}
 }

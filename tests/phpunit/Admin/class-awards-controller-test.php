@@ -82,7 +82,7 @@ class Awards_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 2, $this->count_matching( $html, self::CARD ) );
 		$this->assertSame( 1, $this->count_matching( $html, '(' . self::CARD . ')[1][@data-entry="' . $this->entries[0] . '"]' ) );
-		$this->assertSame( 4, $this->count_matching( $html, $this->card( $this->entries[0] ) . '//button[@data-award]' ) );
+		$this->assertSame( 5, $this->count_matching( $html, $this->card( $this->entries[0] ) . '//button[@data-award]' ) );
 		$this->assertSame( 5, $this->count_matching( $html, self::SLOT ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//a[contains(., "Colour: Beginner (0/2)")]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//a[contains(., "Colour: Advanced (0/1)")]' ) );
@@ -103,11 +103,30 @@ class Awards_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 1, $this->count_matching( $html, self::CARD . '//button[@aria-pressed="true"]' ) );
 	}
 
-	public function test_an_honourable_mention_is_the_same_choice_whichever_of_the_two_it_is(): void {
-		$this->change( 'give', $this->entries[0], array( 'award' => 'honourable' ) );
-		$state = $this->change( 'give', $this->entries[1], array( 'award' => 'honourable' ) )['data'];
+	/**
+	 * Each image has a button and each award a slot, in the club's order and
+	 * told apart by ID, as two awards can share a name. The number keys press
+	 * the buttons, the tenth with 0.
+	 */
+	public function test_the_page_gives_the_awards_on_the_competitions_own_list(): void {
+		$settings = $this->settings( true );
+		for ( $n = 1; $n <= 10; $n++ ) {
+			$settings['voting']['awards'][] = array(
+				'id'   => 'award_' . $n,
+				'name' => $n > 8 ? 'Highly <i>Commended</i>' : 'Bird ' . $n,
+			);
+		}
+		( new Competitions_Repository() )->update( $this->competition_id, array( 'settings' => $settings ) );
 
-		$this->assertSame( array_fill_keys( $this->entries, 'honourable' ), $state['awards'] );
+		$state = $this->change( 'give', $this->entries[0], array( 'award' => 'award_10' ) )['data'];
+		$this->assertSame( array( $this->entries[0] => 'award_10' ), $state['awards'] );
+		$this->assertSame( 'Highly <i>Commended</i>: image ' . $this->image_number( $this->entries[0] ), $state['status'] );
+
+		$html = $this->render_page();
+		$this->assertSame( 10, $this->count_matching( $html, self::SLOT ) );
+		$this->assertSame( 1, $this->count_matching( $html, $this->slot( 'award_10', $this->entries[0] ) . '[contains(., "Highly <i>Commended</i>")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $this->card( $this->entries[0] ) . '//button[@data-award="award_10"][@aria-pressed="true"][@aria-keyshortcuts="0"][.="Highly <i>Commended</i>"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $this->card( $this->entries[0] ) . '//button[@data-award="award_9"][@aria-pressed="false"][@aria-keyshortcuts="9"]' ) );
 	}
 
 	public function test_an_award_is_removed_and_the_removal_undone_from_the_page(): void {
@@ -304,6 +323,16 @@ class Awards_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	private function awards_given(): array {
 		return ( new Competition_Workflow() )->awards( ( new Competitions_Repository() )->find( $this->competition_id ) );
+	}
+
+	/**
+	 * The number an image is shown with.
+	 *
+	 * @param int $entry_id Entry ID.
+	 * @return int
+	 */
+	private function image_number( int $entry_id ): int {
+		return (int) ( new Images_Repository() )->find( $entry_id )->random_number;
 	}
 
 	/**

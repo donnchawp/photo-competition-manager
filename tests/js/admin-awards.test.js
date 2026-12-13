@@ -13,10 +13,9 @@ HTMLDialogElement.prototype.close = function () {
 	this.dispatchEvent( new Event( 'close' ) );
 };
 
-const CHOICES = [ 'gold', 'silver', 'bronze', 'honourable' ];
-const SLOTS = [ 'gold', 'silver', 'bronze', 'honourable_1', 'honourable_2' ];
+const AWARDS = [ 'gold', 'silver', 'bronze', 'honourable_1', 'honourable_2', 'otter', 'badger', 'fox', 'hare', 'wren' ];
 
-const choices = () => `<div>${ CHOICES.map( ( choice ) => `<button type="button" data-award="${ choice }" aria-pressed="false">${ choice }</button>` ).join( '' ) }</div>`;
+const choices = () => `<div>${ AWARDS.map( ( award, index ) => `<button type="button" data-award="${ award }" aria-pressed="false" aria-keyshortcuts="${ ( index + 1 ) % 10 }">${ award }</button>` ).join( '' ) }</div>`;
 
 /**
  * What the server renders and returns for some awards.
@@ -29,10 +28,10 @@ function state( slots, locked = false ) {
 	const given = Object.keys( slots ).length;
 	const awards = {};
 	Object.entries( slots ).forEach( ( [ slot, id ] ) => {
-		awards[ id ] = slot.replace( /_\d$/, '' );
+		awards[ id ] = slot;
 	} );
 	return {
-		summary: `<ul>${ SLOTS.map( ( slot ) =>
+		summary: `<ul>${ AWARDS.map( ( slot ) =>
 			slots[ slot ]
 				? `<li data-slot="${ slot }" data-holder="${ slots[ slot ] }"><span class="photo-comp-awards-slot-number">Image ${ slots[ slot ] }</span><button type="button" data-remove="${ awards[ slots[ slot ] ] }">x</button></li>`
 				: `<li data-slot="${ slot }"><span>Empty</span></li>`
@@ -74,16 +73,15 @@ function renderPage( slots = {} ) {
 				<button type="button" data-step="-1">Previous</button>${ choices() }<button type="button" data-step="1">Next</button>
 				<p class="photo-comp-awards-error"></p>
 			</dialog>
-			<dialog class="photo-comp-awards-chooser"><div class="photo-comp-awards-chooser-images"></div><button type="button" data-close>Cancel</button></dialog>
 		</div>
 		<input type="text" id="elsewhere" />`;
 
 	requests = [];
 	// Each request waits until the test answers it.
 	window.fetch = jest.fn( ( url, options ) => new Promise( ( resolve, reject ) => {
-		const { change, award, entry_id: entryId, replaced_id: replacedId } = Object.fromEntries( options.body );
+		const { change, award, entry_id: entryId } = Object.fromEntries( options.body );
 		requests.push( {
-			sent: [ change, award, entryId, replacedId ].filter( ( value ) => value !== undefined ),
+			sent: [ change, award, entryId ].filter( ( value ) => value !== undefined ),
 			answer: ( success, data ) => settle( resolve( { json: () => Promise.resolve( { success, data } ) } ) ),
 			answerWith: ( json ) => settle( resolve( { json } ) ),
 			drop: () => settle( reject( new TypeError( 'Failed to fetch' ) ) ),
@@ -97,7 +95,6 @@ const sent = () => requests.map( ( request ) => request.sent );
 const last = () => requests[ requests.length - 1 ];
 const card = ( id ) => document.querySelector( `li[data-entry="${ id }"]` );
 const preview = () => document.querySelector( '.photo-comp-awards-preview' );
-const chooser = () => document.querySelector( '.photo-comp-awards-chooser' );
 const give = ( within, award ) => within.querySelector( `[data-award="${ award }"]` ).click();
 const pressed = ( within ) => Array.from( within.querySelectorAll( '[aria-pressed="true"]' ) ).map( ( button ) => button.dataset.award );
 const slot = ( name ) => document.querySelector( `[data-slot="${ name }"]` ).dataset.holder;
@@ -161,7 +158,7 @@ describe( 'giving awards', () => {
 		renderPage( { gold: 1, silver: 2, bronze: 3, honourable_1: 4 } );
 		const ready = () => document.querySelector( '[aria-current="page"]' ).classList.contains( 'is-ready' );
 
-		give( card( 4 ), 'honourable' );
+		give( card( 4 ), 'honourable_1' );
 		await last().answer( true, state( { gold: 1, silver: 2, bronze: 3, honourable_1: 4, honourable_2: 5 } ) );
 		expect( ready() ).toBe( true );
 
@@ -177,33 +174,6 @@ describe( 'giving awards', () => {
 		await last().answer( false, { message: 'Published.', ...state( { gold: 1 }, true ) } );
 
 		expect( Array.from( document.querySelectorAll( '[data-award]' ) ).every( ( button ) => button.disabled ) ).toBe( true );
-	} );
-} );
-
-describe( 'a third Honourable Mention', () => {
-	const choice = ( text ) => Array.from( chooser().querySelectorAll( 'button' ) ).find( ( button ) => button.textContent.includes( text ) );
-
-	it( 'asks which of the two to replace', async () => {
-		renderPage( { honourable_1: 1, honourable_2: 2 } );
-
-		give( card( 3 ), 'honourable' );
-		expect( requests ).toHaveLength( 0 );
-		expect( chooser().open ).toBe( true );
-
-		choice( 'Image 2' ).click();
-		expect( chooser().open ).toBe( false );
-		expect( sent() ).toEqual( [ [ 'give', 'honourable', '3', '2' ] ] );
-	} );
-
-	it( 'changes nothing when the question is cancelled', () => {
-		renderPage( { honourable_1: 1, honourable_2: 2 } );
-		give( card( 3 ), 'honourable' );
-
-		choice( 'Cancel' ).click();
-		expect( requests ).toHaveLength( 0 );
-
-		give( card( 3 ), 'gold' );
-		expect( sent() ).toEqual( [ [ 'give', 'gold', '3' ] ] );
 	} );
 } );
 
@@ -367,23 +337,32 @@ describe( 'the preview', () => {
 } );
 
 describe( 'keyboard shortcuts', () => {
-	it( 'give awards to the image that has focus, or is previewed', () => {
+	it( 'give awards by their place in the list to the image that has focus, or is previewed', () => {
 		renderPage();
-		press( card( 1 ).querySelector( '.photo-comp-awards-open' ), 'g' );
+		press( card( 1 ).querySelector( '.photo-comp-awards-open' ), '1' );
 		expect( last().sent ).toEqual( [ 'give', 'gold', '1' ] );
 
 		renderPage();
 		card( 3 ).querySelector( '.photo-comp-awards-open' ).click();
-		press( preview(), 'H' );
-		expect( last().sent ).toEqual( [ 'give', 'honourable', '3' ] );
+		press( preview(), '0' );
+		expect( last().sent ).toEqual( [ 'give', 'wren', '3' ] );
+	} );
+
+	it( 'do nothing for a number past the end of the list, or any other key', () => {
+		renderPage();
+		document.querySelectorAll( '[data-award="wren"]' ).forEach( ( button ) => button.remove() );
+
+		[ '0', 'g', 'Enter' ].forEach( ( key ) => press( card( 1 ).querySelector( '.photo-comp-awards-open' ), key ) );
+
+		expect( requests ).toHaveLength( 0 );
 	} );
 
 	it( 'leave other controls and browser shortcuts alone', () => {
 		renderPage( { gold: 1 } );
 
-		press( document.getElementById( 'elsewhere' ), 'g' );
-		press( document.querySelector( '[data-undo]' ), 'g' );
-		const find = press( card( 1 ).querySelector( '.photo-comp-awards-open' ), 'g', { metaKey: true } );
+		press( document.getElementById( 'elsewhere' ), '1' );
+		press( document.querySelector( '[data-undo]' ), '1' );
+		const find = press( card( 1 ).querySelector( '.photo-comp-awards-open' ), '1', { metaKey: true } );
 
 		expect( find.defaultPrevented ).toBe( false );
 		expect( requests ).toHaveLength( 0 );

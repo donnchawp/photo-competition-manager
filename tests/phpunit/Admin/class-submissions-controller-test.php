@@ -311,7 +311,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertContains( 'originals_deleted', $this->settings_error_codes( self::GROUP ) );
 		$this->assertStringContainsString( '1', $this->first_error_message() );
 		$this->assertNull( get_post( $attachment_id ) );
-		$this->assertSame( array(), $this->images->get_original_attachment_ids( $this->competition_id ) );
+		$this->assertNull( $this->images->find_uploads( $this->competition_id )[0]->original_attachment_id );
 	}
 
 	/**
@@ -337,7 +337,7 @@ class Submissions_Controller_Test extends Admin_Controller_Test_Case {
 		);
 
 		$this->assertContains( 'originals_not_deleted', $this->settings_error_codes( self::GROUP ) );
-		$this->assertSame( array( $attachment_id ), $this->images->get_original_attachment_ids( $this->competition_id ) );
+		$this->assertSame( $attachment_id, (int) $this->images->find_uploads( $this->competition_id )[0]->original_attachment_id );
 	}
 
 	/**

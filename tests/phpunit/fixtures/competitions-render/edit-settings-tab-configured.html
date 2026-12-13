@@ -139,8 +139,58 @@
 <label for="give_awards">
 <input id="give_awards" name="give_awards" type="checkbox" value="1" /> Give awards</label>
 <br />
-<span class="description">After scoring, the judges pick a Gold, a Silver, a Bronze and two Honourable Mentions in each category and grade, and you enter them on the Awards page. Results can&#039;t be published until every award is given.</span>
+<span class="description">After scoring, the judges pick the winner of each award in each category and grade, and you enter their picks on the Awards page. Results can&#039;t be published until every award is given.</span>
 </p>
+<div aria-labelledby="photo-comp-award-list-title" class="photo-comp-award-list" data-max="10" role="group">
+<input name="awards_section" type="hidden" value="1" />
+<p id="photo-comp-award-list-title">
+<strong>Awards</strong>
+</p>
+<ol>
+<li>
+<input aria-label="Award name" class="regular-text" maxlength="40" name="awards[gold]" type="text" value="Gold" />
+<button aria-label="Move up" class="button" data-move="-1" type="button">&uarr;</button>
+<button aria-label="Move down" class="button" data-move="1" type="button">&darr;</button>
+<button class="button" data-remove-award style="color: #b32d2e" type="button">Remove</button>
+</li>
+<li>
+<input aria-label="Award name" class="regular-text" maxlength="40" name="awards[silver]" type="text" value="Silver" />
+<button aria-label="Move up" class="button" data-move="-1" type="button">&uarr;</button>
+<button aria-label="Move down" class="button" data-move="1" type="button">&darr;</button>
+<button class="button" data-remove-award style="color: #b32d2e" type="button">Remove</button>
+</li>
+<li>
+<input aria-label="Award name" class="regular-text" maxlength="40" name="awards[bronze]" type="text" value="Bronze" />
+<button aria-label="Move up" class="button" data-move="-1" type="button">&uarr;</button>
+<button aria-label="Move down" class="button" data-move="1" type="button">&darr;</button>
+<button class="button" data-remove-award style="color: #b32d2e" type="button">Remove</button>
+</li>
+<li>
+<input aria-label="Award name" class="regular-text" maxlength="40" name="awards[honourable_1]" type="text" value="Honourable Mention 1" />
+<button aria-label="Move up" class="button" data-move="-1" type="button">&uarr;</button>
+<button aria-label="Move down" class="button" data-move="1" type="button">&darr;</button>
+<button class="button" data-remove-award style="color: #b32d2e" type="button">Remove</button>
+</li>
+<li>
+<input aria-label="Award name" class="regular-text" maxlength="40" name="awards[honourable_2]" type="text" value="Honourable Mention 2" />
+<button aria-label="Move up" class="button" data-move="-1" type="button">&uarr;</button>
+<button aria-label="Move down" class="button" data-move="1" type="button">&darr;</button>
+<button class="button" data-remove-award style="color: #b32d2e" type="button">Remove</button>
+</li>
+</ol>
+<template>
+<li>
+<input aria-label="Award name" class="regular-text" maxlength="40" name="awards[new]" type="text" value="" />
+<button aria-label="Move up" class="button" data-move="-1" type="button">&uarr;</button>
+<button aria-label="Move down" class="button" data-move="1" type="button">&darr;</button>
+<button class="button" data-remove-award style="color: #b32d2e" type="button">Remove</button>
+</li>
+</template>
+<p>
+<button class="button" data-add-award type="button">Add Award</button>
+</p>
+<p class="description">Each award is given once in each category and grade. Use any names you like, for up to 10 awards. They&#039;re shown in this order. An award with a blank name is removed.</p>
+</div>
 <h3>Slideshow</h3>
 <p>
 <label>Progress Meter Style</label>

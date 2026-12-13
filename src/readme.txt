@@ -174,7 +174,9 @@ Yes! All shortcodes are fully responsive and tested on mobile devices. The top-3
 
 = Where do uploaded images get stored? =
 
-Images are stored in `/wp-content/uploads/competitions/{competition-slug}/{category-slug}/`. The plugin validates uploads and makes resized copies and thumbnails. The resized copies lose the photographer's name from their EXIF, IPTC and XMP data, The voting page and slideshow load images by entry ID, so the file name, which includes the member's name, never reaches voters. The originals keep their data.
+Images are stored in `/wp-content/uploads/competitions/{competition-slug}/{category-slug}/`. The plugin validates uploads and makes resized copies and thumbnails. The resized copies lose the photographer's name from their EXIF, IPTC and XMP data. Each file gets a random name, so its address doesn't say whose it is. Files uploaded before version 0.7.0 keep their old names, which include the member's name, but the voting page and slideshow load images by entry ID, so those names never reach voters.
+
+The originals are kept in the media library with their data. They're private, so only administrators and editors see them there. Anyone who has the exact address of a file can still open it.
 
 = Can I export competition data? =
 

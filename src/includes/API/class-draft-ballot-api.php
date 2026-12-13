@@ -20,7 +20,7 @@ use WP_REST_Server;
  * POST photo-comp/v1/draft-ballot saves one image's score. The token from the
  * judge's link authorises it, as it does their ballot; there's no login.
  *
- * @since 0.7.0
+ * @since 0.8.0
  */
 class Draft_Ballot_API {
 
@@ -37,7 +37,7 @@ class Draft_Ballot_API {
 	/**
 	 * The route's URL, for the judge's page.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @return string
 	 */
@@ -48,7 +48,7 @@ class Draft_Ballot_API {
 	/**
 	 * Register the route.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @return void
 	 */
@@ -86,7 +86,7 @@ class Draft_Ballot_API {
 	 * A refusal is a 409, which draft-ballot.js shows and doesn't retry. Any
 	 * other error, such as a security plugin's 403, reads as a failed save.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error

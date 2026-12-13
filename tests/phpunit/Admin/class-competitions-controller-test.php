@@ -25,6 +25,7 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
+use PhotoCompetitionManager\Service\Awards;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
@@ -1697,17 +1698,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 10, $this->settings( $id )['upload']['max_file_size_mb'] );
 
-		$this->set_query(
-			array(
-				'action'      => 'edit',
-				'competition' => (string) $id,
-				'tab'         => 'settings',
-			)
-		);
-		ob_start();
-		$this->controller->render();
-		$html = (string) ob_get_clean();
-
+		$html = $this->render_settings_tab( $id );
 		$this->assertMatchesRegularExpression( '/name="max_file_size_mb"[^>]* value="10"/', $html );
 	}
 
@@ -1935,6 +1926,184 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->post_scored_by( $id, 'password', array( 'give_awards' => '1' ) );
 		$this->assertTrue( \PhotoCompetitionManager\Service\Awards::enabled( $this->competitions->find( $id ) ), 'Ticked.' );
+	}
+
+	/**
+	 * A new competition copies its type's list, and can then change its own.
+	 * Changing the type's afterwards leaves the competition's alone.
+	 */
+	public function test_a_new_competition_copies_its_types_awards_and_keeps_its_own_from_then_on(): void {
+		$type = array(
+			'categories' => array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+					'quota' => 1,
+				),
+			),
+			'voting'     => array(
+				'give_awards' => true,
+				'awards'      => array( array( 'id' => 'otter', 'name' => 'Otter' ) ),
+			),
+		);
+		$this->use_types( array( 'Children' => $type ) );
+		$this->post_create();
+		$id = (int) $this->competitions->find_by_slug( 'typed-show' )->id;
+		$this->assertSame( array( 'otter' => 'Otter' ), $this->award_names( $id ) );
+
+		$type['voting']['awards'][0]['name'] = 'Badger';
+		( new Competition_Types_Repository() )->update( (int) $this->competitions->find( $id )->type_id, 'Children', $type, array(), array() );
+		$this->assertSame( array( 'otter' => 'Otter' ), $this->award_names( $id ) );
+
+		$this->post_awards( $id, array( 'new-1' => 'Kingfisher', 'otter' => 'Otter' ) );
+		$this->assertSame( array( 'Kingfisher', 'Otter' ), array_values( $this->award_names( $id ) ) );
+	}
+
+	/**
+	 * @dataProvider awards_changed_after_one_is_given
+	 *
+	 * @param array<string, string> $posted  Posted list.
+	 * @param bool                  $allowed Whether it's saved.
+	 */
+	public function test_once_an_award_is_given_awards_can_be_renamed_and_reordered_but_not_added_or_removed( array $posted, bool $allowed ): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Gold', 'silver' => 'Silver' ) );
+		$this->assertTrue( ( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry ) );
+		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
+
+		$this->post_awards( $id, $posted );
+
+		$this->assertSame( $allowed ? array_filter( $posted ) : array( 'gold' => 'Gold', 'silver' => 'Silver' ), $this->award_names( $id ) );
+		$this->assertContains( $allowed ? 'settings_updated' : 'awards_given', $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, string>, 1: bool}>
+	 */
+	public function awards_changed_after_one_is_given(): array {
+		return array(
+			'renamed'   => array( array( 'gold' => 'Kingfisher', 'silver' => 'Otter' ), true ),
+			'reordered' => array( array( 'silver' => 'Silver', 'gold' => 'Gold' ), true ),
+			'added'     => array( array( 'gold' => 'Gold', 'silver' => 'Silver', 'new-1' => 'Otter' ), false ),
+			'removed'   => array( array( 'gold' => 'Gold' ), false ),
+			'blanked'   => array( array( 'gold' => 'Gold', 'silver' => '' ), false ),
+		);
+	}
+
+	/**
+	 * Turning Give awards off mustn't be a way past it: the awards given are
+	 * still there when it's turned back on.
+	 */
+	public function test_awards_cant_be_removed_by_turning_give_awards_off_first(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Gold' ) );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+
+		$this->post_awards( $id, array( 'new-1' => 'Otter' ), array( 'give_awards' => '' ) );
+
+		$this->assertSame( array( 'gold' => 'Gold' ), $this->award_names( $id ) );
+	}
+
+	public function test_awards_can_be_added_again_once_the_ones_given_are_cleared(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$gone  = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Bob', 'beginner', array( 8 ) );
+		$this->post_awards( $id, array( 'gold' => 'Gold', 'silver' => 'Silver' ) );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'silver', $gone );
+
+		( new Awards() )->remove( $id, 'colour', 'beginner', 'gold', $entry );
+		// The Awards page no longer shows it, so its award can't be taken away there.
+		( new Images_Repository() )->update_entry_status( $gone, 'disqualified' );
+
+		$this->post_awards( $id, array( 'gold' => 'Gold', 'silver' => 'Silver', 'new-1' => 'Otter' ) );
+		$this->assertSame( array( 'Gold', 'Silver', 'Otter' ), array_values( $this->award_names( $id ) ) );
+	}
+
+	public function test_once_results_are_published_an_awards_name_can_be_corrected_but_none_added(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Kingfsher' ) );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+		Workflow_Fixtures::publish_results( $id );
+		// Even with its one award's image gone, the awards stay locked.
+		( new Images_Repository() )->update_entry_status( $entry, 'disqualified' );
+
+		$this->post_awards( $id, array( 'gold' => 'Kingfisher', 'new-1' => 'Otter' ) );
+		$this->assertSame( array( 'gold' => 'Kingfsher' ), $this->award_names( $id ) );
+
+		$this->post_awards( $id, array( 'gold' => 'Kingfisher' ) );
+		$this->assertSame( array( 'gold' => 'Kingfisher' ), $this->award_names( $id ) );
+	}
+
+	public function test_the_settings_form_lists_the_competitions_awards_to_edit_until_one_is_given(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Otter "& Co"', 'silver' => 'Silver' ) );
+		$add_or_remove = '//button[@data-add-award or @data-remove-award]';
+
+		$html = $this->render_settings_tab( $id );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="awards[gold]"][@value=\'Otter "& Co"\']' ) );
+		$this->assertGreaterThan( 0, $this->count_matching( $html, $add_or_remove ) );
+
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+
+		$html = $this->render_settings_tab( $id );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="awards[silver]"][@value="Silver"]' ), 'It can still be renamed.' );
+		$this->assertSame( 0, $this->count_matching( $html, $add_or_remove ) );
+	}
+
+	/**
+	 * A competition's Settings tab.
+	 *
+	 * @param int $id Competition ID.
+	 * @return string
+	 */
+	private function render_settings_tab( int $id ): string {
+		$this->reset_request();
+		$this->set_query(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $id,
+				'tab'         => 'settings',
+			)
+		);
+
+		ob_start();
+		$this->controller->render();
+
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Save a competition's settings with a list of awards.
+	 *
+	 * @param int                   $id     Competition ID.
+	 * @param array<string, string> $awards Posted names.
+	 * @param array<string, string> $extra  Other fields.
+	 */
+	private function post_awards( int $id, array $awards, array $extra = array() ): void {
+		$this->post_scored_by(
+			$id,
+			'password',
+			$extra + array(
+				'give_awards'    => '1',
+				'awards_section' => '1',
+				'awards'         => $awards,
+			)
+		);
+	}
+
+	/**
+	 * The awards a competition gives.
+	 *
+	 * @param int $id Competition ID.
+	 * @return array<string, string> Award ID => name.
+	 */
+	private function award_names( int $id ): array {
+		return Awards::names( $this->competitions->find( $id, true ) );
 	}
 
 	public function test_several_categories_can_take_votes_once_turned_on_before_voting(): void {

@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
  * One row per judge and image. The scores are apart from the votes, so
  * nothing that reads votes can pick one up. Ballots decides who may save.
  *
- * @since 0.7.0
+ * @since 0.8.0
  *
  * @package PhotoCompetitionManager\Repository
  */
@@ -22,7 +22,7 @@ class Draft_Scores_Repository extends Abstract_Repository {
 	/**
 	 * Save a judge's score for an image, over the one saved before.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param int      $competition_id Competition ID.
 	 * @param string   $category       Category slug.
@@ -53,7 +53,7 @@ class Draft_Scores_Repository extends Abstract_Repository {
 	/**
 	 * Judges' draft scores in a category. A cleared one is null.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category       Category slug.
@@ -86,7 +86,7 @@ class Draft_Scores_Repository extends Abstract_Repository {
 	/**
 	 * Delete the draft scores matching every column given.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param array<string, int|string> $about competition_id, category, judge_id or image_id, and its value.
 	 * @return bool

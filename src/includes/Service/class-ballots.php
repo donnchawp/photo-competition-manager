@@ -434,7 +434,7 @@ final class Ballots {
 	/**
 	 * The error for a category that isn't taking votes.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @return WP_Error
 	 */
@@ -497,7 +497,7 @@ final class Ballots {
 	 * Error codes: voting_closed, already_cast, not_on_ballot, invalid_score
 	 * and save_failed. Saving again may work only after save_failed.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param object      $competition Competition row.
 	 * @param string      $category    Category slug.
@@ -534,7 +534,7 @@ final class Ballots {
 	 * The scores in a judge's draft ballot that still apply: for entries on
 	 * the ballot, from the score matrix.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param object      $competition Competition row.
 	 * @param string      $category    Category slug.
@@ -550,7 +550,7 @@ final class Ballots {
 	/**
 	 * How far each judge's draft ballot has got, without its scores.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param object $competition Competition row.
 	 * @param string $category    Category slug.

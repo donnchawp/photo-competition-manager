@@ -980,7 +980,7 @@ class Results_Controller {
 							$member ? $member->email : '',
 							number_format( $entry['total_score'], 0 ),
 							$entry['vote_count'],
-							$image ? $image->filename : '',
+							$image ? Entries::readable_filename( $image, $member ) : '',
 						)
 					);
 				}

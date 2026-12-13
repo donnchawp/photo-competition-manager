@@ -153,6 +153,7 @@ class Image_Processor {
 	 * Process and store uploaded image.
 	 *
 	 * Saves the original to the media library, then a resized copy and its thumbnail in the directory given.
+	 * Each gets a random name, so neither says whose it is or leads to the other. The original is private.
 	 *
 	 * This doesn't validate the file. Call validate() first, before creating the directory: the
 	 * upload's MIME type, extension and size checks depend on it. The Entries module does both.
@@ -160,18 +161,18 @@ class Image_Processor {
 	 * @internal Use Entries::add(), which validates the upload first.
 	 *
 	 * @since 0.4.0 Takes the directory, filename and original's title and meta instead of working them out, and no longer validates.
+	 * @since 0.7.0 Names the files itself.
 	 *
 	 * @param array<string, mixed> $file        Uploaded file array from $_FILES.
 	 * @param string               $directory   Existing directory to save the resized image and thumbnail in.
-	 * @param string               $filename    Name to give the resized image, suffixed if the directory has it already.
 	 * @param string               $title       Title for the original's media library attachment.
 	 * @param array<string, mixed> $meta        Post meta for the original's attachment, written as soon as it exists.
 	 * @param array<string, mixed> $constraints Upload constraints from settings.
 	 * @return array<string, mixed>|WP_Error Array with 'filename' and 'attachment_id' on success, WP_Error on failure.
 	 */
-	public function process( array $file, string $directory, string $filename, string $title, array $meta, array $constraints ) {
+	public function process( array $file, string $directory, string $title, array $meta, array $constraints ) {
 		// Save original to media library first.
-		$attachment_id = $this->save_original_to_media_library( $file, $filename, $title, $meta, $constraints );
+		$attachment_id = $this->save_original_to_media_library( $file, $title, $meta, $constraints );
 		if ( is_wp_error( $attachment_id ) ) {
 			return $attachment_id;
 		}
@@ -196,9 +197,7 @@ class Image_Processor {
 			$max_height = $constraints['max_height'] ?? 1920;
 			$image->resize( $max_width, $max_height, false );
 
-			// Suffix the name when another entry has it. The name is picked here, just before
-			// the write, to keep the gap for a concurrent upload small.
-			$filename    = wp_unique_filename( $directory, $filename );
+			$filename    = self::random_filename();
 			$target_path = trailingslashit( $directory ) . $filename;
 			$saved       = $image->save( $target_path );
 
@@ -234,16 +233,26 @@ class Image_Processor {
 	}
 
 	/**
+	 * A file name that can't be guessed and says nothing about the entry.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return string
+	 */
+	private static function random_filename(): string {
+		return bin2hex( random_bytes( 16 ) ) . '.jpg';
+	}
+
+	/**
 	 * Save original image to WordPress media library.
 	 *
 	 * @param array<string, mixed> $file        Uploaded file array from $_FILES.
-	 * @param string               $filename    Name of the resized image; the original is named after it.
 	 * @param string               $title       Attachment title.
 	 * @param array<string, mixed> $meta        Post meta for the attachment.
 	 * @param array<string, mixed> $constraints Upload constraints from settings.
 	 * @return int|WP_Error Attachment ID on success, WP_Error on failure.
 	 */
-	private function save_original_to_media_library( array $file, string $filename, string $title, array $meta, array $constraints ) {
+	private function save_original_to_media_library( array $file, string $title, array $meta, array $constraints ) {
 		if ( ! function_exists( 'wp_crop_image' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/image.php';
 		}
@@ -278,11 +287,8 @@ class Image_Processor {
 		// Set quality.
 		$image->set_quality( $quality );
 
-		$original_filename = pathinfo( $filename, PATHINFO_FILENAME ) . '-original.jpg';
-
-		// The month folder is shared by every competition, so take a name no other original has.
 		$upload_dir = wp_upload_dir();
-		$temp_file  = trailingslashit( $upload_dir['path'] ) . wp_unique_filename( $upload_dir['path'], $original_filename );
+		$temp_file  = trailingslashit( $upload_dir['path'] ) . self::random_filename();
 
 		// Save the processed original to temp location.
 		$saved = $image->save( $temp_file );
@@ -295,7 +301,8 @@ class Image_Processor {
 			'post_mime_type' => 'image/jpeg',
 			'post_title'     => $title,
 			'post_content'   => '',
-			'post_status'    => 'inherit',
+			// WordPress lists an unattached 'inherit' attachment to anyone.
+			'post_status'    => 'private',
 			'meta_input'     => $meta,
 		);
 

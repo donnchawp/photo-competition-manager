@@ -11,7 +11,8 @@
  * judges. $data['several'] (bool): several categories take votes at once.
  * $data['several_locked'] (bool): whether a category has started voting, so
  * that can't change. $data['give_awards'] (bool): whether the judges give
- * awards. $data['password_value'] (string):
+ * awards. $data['award_list_html'] (string): pre-rendered
+ * admin/shared/award-list.php markup. $data['password_value'] (string):
  * plaintext password to prefill, or '' when unset/legacy-hashed.
  * $data['is_legacy_hash'] (bool): whether a legacy phpass-style password
  * hash is stored. $data['click_to_zoom'] (bool). $data['voting_ui_type']
@@ -124,8 +125,10 @@ echo '<label for="give_awards">';
 echo '<input type="checkbox" id="give_awards" name="give_awards" value="1"' . checked( $data['give_awards'], true, false ) . ' />';
 echo ' ' . esc_html__( 'Give awards', 'photo-competition-manager' );
 echo '</label><br />';
-echo '<span class="description">' . esc_html__( 'After scoring, the judges pick a Gold, a Silver, a Bronze and two Honourable Mentions in each category and grade, and you enter them on the Awards page. Results can\'t be published until every award is given.', 'photo-competition-manager' ) . '</span>';
+echo '<span class="description">' . esc_html__( 'After scoring, the judges pick the winner of each award in each category and grade, and you enter their picks on the Awards page. Results can\'t be published until every award is given.', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
+
+echo $data['award_list_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 echo '<h3>' . esc_html__( 'Slideshow', 'photo-competition-manager' ) . '</h3>';
 

@@ -82,6 +82,18 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * Enqueue the script that edits the list of awards on the type and
+	 * competition settings forms.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return void
+	 */
+	private function enqueue_award_list_script(): void {
+		wp_enqueue_script( 'photo-comp-admin-award-list', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-award-list.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+	}
+
+	/**
 	 * Types screen URL.
 	 *
 	 * @since 0.4.0
@@ -351,6 +363,24 @@ trait Form_Rendering {
 				'slug'             => $category['slug'],
 				'quota'            => $category['quota'],
 				'quota_attributes' => Competition_Settings::number_attributes( 'categories' )['quota'],
+			)
+		);
+	}
+
+	/**
+	 * The list of awards, shared by the type and competition settings forms.
+	 *
+	 * @since 0.7.0
+	 * @param array<string, mixed> $settings Settings, for Competition_Settings::awards().
+	 * @param true|\WP_Error       $allowed  Whether awards can be added and removed, from Competition_Workflow::can_add_or_remove_awards().
+	 * @return string
+	 */
+	protected function render_award_list( array $settings, $allowed = true ): string {
+		return $this->render_template(
+			'admin/shared/award-list.php',
+			array(
+				'awards' => Competition_Settings::awards( $settings ),
+				'locked' => is_wp_error( $allowed ) ? $allowed->get_error_message() : '',
 			)
 		);
 	}

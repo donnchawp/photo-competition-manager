@@ -25,9 +25,9 @@ use WP_UnitTestCase;
 class Awards_Test extends WP_UnitTestCase {
 
 	/**
-	 * The choices that give out all five awards.
+	 * The default awards.
 	 */
-	private const FIVE = array( 'gold', 'silver', 'bronze', 'honourable', 'honourable' );
+	private const FIVE = array( 'gold', 'silver', 'bronze', 'honourable_1', 'honourable_2' );
 
 	/**
 	 * The competition, which gives awards.
@@ -83,11 +83,54 @@ class Awards_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Two of them share a name, and each is still its own award.
+	 */
+	public function test_a_competition_gives_the_awards_on_its_own_list(): void {
+		$this->set_awards( array( 'otter' => 'Otter', 'hc_1' => 'Highly Commended', 'hc_2' => 'Highly Commended' ) );
+		list( $first, $second, $third, $fourth ) = $this->enter( array( 9, 8, 7, 6 ) );
+
+		$this->assertSame( array( 9, 8, 7 ), array_column( $this->group()['shortlist'], 'total_score' ), 'One for each award.' );
+		$this->assertWPError( $this->give( 'gold', $first ) );
+
+		$this->give( 'hc_1', $first );
+		$this->give( 'hc_2', $second );
+		Workflow_Fixtures::close_uploads( $this->competition_id );
+		$refused = $this->workflow()->publish_results( $this->competition_id );
+		$this->assertWPError( $refused );
+		$this->assertStringContainsString( 'Colour: Beginner (2/3)', $refused->get_error_message() );
+
+		$this->give( 'otter', $third );
+		$this->assertSame( array( 'otter' => $third, 'hc_1' => $first, 'hc_2' => $second ), $this->held() );
+		$this->assertTrue( $this->workflow()->publish_results( $this->competition_id ) );
+	}
+
+	public function test_a_list_longer_than_five_shortlists_and_needs_as_many_images(): void {
+		$this->set_awards( array( 'a' => 'One', 'b' => 'Two', 'c' => 'Three', 'd' => 'Four', 'e' => 'Five', 'f' => 'Six' ) );
+		$this->enter( array( 9, 8, 7, 6, 5, 4, 3 ) );
+
+		$this->assertSame( array( 9, 8, 7, 6, 5, 4 ), array_column( $this->group()['shortlist'], 'total_score' ) );
+		$this->assertSame( 6, $this->group()['needed'] );
+	}
+
+	/**
+	 * Nothing is given any more, so the list could change.
+	 */
+	public function test_undo_cant_bring_back_an_award_taken_off_the_list_since(): void {
+		list( $image ) = $this->enter( array( 9 ) );
+		$this->give( 'gold', $image );
+		$this->awards()->remove( $this->competition_id, 'colour', 'beginner', 'gold', $image );
+		$this->set_awards( array( 'otter' => 'Otter' ) );
+
+		$this->assertNull( $this->awards()->undoable( $this->competition(), $this->group() ) );
+		$this->assertWPError( $this->undo() );
+	}
+
 	public function test_an_award_given_is_kept(): void {
 		list( $first, $second ) = $this->enter( array( 9, 8 ) );
 
 		$this->assertTrue( $this->give( 'silver', $first ) );
-		$this->assertTrue( $this->give( 'honourable', $second ) );
+		$this->assertTrue( $this->give( 'honourable_1', $second ) );
 
 		$this->assertSame(
 			array(
@@ -176,43 +219,6 @@ class Awards_Test extends WP_UnitTestCase {
 		$this->assertSame( $swapped, $this->held() );
 	}
 
-	public function test_a_third_honourable_mention_takes_the_place_of_the_one_chosen(): void {
-		list( $first, $second, $third ) = $this->enter( array( 9, 8, 7 ) );
-		$this->give( 'honourable', $first );
-		$this->give( 'honourable', $second );
-
-		$this->assertWPError( $this->give( 'honourable', $third ), 'Nobody said which to replace.' );
-		$this->assertWPError( $this->give( 'honourable', $third, 'beginner', $third ), 'That image holds neither.' );
-		$this->assertSame( array( $first, $second ), array_values( array_filter( $this->held() ) ) );
-
-		$this->assertTrue( $this->give( 'honourable', $third, 'beginner', $first ) );
-		$this->assertSame(
-			array(
-				'honourable_1' => $third,
-				'honourable_2' => $second,
-			),
-			array_filter( $this->held() )
-		);
-	}
-
-	public function test_replacing_an_honourable_mention_with_an_awarded_image_swaps_the_two(): void {
-		list( $gold, $first, $second ) = $this->enter( array( 9, 8, 7 ) );
-		$this->give( 'gold', $gold );
-		$this->give( 'honourable', $first );
-		$this->give( 'honourable', $second );
-
-		$this->assertTrue( $this->give( 'honourable', $gold, 'beginner', $second ) );
-
-		$this->assertSame(
-			array(
-				'gold'         => $second,
-				'honourable_1' => $first,
-				'honourable_2' => $gold,
-			),
-			array_filter( $this->held() )
-		);
-	}
-
 	/**
 	 * @dataProvider changes
 	 *
@@ -268,9 +274,9 @@ class Awards_Test extends WP_UnitTestCase {
 
 	public function test_giving_an_award_its_holder_already_has_leaves_the_last_change_to_undo(): void {
 		list( $image ) = $this->enter( array( 9, 8 ) );
-		$this->give( 'honourable', $image );
+		$this->give( 'honourable_1', $image );
 
-		$this->assertTrue( $this->give( 'honourable', $image ) );
+		$this->assertTrue( $this->give( 'honourable_1', $image ) );
 		$this->assertSame( array( $image ), array_values( array_filter( $this->held() ) ) );
 
 		$this->undo();
@@ -345,7 +351,7 @@ class Awards_Test extends WP_UnitTestCase {
 		$this->assertFalse( $this->workflow()->results_published( $this->competition() ) );
 
 		// With two images, two awards are all it can give, whichever they are.
-		$this->give( 'honourable', $advanced[1], 'advanced' );
+		$this->give( 'honourable_2', $advanced[1], 'advanced' );
 		$this->assertTrue( $this->workflow()->publish_results( $this->competition_id ) );
 	}
 
@@ -526,6 +532,21 @@ class Awards_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Give the competition its own list of awards.
+	 *
+	 * @param array<string, string> $names Award ID => name.
+	 */
+	private function set_awards( array $names ): void {
+		$settings = json_decode( $this->competition()->settings, true );
+
+		$settings['voting']['awards'] = array();
+		foreach ( $names as $id => $name ) {
+			$settings['voting']['awards'][] = array( 'id' => $id, 'name' => $name );
+		}
+		( new Competitions_Repository() )->update( $this->competition_id, array( 'settings' => $settings ) );
+	}
+
+	/**
 	 * The competition, fresh from the database.
 	 *
 	 * @return object
@@ -565,14 +586,13 @@ class Awards_Test extends WP_UnitTestCase {
 	/**
 	 * Give an award.
 	 *
-	 * @param string $award    One of Awards::CHOICES.
+	 * @param string $award    Award ID.
 	 * @param int    $entry_id Entry to give it to.
 	 * @param string $grade    Grade slug.
-	 * @param int    $replaced Honourable Mention to replace.
 	 * @return true|\WP_Error
 	 */
-	private function give( string $award, int $entry_id, string $grade = 'beginner', int $replaced = 0 ) {
-		return $this->awards()->give( $this->competition_id, 'colour', $grade, $award, $entry_id, $replaced );
+	private function give( string $award, int $entry_id, string $grade = 'beginner' ) {
+		return $this->awards()->give( $this->competition_id, 'colour', $grade, $award, $entry_id );
 	}
 
 	/**

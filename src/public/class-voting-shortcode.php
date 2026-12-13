@@ -175,7 +175,7 @@ class Voting_Shortcode {
 	 * stored copy would show the draft as it was when the page first loaded,
 	 * without the scores saved since.
 	 *
-	 * @since 0.7.0
+	 * @since 0.8.0
 	 *
 	 * @param array<string,string|false> $headers Headers WordPress is about to send.
 	 * @return array<string,string|false>

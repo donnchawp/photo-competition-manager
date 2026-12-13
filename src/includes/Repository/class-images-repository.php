@@ -727,32 +727,6 @@ class Images_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Get all original attachment IDs for a competition.
-	 *
-	 * @param int $competition_id Competition ID.
-	 * @return array<int> Array of attachment IDs.
-	 */
-	public function get_original_attachment_ids( int $competition_id ): array {
-		global $wpdb;
-
-		if ( $competition_id <= 0 ) {
-			return array();
-		}
-
-		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$results = $wpdb->get_col(
-			$wpdb->prepare(
-				'SELECT original_attachment_id FROM %i WHERE competition_id = %d AND original_attachment_id IS NOT NULL',
-				$this->table(),
-				$competition_id
-			)
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		return array_map( 'intval', $results );
-	}
-
-	/**
 	 * Clear an image's original attachment ID, once its original is gone.
 	 *
 	 * @since 0.4.0
