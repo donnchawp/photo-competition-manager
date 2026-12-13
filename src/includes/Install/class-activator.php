@@ -41,7 +41,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 19;
+	const DB_VERSION = 20;
 
 	/**
 	 * Option holding the installed data version.
@@ -235,7 +235,7 @@ class Activator {
 
 		// A judge's scores are saved as they work, apart from the votes, until
 		// they submit their ballot.
-		if ( $installed < 19 && ! self::add_missing_table( 'photocomp_draft_scores' ) ) {
+		if ( $installed < 20 && ! self::add_missing_table( 'photocomp_draft_scores' ) ) {
 			return;
 		}
 

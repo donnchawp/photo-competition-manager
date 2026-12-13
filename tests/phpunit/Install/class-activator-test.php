@@ -1039,15 +1039,15 @@ class Activator_Test extends WP_UnitTestCase {
 		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
-	public function test_upgrade_to_19_adds_the_draft_scores_table_and_keeps_the_votes(): void {
+	public function test_upgrade_to_20_adds_the_draft_scores_table_and_keeps_the_votes(): void {
 		global $wpdb;
 		$competition_id = $this->competition_with_an_entry( 'Judged', -2, 2 );
 		$votes          = ( new Votes_Repository() )->find_by_competition( $competition_id );
 		$this->assertCount( 1, $votes );
-		// A 0.6.0 site has no draft scores table.
+		// A 0.7.0 site has no draft scores table.
 		$this->point_at_missing( $wpdb->prefix . 'photocomp_draft_scores' );
 		$this->record_ddl();
-		update_option( 'photo_comp_db_version', 18 );
+		update_option( 'photo_comp_db_version', 19 );
 
 		Activator::maybe_upgrade();
 
@@ -1057,14 +1057,14 @@ class Activator_Test extends WP_UnitTestCase {
 		$this->assertEquals( $votes, ( new Votes_Repository() )->find_by_competition( $competition_id ) );
 		// Temporary tables don't show up in SHOW TABLES, so the table still
 		// looks missing and the step runs again on the next request.
-		$this->assertSame( 18, (int) get_option( 'photo_comp_db_version' ) );
+		$this->assertSame( 19, (int) get_option( 'photo_comp_db_version' ) );
 	}
 
-	public function test_upgrade_to_19_leaves_an_existing_draft_scores_table_alone(): void {
+	public function test_upgrade_to_20_leaves_an_existing_draft_scores_table_alone(): void {
 		$drafts = new Draft_Scores_Repository();
 		$this->assertTrue( $drafts->save( 1, 'colour', 8, 1, 4 ) );
 		$this->record_ddl();
-		update_option( 'photo_comp_db_version', 18 );
+		update_option( 'photo_comp_db_version', 19 );
 
 		Activator::maybe_upgrade();
 
