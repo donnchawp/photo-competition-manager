@@ -167,6 +167,29 @@ class Voting_Shortcode {
 	public function register(): void {
 		add_shortcode( 'competition_voting', array( $this, 'render' ) );
 		add_action( 'template_redirect', array( $this, 'handle_ballot' ) );
+		add_filter( 'wp_headers', array( $this, 'keep_judge_page_out_of_caches' ) );
+	}
+
+	/**
+	 * Stop browsers storing a page opened with a judge's link. Going back to a
+	 * stored copy would show the draft as it was when the page first loaded,
+	 * without the scores saved since.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array<string,string|false> $headers Headers WordPress is about to send.
+	 * @return array<string,string|false>
+	 */
+	public function keep_judge_page_out_of_caches( $headers ) {
+		if ( '' === $this->judge_token_from_url() ) {
+			return $headers;
+		}
+
+		$headers = array_merge( $headers, wp_get_nocache_headers() );
+		// Before WordPress 6.8 no-store is left out for visitors who aren't logged in.
+		$headers['Cache-Control'] = 'no-cache, must-revalidate, max-age=0, no-store, private';
+
+		return $headers;
 	}
 
 	/**

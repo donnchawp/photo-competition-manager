@@ -1030,6 +1030,18 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/value="4"\s+checked/', $this->shortcode->render() );
 	}
 
+	/**
+	 * Or going back to the page would show the draft as it was when the page
+	 * was first opened, without the scores saved since.
+	 */
+	public function test_browsers_do_not_store_a_judges_page(): void {
+		$_GET['judge'] = $this->make_judged_with_judge();
+		$headers       = apply_filters( 'wp_headers', array( 'Cache-Control' => 'max-age=600' ) );
+
+		$this->assertStringContainsString( 'no-store', $headers['Cache-Control'] );
+		$this->assertStringNotContainsString( 'max-age=600', $headers['Cache-Control'] );
+	}
+
 	public function test_a_refused_ballot_shows_what_was_posted_not_the_draft(): void {
 		$token = $this->make_judged_with_judge();
 		$this->view_page();
