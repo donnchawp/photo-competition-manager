@@ -442,7 +442,7 @@ final class Ballots {
 		}
 
 		if ( $this->has_cast( $competition, $category, $judge ) ) {
-			return new WP_Error( 'already_cast', $judge::already_cast_message() );
+			return new WP_Error( 'already_cast', __( 'You\'ve already submitted your scores for this category.', 'photo-competition-manager' ) );
 		}
 
 		if ( ! in_array( $image_id, $this->entry_ids( $competition, $category ), true ) ) {
