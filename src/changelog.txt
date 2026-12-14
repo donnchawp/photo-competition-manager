@@ -2,7 +2,7 @@
 
 The full history of Photo Competition Manager releases. readme.txt carries the latest release only.
 
-= 0.7.0 (unreleased) =
+= 0.7.0 =
 * **Before you upgrade**
   * The plugin now requires PHP 8.0 or later. Sites on PHP 7.4 aren't offered the update
   * The update runs three database upgrades (versions 17 to 19). The first two add an empty table for settings kept for each member, and a column to the registrations waiting to be finished. The third makes the originals already in your media library private. It doesn't move or rename any files
