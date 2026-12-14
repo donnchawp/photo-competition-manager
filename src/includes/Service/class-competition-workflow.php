@@ -891,6 +891,24 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether it may still change if a competition's judges write critiques:
+	 * not once voting has started in a category, or while a reset has kept
+	 * some votes.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'written_critiques_locked'.
+	 */
+	public function can_change_written_critiques( object $competition ) {
+		if ( $this->has_any_voting_started( $competition ) || $this->votes->has_votes( (int) $competition->id ) ) {
+			return new WP_Error( 'written_critiques_locked', __( 'Voting has started or there are votes, so whether judges write critiques can\'t change. Reset the competition and clear its votes first.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
 	 * The grade each image was judged in when the awards were locked.
 	 *
 	 * @since 0.7.0

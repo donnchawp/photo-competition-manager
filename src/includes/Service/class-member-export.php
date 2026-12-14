@@ -307,7 +307,7 @@ class Member_Export {
 
 		foreach ( $members as $member ) {
 			$entries   = $images->find_by_member( (int) $member->id );
-			$critiques = ( new Written_Critiques() )->for_images( array_map( 'intval', array_column( $entries, 'id' ) ) );
+			$critiques = ( new Written_Critiques() )->for_images( array_column( $entries, 'id' ) );
 
 			foreach ( $entries as $entry ) {
 				foreach ( $critiques[ (int) $entry->id ] ?? array() as $index => $critique ) {

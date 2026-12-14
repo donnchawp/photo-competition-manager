@@ -5,8 +5,8 @@
  * Reads $data['auth_mode'] (string: 'password'|'token'|'judges'),
  * $data['password'] (string), $data['click_to_zoom'] (bool),
  * $data['several'] (bool: several categories take votes at once),
- * $data['live_judging_html'] (string: pre-rendered admin/shared/live-judging-field.php markup),
- * $data['critiques_html'] (string: pre-rendered admin/shared/written-critiques-field.php markup),
+ * $data['live_judging_html'] (string: pre-rendered admin/shared/judges-only-field.php markup),
+ * $data['critiques_html'] (string: pre-rendered admin/shared/judges-only-field.php markup),
  * $data['give_awards'] (bool: whether the judges give awards),
  * $data['award_list_html'] (string: pre-rendered admin/shared/award-list.php markup), and
  * $data['score_matrix_str'] (string, comma-separated scores).

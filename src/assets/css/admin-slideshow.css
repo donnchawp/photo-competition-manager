@@ -714,10 +714,6 @@
 	line-height: 1.4;
 }
 
-.slideshow-critiques[hidden] {
-	display: none;
-}
-
 .slideshow-critique {
 	margin: 0;
 	font-size: inherit;

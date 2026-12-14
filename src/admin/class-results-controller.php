@@ -939,7 +939,7 @@ class Results_Controller {
 		}
 
 		if ( $critiques ) {
-			wp_enqueue_script( 'photo-comp-admin-confirm', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-confirm.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+			$this->enqueue_confirm_script();
 		}
 
 		return $this->render_template(

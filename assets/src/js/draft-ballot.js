@@ -6,6 +6,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { getScore } from './ballot-scores';
 import { getCritique } from './critiques';
+import { setLiveText } from './live-region';
 import { post } from './post';
 
 // How long after a change to save it, and after a failed save to try again, in milliseconds.
@@ -98,10 +99,7 @@ export function startSavingDraft(form) {
 	// The voting gallery's full-screen view has its own status, next to the form.
 	function show(text, failed = false) {
 		form.parentElement.querySelectorAll('.draft-status').forEach((element) => {
-			// The same text again would be read out again, at every key.
-			if (element.textContent !== text) {
-				element.textContent = text;
-			}
+			setLiveText(element, text);
 			element.classList.toggle('is-unsaved', failed);
 		});
 	}

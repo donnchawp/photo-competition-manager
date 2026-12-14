@@ -1,5 +1,5 @@
 /**
- * Reads, sets and counts the critiques a judge writes, one box to an image.
+ * Reads and counts the critiques a judge writes, one box to an image.
  */
 import { __, sprintf } from '@wordpress/i18n';
 
@@ -14,31 +14,19 @@ export function getCritique(container) {
 }
 
 /**
- * Put a critique in a box.
- *
- * @param {Element} container The box, or an element around it.
- * @param {string}  critique  The critique.
- */
-export function setCritique(container, critique) {
-	const box = container.querySelector('.critique-box textarea');
-	box.value = critique;
-	showLength(box);
-}
-
-/**
  * How many of a ballot's images have a critique.
  *
  * @param {HTMLFormElement} form The voting form.
  * @return {string} For example "12 of 40 written", or '' when the voter isn't asked for critiques.
  */
 export function describeWritten(form) {
-	const boxes = Array.from(form.querySelectorAll('.critique-box'), (box) => box.parentElement);
+	const boxes = Array.from(form.querySelectorAll('.critique-box'));
 	return boxes.length === 0
 		? ''
 		: sprintf(
 				/* translators: 1: number of images the judge has written about, 2: number of images in the category */
 				__('%1$d of %2$d written', 'photo-competition-manager'),
-				boxes.filter((item) => getCritique(item) !== '').length,
+				boxes.filter((box) => getCritique(box) !== '').length,
 				boxes.length
 			);
 }

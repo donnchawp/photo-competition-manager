@@ -271,7 +271,7 @@ class Votes_Repository extends Abstract_Repository {
 	 *
 	 * @since 0.8.0
 	 *
-	 * @param int[] $image_ids Image IDs.
+	 * @param array<int|string> $image_ids Image IDs.
 	 * @return array<int, string[]> Image ID => its critiques, oldest first. An image without any is left out.
 	 */
 	public function critiques_for_images( array $image_ids ): array {

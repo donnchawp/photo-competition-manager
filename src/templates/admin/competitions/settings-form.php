@@ -11,8 +11,8 @@
  * judges. $data['several'] (bool): several categories take votes at once.
  * $data['several_locked'] (bool): whether a category has started voting, so
  * that can't change. $data['live_judging_html'] (string): pre-rendered
- * admin/shared/live-judging-field.php markup. $data['critiques_html'] (string): pre-rendered
- * admin/shared/written-critiques-field.php markup. $data['give_awards'] (bool): whether the judges give
+ * admin/shared/judges-only-field.php markup. $data['critiques_html'] (string): pre-rendered
+ * admin/shared/judges-only-field.php markup. $data['give_awards'] (bool): whether the judges give
  * awards. $data['award_list_html'] (string): pre-rendered
  * admin/shared/award-list.php markup. $data['password_value'] (string):
  * plaintext password to prefill, or '' when unset/legacy-hashed.

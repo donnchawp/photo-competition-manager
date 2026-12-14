@@ -18,6 +18,8 @@ use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_Error;
 
+use function PhotoCompetitionManager\Support\image_number_list;
+
 /**
  * Establishes who is voting and casts their ballot, applying the ballot rules
  * the same way for a link voter and a named voter.
@@ -115,6 +117,22 @@ final class Ballots {
 		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
 
 		return 'judges' === ( $voting['auth_mode'] ?? 'password' );
+	}
+
+	/**
+	 * Whether a voting setting that only applies to judges is on. It isn't
+	 * while members score the competition, whatever is saved.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $key         The setting, e.g. 'live_judging'.
+	 * @return bool
+	 */
+	public static function judges_setting( object $competition, string $key ): bool {
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
+
+		return ! empty( $voting[ $key ] ) && self::is_judged( $competition );
 	}
 
 	/**
@@ -318,7 +336,12 @@ final class Ballots {
 	 * @return true|WP_Error
 	 */
 	public function cast( object $competition, string $category, Voter $voter, array $scores, ?array $seen = null, array $critiques = array(), ?array $critiques_seen = null ) {
-		$critiques = Written_Critiques::enabled( $competition ) ? array_map( array( Written_Critiques::class, 'clean' ), $critiques ) : array();
+		if ( Written_Critiques::enabled( $competition ) ) {
+			$critiques = array_map( array( Written_Critiques::class, 'clean' ), $critiques );
+		} else {
+			$critiques      = array();
+			$critiques_seen = null;
+		}
 
 		if ( $voter instanceof Judge_Voter && Live_Judging::enabled( $competition ) ) {
 			return new WP_Error( 'judged_live', __( 'This competition is judged live, so there\'s nothing to submit. Your scores become final when voting closes.', 'photo-competition-manager' ) );
@@ -372,12 +395,16 @@ final class Ballots {
 		}
 
 		$critiques = array_intersect_key( $critiques, $scores );
-		$too_long  = $critiques ? Written_Critiques::length_error( $critiques, $this->image_numbers( $competition, $category ) ) : null;
+		$too_long  = Written_Critiques::length_error( $critiques, fn() => $this->image_numbers( $competition, $category ) );
 		if ( $too_long ) {
 			return $too_long;
 		}
 
-		$result = $voter->record( $this->votes, (int) $competition->id, $category, $scores, $critiques );
+		if ( $voter instanceof Judge_Voter ) {
+			$voter = $voter->with_critiques( $critiques );
+		}
+
+		$result = $voter->record( $this->votes, (int) $competition->id, $category, $scores );
 
 		// A category with votes takes no new entries, so a second ballot is always a full duplicate.
 		if ( is_wp_error( $result ) && 'duplicate_vote' === $result->get_error_code() ) {
@@ -411,14 +438,17 @@ final class Ballots {
 	 * @param array<int|string, mixed>  $scores         Image ID => score, as the form posted them.
 	 * @param array<int, string[]>|null $seen           Image ID => the draft scores the page knows may be saved, or null not to check.
 	 * @param array<int|string, string> $critiques      Image ID => critique, cleaned; none when the competition doesn't ask for them.
-	 * @param array<int, string[]>|null $critiques_seen Image ID => the draft critiques the page knows may be saved, or null not to check.
+	 * @param array<int, string[]>|null $critiques_seen Image ID => the draft critiques the page knows may be saved, or null not to check or when the competition doesn't ask for them.
 	 * @return WP_Error|null Null when there are none.
 	 */
 	private function draft_changed_error( object $competition, string $category, Judge_Voter $judge, array $scores, ?array $seen, array $critiques, ?array $critiques_seen ): ?WP_Error {
-		$numbers         = $this->image_numbers( $competition, $category );
 		$newer_scores    = null === $seen ? array() : $this->newer_scores( $competition, $category, $judge, $scores, $seen );
-		$newer_critiques = null === $critiques_seen || ! Written_Critiques::enabled( $competition ) ? array() : $this->newer_critiques( $competition, $category, $judge, $critiques, $critiques_seen );
-		$changed_images  = array_intersect_key( $numbers, $newer_scores + $newer_critiques );
+		$newer_critiques = null === $critiques_seen ? array() : $this->newer_critiques( $competition, $category, $judge, $critiques, $critiques_seen );
+		if ( ! $newer_scores && ! $newer_critiques ) {
+			return null;
+		}
+
+		$changed_images = array_intersect_key( $this->image_numbers( $competition, $category ), $newer_scores + $newer_critiques );
 		if ( ! $changed_images ) {
 			return null;
 		}
@@ -432,7 +462,7 @@ final class Ballots {
 
 		return new WP_Error(
 			'draft_changed',
-			sprintf( $message, implode( ', ', array_map( fn( $number ) => '#' . $number, $changed_images ) ) ),
+			sprintf( $message, image_number_list( $changed_images ) ),
 			array(
 				'scores'    => array_replace( $scores, $newer_scores ),
 				'critiques' => array_replace( $critiques, $newer_critiques ),
@@ -454,22 +484,11 @@ final class Ballots {
 	private function newer_scores( object $competition, string $category, Judge_Voter $judge, array $scores, array $seen ): array {
 		$draft   = $this->draft_scores->scores_by_judge( (int) $competition->id, $category, $judge->judge_id() )[ $judge->judge_id() ] ?? array();
 		$allowed = self::allowed_scores( $competition );
-		$newer   = array();
 
-		// An image not in the draft was never saved, or deleted by a reset or a cast ballot. Not the same as cleared, which is null.
-		foreach ( $draft as $image_id => $saved ) {
-			$saved = (string) $saved;
-			// No page shows a score that has left the score list.
-			if ( '' !== $saved && ! self::is_allowed_score( $saved, $allowed ) ) {
-				continue;
-			}
+		// No page shows a score that has left the score list. A cleared one is null.
+		$saved = array_filter( array_map( 'strval', $draft ), fn( string $score ) => '' === $score || self::is_allowed_score( $score, $allowed ) );
 
-			if ( ( $scores[ $image_id ] ?? '' ) !== $saved && ! in_array( $saved, $seen[ $image_id ] ?? array( '' ), true ) ) {
-				$newer[ $image_id ] = $saved;
-			}
-		}
-
-		return $newer;
+		return self::newer_than_page( $saved, $scores, $seen );
 	}
 
 	/**
@@ -484,15 +503,28 @@ final class Ballots {
 	 * @return array<int, string> Image ID => critique, '' for a cleared one.
 	 */
 	private function newer_critiques( object $competition, string $category, Judge_Voter $judge, array $critiques, array $seen ): array {
-		$newer = array();
-		foreach ( $this->draft_scores->critiques( (int) $competition->id, $category, $judge->judge_id() ) as $image_id => $saved ) {
-			$known = array_map( array( Written_Critiques::class, 'clean' ), array_filter( $seen[ $image_id ] ?? array( '' ), 'is_string' ) );
-			if ( ( $critiques[ $image_id ] ?? '' ) !== $saved && ! in_array( $saved, $known, true ) ) {
-				$newer[ $image_id ] = $saved;
-			}
-		}
+		$saved = $this->draft_scores->critiques( (int) $competition->id, $category, $judge->judge_id() );
+		$seen  = array_map( fn( array $known ) => array_map( array( Written_Critiques::class, 'clean' ), array_filter( $known, 'is_string' ) ), $seen );
 
-		return $newer;
+		return self::newer_than_page( $saved, $critiques, $seen );
+	}
+
+	/**
+	 * What's saved in a judge's draft that differs from what was posted, and
+	 * that the page never had. An image not in the draft was never saved, or
+	 * was deleted by a reset or a cast ballot, which isn't the same as cleared.
+	 *
+	 * @param array<int, string>       $saved  Image ID => what the draft has, '' when cleared.
+	 * @param array<int|string, mixed> $posted Image ID => what the form posted.
+	 * @param array<int, string[]>     $seen   Image ID => what the page knows may be saved.
+	 * @return array<int, string> Image ID => what the draft has.
+	 */
+	private static function newer_than_page( array $saved, array $posted, array $seen ): array {
+		return array_filter(
+			$saved,
+			fn( string $value, int $image_id ) => ( $posted[ $image_id ] ?? '' ) !== $value && ! in_array( $value, $seen[ $image_id ] ?? array( '' ), true ),
+			ARRAY_FILTER_USE_BOTH
+		);
 	}
 
 	/**
@@ -587,13 +619,12 @@ final class Ballots {
 	 * @return true|WP_Error
 	 */
 	public function save_draft( object $competition, string $category, Judge_Voter $judge, int $image_id, string $score ) {
-		$live    = Live_Judging::enabled( $competition );
 		$refused = $this->draft_refusal( $competition, $category, $judge, $image_id );
 		if ( $refused ) {
 			return $refused;
 		}
 
-		if ( ( $live || '' !== $score ) && ! self::is_allowed_score( $score, self::allowed_scores( $competition ) ) ) {
+		if ( ( '' !== $score || Live_Judging::enabled( $competition ) ) && ! self::is_allowed_score( $score, self::allowed_scores( $competition ) ) ) {
 			return new WP_Error( 'invalid_score', __( 'This score is no longer in the score list. Reload the page to carry on.', 'photo-competition-manager' ) );
 		}
 
@@ -627,7 +658,7 @@ final class Ballots {
 
 		$critique = Written_Critiques::clean( $critique );
 		$refused  = $this->draft_refusal( $competition, $category, $judge, $image_id )
-			?? Written_Critiques::length_error( array( $image_id => $critique ), $this->image_numbers( $competition, $category ) );
+			?? Written_Critiques::length_error( array( $image_id => $critique ), fn() => $this->image_numbers( $competition, $category ) );
 		if ( $refused ) {
 			return $refused;
 		}

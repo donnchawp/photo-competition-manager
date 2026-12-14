@@ -260,7 +260,7 @@ class Slideshow_Shortcode {
 				wp_send_json_error( array( 'message' => __( 'Close voting in this category before showing its critiques.', 'photo-competition-manager' ) ) );
 			}
 
-			$critiques = ( new Written_Critiques() )->for_images( array_map( 'intval', array_column( $image_data, 'id' ) ) );
+			$critiques = ( new Written_Critiques() )->for_images( array_column( $image_data, 'id' ) );
 			foreach ( $image_data as $index => $slide ) {
 				$image_data[ $index ]['critiques'] = $critiques[ (int) $slide['id'] ] ?? array();
 			}

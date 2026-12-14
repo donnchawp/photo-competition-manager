@@ -14,6 +14,8 @@ use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_Error;
 
+use function PhotoCompetitionManager\Support\image_number_list;
+
 /**
  * The rules for written critiques. Ballots saves them while a judge works,
  * then keeps each with the judge's vote on the image, so whatever deletes the
@@ -56,9 +58,7 @@ final class Written_Critiques {
 	 * @return bool
 	 */
 	public static function enabled( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
-
-		return ! empty( $voting['written_critiques'] ) && Ballots::is_judged( $competition );
+		return Ballots::judges_setting( $competition, 'written_critiques' );
 	}
 
 	/**
@@ -80,11 +80,11 @@ final class Written_Critiques {
 	 *
 	 * @since 0.8.0
 	 *
-	 * @param array<int, string>     $critiques Image ID => critique, cleaned.
-	 * @param array<int, int|string> $numbers   Image ID => the image's number.
+	 * @param array<int, string> $critiques Image ID => critique, cleaned.
+	 * @param callable           $numbers   Returns image ID => the image's number. Only called when one is too long.
 	 * @return WP_Error|null 'critique_too_long', or null.
 	 */
-	public static function length_error( array $critiques, array $numbers ): ?WP_Error {
+	public static function length_error( array $critiques, callable $numbers ): ?WP_Error {
 		$long = array_filter( $critiques, fn( string $critique ) => mb_strlen( $critique ) > self::MAX_LENGTH );
 		if ( ! $long ) {
 			return null;
@@ -96,7 +96,7 @@ final class Written_Critiques {
 				/* translators: 1: most characters in a critique, 2: list of image numbers, e.g. "#4, #7" */
 				__( 'A critique can be up to %1$s characters long. Shorten the critique of: %2$s.', 'photo-competition-manager' ),
 				number_format_i18n( self::MAX_LENGTH ),
-				implode( ', ', array_map( fn( $number ) => '#' . $number, array_intersect_key( $numbers, $long ) ) )
+				image_number_list( array_intersect_key( $numbers(), $long ) )
 			)
 		);
 	}
@@ -107,7 +107,7 @@ final class Written_Critiques {
 	 *
 	 * @since 0.8.0
 	 *
-	 * @param int[] $image_ids Image IDs.
+	 * @param array<int|string> $image_ids Image IDs.
 	 * @return array<int, string[]> Image ID => its critiques. An image without any is left out.
 	 */
 	public function for_images( array $image_ids ): array {
@@ -134,7 +134,7 @@ final class Written_Critiques {
 		}
 
 		$critique = self::clean( $critique );
-		$too_long = self::length_error( array( (int) $image->id => $critique ), array( (int) $image->id => $image->random_number ) );
+		$too_long = self::length_error( array( (int) $image->id => $critique ), fn() => array( (int) $image->id => $image->random_number ) );
 		if ( $too_long ) {
 			return $too_long;
 		}

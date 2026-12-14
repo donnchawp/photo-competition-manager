@@ -137,7 +137,7 @@ class Member_Entries {
 		$competitions = array();
 		$rows         = array();
 		$entries      = $this->images->find_by_member( $member_id );
-		$critiques    = $this->critiques->for_images( array_map( 'intval', array_column( $entries, 'id' ) ) );
+		$critiques    = $this->critiques->for_images( array_column( $entries, 'id' ) );
 
 		foreach ( $entries as $entry ) {
 			$competition_id = (int) $entry->competition_id;

@@ -27,12 +27,34 @@ final class Judge_Voter implements Voter {
 	private $assignment;
 
 	/**
+	 * What the judge wrote about the images on their ballot: image ID => critique.
+	 *
+	 * @var array<int, string>
+	 */
+	private $critiques = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param object $assignment Assignment row from Competition_Judges_Repository::find_by_token().
 	 */
 	public function __construct( object $assignment ) {
 		$this->assignment = $assignment;
+	}
+
+	/**
+	 * The same judge, with critiques to store with their ballot.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array<int, string> $critiques Image ID => critique.
+	 * @return self
+	 */
+	public function with_critiques( array $critiques ): self {
+		$judge            = clone $this;
+		$judge->critiques = $critiques;
+
+		return $judge;
 	}
 
 	/**
@@ -75,17 +97,16 @@ final class Judge_Voter implements Voter {
 	}
 
 	/**
-	 * Store the judge's ballot.
+	 * Store the judge's ballot, with their critiques.
 	 *
-	 * @param Votes_Repository  $votes          Votes repository.
-	 * @param int               $competition_id Competition ID.
-	 * @param string            $category       Category slug.
-	 * @param array<int,int>    $scores         Image ID => score.
-	 * @param array<int,string> $critiques Image ID => critique.
+	 * @param Votes_Repository $votes          Votes repository.
+	 * @param int              $competition_id Competition ID.
+	 * @param string           $category       Category slug.
+	 * @param array<int,int>   $scores         Image ID => score.
 	 * @return int|\WP_Error Number of votes recorded, or error.
 	 */
-	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores, array $critiques = array() ) {
-		return $votes->create_judge_ballot( $competition_id, $category, $this->judge_id(), $scores, $critiques );
+	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores ) {
+		return $votes->create_judge_ballot( $competition_id, $category, $this->judge_id(), $scores, $this->critiques );
 	}
 
 	/**

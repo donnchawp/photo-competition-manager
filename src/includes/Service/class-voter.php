@@ -31,14 +31,13 @@ interface Voter {
 	/**
 	 * Store the voter's ballot.
 	 *
-	 * @param Votes_Repository  $votes          Votes repository.
-	 * @param int               $competition_id Competition ID.
-	 * @param string            $category       Category slug.
-	 * @param array<int,int>    $scores         Image ID => score.
-	 * @param array<int,string> $critiques Image ID => the judge's critique. Only a judge writes any.
+	 * @param Votes_Repository $votes          Votes repository.
+	 * @param int              $competition_id Competition ID.
+	 * @param string           $category       Category slug.
+	 * @param array<int,int>   $scores         Image ID => score.
 	 * @return int|WP_Error Number of votes recorded, or error.
 	 */
-	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores, array $critiques = array() );
+	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores );
 
 	/**
 	 * Whether the voter has a ballot in the category.

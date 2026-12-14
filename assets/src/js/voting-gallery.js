@@ -3,8 +3,9 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { countScores, getScore, setScore } from './ballot-scores';
-import { describeWritten, setCritique, showLength } from './critiques';
+import { describeWritten, showLength } from './critiques';
 import { makeDraftStatus, savesDraft } from './draft-ballot';
+import { setLiveText } from './live-region';
 
 (function () {
 	'use strict';
@@ -60,7 +61,7 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 	 *
 	 * @param {Element} original The grid's picker or box.
 	 * @param {string}  name     What to call the copy's controls.
-	 * @return {Element} The copy. Cloning doesn't copy what's picked or typed.
+	 * @return {Element} The copy, with the text typed in the original. What's picked in a list isn't copied.
 	 */
 	function copyControls(original, name) {
 		const copy = original.cloneNode(true);
@@ -140,11 +141,7 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 			const { scored, total } = countScores(form);
 			/* translators: 1: number of images scored, 2: number of images in the category */
 			const scoredText = sprintf(__('%1$d of %2$d scored', 'photo-competition-manager'), scored, total);
-			const text = [scoredText, describeWritten(form)].filter(Boolean).join(', ');
-			// The same text again would be read out again, at every key.
-			if (count.textContent !== text) {
-				count.textContent = text;
-			}
+			setLiveText(count, [scoredText, describeWritten(form)].filter(Boolean).join(', '));
 		}
 
 		/**
@@ -172,9 +169,7 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 				(score.querySelector('input:checked') || score.querySelector('input, select')).focus();
 			}
 			if (critique) {
-				const box = copyControls(gridItem().querySelector('.critique-box'), 'voting-gallery-critique');
-				critique.replaceChildren(box);
-				setCritique(critique, gridItem().querySelector('.critique-box textarea').value);
+				critique.replaceChildren(copyControls(gridItem().querySelector('.critique-box'), 'voting-gallery-critique'));
 			}
 			updateCount();
 

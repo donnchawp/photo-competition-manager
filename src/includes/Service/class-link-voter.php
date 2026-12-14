@@ -79,14 +79,13 @@ final class Link_Voter implements Voter {
 	/**
 	 * Store the voter's ballot against their link's token.
 	 *
-	 * @param Votes_Repository  $votes          Votes repository.
-	 * @param int               $competition_id Competition ID.
-	 * @param string            $category       Category slug.
-	 * @param array<int,int>    $scores         Image ID => score.
-	 * @param array<int,string> $critiques Always empty: only judges write critiques.
+	 * @param Votes_Repository $votes          Votes repository.
+	 * @param int              $competition_id Competition ID.
+	 * @param string           $category       Category slug.
+	 * @param array<int,int>   $scores         Image ID => score.
 	 * @return int|\WP_Error Number of votes recorded, or error.
 	 */
-	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores, array $critiques = array() ) {
+	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores ) {
 		return $votes->create_anonymous_ballot( $competition_id, $category, (int) $this->token->id, $scores );
 	}
 
