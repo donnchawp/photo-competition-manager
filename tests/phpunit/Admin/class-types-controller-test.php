@@ -11,6 +11,7 @@ require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Types_Controller;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
+use PhotoCompetitionManager\Support\Competition_Settings;
 
 /**
  * @covers \PhotoCompetitionManager\Admin\Types_Controller
@@ -148,6 +149,22 @@ class Types_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 120, $type->settings['slideshow']['voting_duration'] );
 		$this->assertSame( 4, $type->settings['slideshow']['critique_duration'] );
 		$this->assertSame( array(), $type->grade_names );
+	}
+
+	public function test_a_type_whose_judges_write_critiques_passes_that_to_new_competitions(): void {
+		$fields = array(
+			'photo_competition_action' => 'create_type',
+			'type_name'                => 'Judged',
+			'categories'               => $this->categories(),
+			'voting_auth_mode'         => 'judges',
+			'written_critiques'        => '1',
+		);
+
+		$this->post( $fields, 'photo_competition_type_create' );
+		$this->assertTrue( Competition_Settings::settings_for_new_competition( $this->type_named( 'Judged' ) )['voting']['written_critiques'] );
+
+		$this->post( array( 'type_name' => 'Both' ) + $fields + array( 'live_judging' => '1' ), 'photo_competition_type_create' );
+		$this->assertNull( $this->type_named( 'Both' ), 'refused with judging live' );
 	}
 
 	public function test_add_type_rejects_missing_name(): void {

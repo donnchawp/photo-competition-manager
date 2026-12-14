@@ -81,6 +81,7 @@ class Type_Settings_Form {
 				'click_image_to_zoom' => '1' === $this->get_post_string( 'click_image_to_zoom' ),
 				'several_categories'  => '1' === $this->get_post_string( 'voting_several_categories' ),
 				'live_judging'        => 'judges' === $auth_mode && '1' === $this->get_post_string( 'live_judging' ),
+				'written_critiques'   => 'judges' === $auth_mode && '1' === $this->get_post_string( 'written_critiques' ),
 				'give_awards'         => '1' === $this->get_post_string( 'give_awards' ),
 			)
 		);
@@ -201,6 +202,7 @@ class Type_Settings_Form {
 				'click_to_zoom'     => (bool) ( $voting['click_image_to_zoom'] ?? false ),
 				'several'           => (bool) ( $voting['several_categories'] ?? false ),
 				'live_judging_html' => $this->render_live_judging_field( (bool) ( $voting['live_judging'] ?? false ) ),
+				'critiques_html'    => $this->render_written_critiques_field( (bool) ( $voting['written_critiques'] ?? false ) ),
 				'give_awards'       => (bool) ( $voting['give_awards'] ?? false ),
 				'award_list_html'   => $this->render_award_list( array( 'voting' => $voting ) ),
 				'score_matrix_str'  => implode( ', ', $voting['score_matrix'] ),

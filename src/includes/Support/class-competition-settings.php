@@ -587,6 +587,11 @@ class Competition_Settings {
 			return new WP_Error( 'live_judging_one_category', __( 'Judges score live one category at a time, so "Judges score live" and "Let several categories take votes at once" can\'t both be on.', 'photo-competition-manager' ) );
 		}
 
+		// A judge scoring live has the image only while the slideshow shows it, with no time to write.
+		if ( ! empty( $settings['voting']['live_judging'] ) && ! empty( $settings['voting']['written_critiques'] ) ) {
+			return new WP_Error( 'live_judging_no_critiques', __( 'Judges scoring live have no time to write, so "Judges score live" and "Judges write critiques" can\'t both be on.', 'photo-competition-manager' ) );
+		}
+
 		return self::validate( $settings, false );
 	}
 

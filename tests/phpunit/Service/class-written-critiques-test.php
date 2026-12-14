@@ -9,10 +9,14 @@ namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
+use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Deletion;
 use PhotoCompetitionManager\Service\Judge_Voter;
 use PhotoCompetitionManager\Service\Member_Deletion;
@@ -296,6 +300,56 @@ class Written_Critiques_Test extends WP_UnitTestCase {
 			'changed to the same text'             => array( 'New', 'New', array( 'Old' ), true ),
 			'saved by this page, then edited more' => array( 'New', 'Newer', array( 'New' ), true ),
 			'as a browser posts line breaks'       => array( "Two\nlines", "Two\r\nlines, and more", array( "Two\r\nlines" ), true ),
+		);
+	}
+
+	/**
+	 * A reset that keeps the votes keeps their critiques, as a deleted judge's votes keep theirs.
+	 */
+	public function test_critiques_stay_with_votes_that_are_kept(): void {
+		$this->assertTrue( $this->cast( array( $this->images[0] => 'Lovely light' ) ) );
+
+		$this->assertTrue( ( new Judge_Deletion() )->delete( $this->judge->judge_id() ) );
+		$this->assertNotWPError( ( new Competition_Workflow() )->reset_category( (int) $this->competition->id, 'colour', false ) );
+
+		$this->assertSame( array( $this->images[0] => array( 'Lovely light' ) ), $this->written() );
+	}
+
+	public function test_deleting_a_judge_deletes_their_draft_critiques(): void {
+		$this->write( $this->images[0], 'Lovely light' );
+
+		$this->assertTrue( ( new Judge_Deletion() )->delete( $this->judge->judge_id() ) );
+
+		$this->assertSame( array(), $this->draft() );
+	}
+
+	/**
+	 * Whatever deletes an image's votes deletes what was written about it, in ballots and in drafts.
+	 *
+	 * @dataProvider deletions
+	 *
+	 * @param callable $delete Takes the test; deletes what the first image belongs to.
+	 */
+	public function test_critiques_go_with_what_they_are_about( callable $delete ): void {
+		$other = $this->judge( 'slow@example.com' );
+		$this->assertTrue( $this->cast( array( $this->images[0] => 'Lovely light' ) ) );
+		$this->assertTrue( $this->ballots->save_draft_critique( $this->competition, 'colour', $other, $this->images[0], 'Draft' ) );
+
+		$this->assertNotWPError( $delete( (int) $this->competition->id, $this->images[0], $this->members[0] ) );
+
+		$this->assertSame( array(), $this->written() );
+		$this->assertSame( array(), ( new Draft_Scores_Repository() )->critiques( (int) $this->competition->id, 'colour', $other->judge_id() ) );
+	}
+
+	/**
+	 * @return array<string, array{callable}>
+	 */
+	public function deletions(): array {
+		return array(
+			'the entry'                        => array( fn( $competition_id, $image_id ) => ( new Entries() )->remove( Actor::admin(), $competition_id, $image_id ) ),
+			'the member'                       => array( fn( $competition_id, $image_id, $member_id ) => ( new Member_Deletion() )->delete( ( new Members_Repository() )->find( $member_id ) ) ),
+			'the competition'                  => array( fn( $competition_id ) => ( new Entries() )->remove_competition_entries( Actor::admin(), $competition_id ) ),
+			'the category\'s votes, by a reset' => array( fn( $competition_id ) => ( new Competition_Workflow() )->reset_category( $competition_id, 'colour', true ) ),
 		);
 	}
 }

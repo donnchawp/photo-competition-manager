@@ -2165,6 +2165,62 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertFalse( $this->settings( $id )['voting']['live_judging'] ?? false );
 	}
 
+	public function test_judges_can_be_asked_to_write_critiques_before_voting_only_when_they_score(): void {
+		$id = $this->create_competition( 'Critiques', 'critiques' );
+
+		$this->post_scored_by( $id, 'password', array( 'written_critiques' => '1' ) );
+		$this->assertFalse( $this->settings( $id )['voting']['written_critiques'], 'members score' );
+
+		$this->post_scored_by( $id, 'judges', array( 'written_critiques' => '1' ) );
+		$this->assertTrue( $this->settings( $id )['voting']['written_critiques'] );
+	}
+
+	public function test_written_critiques_cant_be_combined_with_judging_live(): void {
+		$id = $this->create_judged_competition();
+
+		$this->post_scored_by(
+			$id,
+			'judges',
+			array(
+				'live_judging'      => '1',
+				'written_critiques' => '1',
+			)
+		);
+
+		$this->assertContains( 'live_judging_no_critiques', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( $this->settings( $id )['voting']['written_critiques'] );
+	}
+
+	/**
+	 * @dataProvider times_critiques_are_locked
+	 *
+	 * @param string $stage The category's stage.
+	 * @param bool   $voted Whether there are votes.
+	 */
+	public function test_written_critiques_cant_be_turned_off_once_voting_has_started_or_while_votes_are_kept( string $stage, bool $voted ): void {
+		$id = $this->create_judged_competition();
+		$this->post_scored_by( $id, 'judges', array( 'written_critiques' => '1' ) );
+		$this->competitions->save_workflow( $id, array( 'stages' => array( 'colour' => $stage ) ) );
+		if ( $voted ) {
+			Vote_Fixtures::cast_by_judge( $id, 'colour', 5, array( 1234 => 5 ) );
+		}
+
+		$this->post_scored_by( $id, 'judges', array( 'written_critiques' => '' ) );
+
+		$this->assertContains( 'written_critiques_locked', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertTrue( $this->settings( $id )['voting']['written_critiques'] );
+	}
+
+	/**
+	 * @return array<string, array{string, bool}>
+	 */
+	public function times_critiques_are_locked(): array {
+		return array(
+			'voting has started'                => array( Competition_Workflow::STAGE_VOTING, false ),
+			'a reset category\'s votes are kept' => array( Competition_Workflow::STAGE_NOT_STARTED, true ),
+		);
+	}
+
 	/**
 	 * The slideshow waits for every judge, so one added now would hold it up for good.
 	 */

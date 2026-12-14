@@ -34,6 +34,7 @@ use PhotoCompetitionManager\Service\Live_Judging;
 use PhotoCompetitionManager\Service\Registration;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Service\Upload_Links_On_Open;
+use PhotoCompetitionManager\Service\Written_Critiques;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_Error;
 
@@ -653,6 +654,20 @@ class Competitions_Controller {
 				$this->notice_and_redirect(
 					'photo_competition_manager',
 					new WP_Error( 'live_judging_locked', __( 'Voting has started, so whether judges score live can\'t change. Reset the competition first.', 'photo-competition-manager' ) ),
+					'',
+					'',
+					$this->settings_tab_url( $competition_id )
+				);
+			}
+
+			// Nor can whether judges write critiques, while any of their ballots are kept.
+			if ( $existing_competition
+				&& Written_Critiques::enabled( $existing_competition ) !== $settings['voting']['written_critiques']
+				&& $this->written_critiques_locked( $existing_competition )
+			) {
+				$this->notice_and_redirect(
+					'photo_competition_manager',
+					new WP_Error( 'written_critiques_locked', __( 'Voting has started or there are votes, so whether judges write critiques can\'t change. Reset the competition and clear its votes first.', 'photo-competition-manager' ) ),
 					'',
 					'',
 					$this->settings_tab_url( $competition_id )
@@ -1341,6 +1356,7 @@ class Competitions_Controller {
 				'several'             => Ballots::takes_several_categories( $competition ),
 				'several_locked'      => $this->workflow->has_any_voting_started( $competition ),
 				'live_judging_html'   => $this->render_live_judging_field( Live_Judging::enabled( $competition ), $this->workflow->has_any_voting_started( $competition ) ),
+				'critiques_html'      => $this->render_written_critiques_field( Written_Critiques::enabled( $competition ), $this->written_critiques_locked( $competition ) ),
 				'give_awards'         => Awards::enabled( $competition ),
 				'award_list_html'     => $this->render_award_list( $settings, $this->workflow->can_add_or_remove_awards( $competition ) ),
 				'password_value'      => $password_value,
@@ -1354,6 +1370,17 @@ class Competitions_Controller {
 				'share_url'           => Competition_Settings::share_url( $competition ),
 			)
 		);
+	}
+
+	/**
+	 * Whether it's too late to change if a competition's judges write critiques:
+	 * voting has started in a category, or a reset kept some votes.
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	private function written_critiques_locked( object $competition ): bool {
+		return $this->workflow->has_any_voting_started( $competition ) || $this->votes->has_votes( (int) $competition->id );
 	}
 
 	/**

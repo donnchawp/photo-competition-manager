@@ -104,7 +104,7 @@ trait Form_Rendering {
 	 * @return string
 	 */
 	private function render_live_judging_field( bool $live, bool $locked = false ): string {
-		wp_enqueue_script( 'photo-comp-admin-live-judging-field', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-live-judging-field.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+		$this->enqueue_judges_only_fields_script();
 
 		return $this->render_template(
 			'admin/shared/live-judging-field.php',
@@ -113,6 +113,39 @@ trait Form_Rendering {
 				'locked' => $locked,
 			)
 		);
+	}
+
+	/**
+	 * Render the "Judges write critiques" setting, with the script that shows
+	 * it only while judges score.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param bool $critiques Whether it's on.
+	 * @param bool $locked    Whether voting has started or there are votes, so it can't change.
+	 * @return string
+	 */
+	private function render_written_critiques_field( bool $critiques, bool $locked = false ): string {
+		$this->enqueue_judges_only_fields_script();
+
+		return $this->render_template(
+			'admin/shared/written-critiques-field.php',
+			array(
+				'critiques' => $critiques,
+				'locked'    => $locked,
+			)
+		);
+	}
+
+	/**
+	 * Enqueue the script that shows the settings for judges only while judges score.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return void
+	 */
+	private function enqueue_judges_only_fields_script(): void {
+		wp_enqueue_script( 'photo-comp-admin-judges-only-fields', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-judges-only-fields.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
 	}
 
 	/**
