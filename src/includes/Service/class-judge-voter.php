@@ -77,14 +77,15 @@ final class Judge_Voter implements Voter {
 	/**
 	 * Store the judge's ballot.
 	 *
-	 * @param Votes_Repository $votes          Votes repository.
-	 * @param int              $competition_id Competition ID.
-	 * @param string           $category       Category slug.
-	 * @param array<int,int>   $scores         Image ID => score.
+	 * @param Votes_Repository  $votes          Votes repository.
+	 * @param int               $competition_id Competition ID.
+	 * @param string            $category       Category slug.
+	 * @param array<int,int>    $scores         Image ID => score.
+	 * @param array<int,string> $critiques Image ID => critique.
 	 * @return int|\WP_Error Number of votes recorded, or error.
 	 */
-	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores ) {
-		return $votes->create_judge_ballot( $competition_id, $category, $this->judge_id(), $scores );
+	public function record( Votes_Repository $votes, int $competition_id, string $category, array $scores, array $critiques = array() ) {
+		return $votes->create_judge_ballot( $competition_id, $category, $this->judge_id(), $scores, $critiques );
 	}
 
 	/**

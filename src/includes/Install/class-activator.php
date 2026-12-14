@@ -41,7 +41,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 21;
+	const DB_VERSION = 22;
 
 	/**
 	 * Option holding the installed data version.
@@ -248,6 +248,12 @@ class Activator {
 		// When judges score live, the room knows each by a number that stays
 		// the same for the whole competition.
 		if ( $installed < 21 && ! self::number_competition_judges() ) {
+			return;
+		}
+
+		// A judge can write a critique of each image, kept with their score
+		// for it: in their draft ballot, then with their votes.
+		if ( $installed < 22 && ! self::add_critique_columns() ) {
 			return;
 		}
 
@@ -894,6 +900,38 @@ class Activator {
 			}
 		}
 		// phpcs:enable
+
+		return true;
+	}
+
+	/**
+	 * Add judges' written critiques to the votes and the draft scores, and
+	 * when an admin edited one to the votes.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return bool False if a column is still missing, so the step runs again.
+	 */
+	private static function add_critique_columns(): bool {
+		global $wpdb;
+
+		$votes   = $wpdb->prefix . 'photocomp_votes';
+		$columns = array(
+			array( $votes, 'critique', 'TEXT NULL' ),
+			array( $votes, 'critique_edited_at', 'DATETIME NULL' ),
+			array( $wpdb->prefix . 'photocomp_draft_scores', 'critique', 'TEXT NULL' ),
+		);
+
+		foreach ( $columns as list( $table, $column, $type ) ) {
+			if ( ! self::column_exists( $table, $column ) ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type is one of the literals above.
+				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN %i {$type}", $table, $column ) );
+			}
+
+			if ( ! self::column_exists( $table, $column ) ) {
+				return false;
+			}
+		}
 
 		return true;
 	}
@@ -1546,6 +1584,8 @@ class Activator {
 			judge_id BIGINT UNSIGNED NULL,
 			image_id BIGINT UNSIGNED NOT NULL,
 			score INT NOT NULL,
+			critique TEXT NULL,
+			critique_edited_at DATETIME NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			KEY competition (competition_id),
@@ -1712,7 +1752,9 @@ class Activator {
 		) {$charset_collate};";
 
 		// A judge's scores before they submit their ballot. Apart from the votes,
-		// so nothing that counts votes can count a draft. A cleared score is null.
+		// so nothing that counts votes can count a draft. A cleared score is null,
+		// and so is one never given to an image with a critique. A cleared critique
+		// is empty, and one never written is null.
 		$draft_scores = "CREATE TABLE {$wpdb->prefix}photocomp_draft_scores (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			competition_id BIGINT UNSIGNED NOT NULL,
@@ -1720,6 +1762,7 @@ class Activator {
 			judge_id BIGINT UNSIGNED NOT NULL,
 			image_id BIGINT UNSIGNED NOT NULL,
 			score INT NULL,
+			critique TEXT NULL,
 			PRIMARY KEY  (id),
 			KEY competition (competition_id),
 			KEY judge_id (judge_id),

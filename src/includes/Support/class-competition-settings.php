@@ -203,6 +203,7 @@ class Competition_Settings {
 				'ui_type'             => 'default',
 				'several_categories'  => false, // Whether several categories can take votes at once.
 				'live_judging'        => false, // Whether judges score each image as the slideshow shows it. Only when judges score.
+				'written_critiques'   => false, // Whether judges write a critique of each image. Only when judges score, and not live.
 				'give_awards'         => false, // Whether the judges give awards. awards() says which.
 			),
 			'slideshow'       => array(
