@@ -775,6 +775,20 @@
 	color: #fff;
 }
 
+/* In the band above the image, where it fits however many judges there are */
+.slideshow-live-over {
+	position: absolute;
+	top: 14px;
+	left: 0;
+	right: 0;
+	color: #fff;
+	font-size: 1.25rem;
+	font-weight: 600;
+	line-height: 1.2;
+	text-align: center;
+	pointer-events: none;
+}
+
 .slideshow-live-total {
 	margin-top: 0.25rem;
 }

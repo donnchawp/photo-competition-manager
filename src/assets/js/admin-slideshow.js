@@ -20,6 +20,7 @@
 			this.$exitBtn = this.$display.find('.slideshow-exit');
 			this.$judges = this.$display.find('.slideshow-judges');
 			this.$liveTotal = this.$display.find('.slideshow-live-total');
+			this.$liveOver = this.$display.find('.slideshow-live-over');
 
 			// State
 			this.images = [];
@@ -183,9 +184,10 @@
 			});
 
 			// Browsers keep the Escape that leaves full screen to themselves, so
-			// leaving it stops a slideshow that would otherwise never end.
+			// leaving it stops a slideshow that would otherwise never end, or a live
+			// one that has nothing left to show.
 			$(document).on('fullscreenchange webkitfullscreenchange', function() {
-				if (self.isRunning && self.loops && !self.isFullscreen()) {
+				if (self.isRunning && (self.loops || self.isLiveOver()) && !self.isFullscreen()) {
 					self.stop();
 				}
 			});
@@ -474,6 +476,8 @@
 			}
 			this.live.total = data.total;
 			this.$liveTotal.toggle(data.total !== null).find('.live-total').text(data.total);
+			// Images come in run order, not by number, so nothing else says this was the last.
+			this.$liveOver.toggle(this.isLiveOver());
 
 			// A total that changes is shown for its full time again.
 			if (this.meterRenderer) this.meterRenderer.reset();
@@ -495,11 +499,18 @@
 		}
 
 		/**
+		 * Whether live judging has reached the last image and its total is up.
+		 */
+		isLiveOver() {
+			return Boolean(this.live) && this.live.total !== null && this.currentIndex === this.images.length - 1;
+		}
+
+		/**
 		 * Whether the slideshow may move on. Judging live, it waits for the
 		 * total, and the last image's stays up until the slideshow is stopped.
 		 */
 		canMoveOn() {
-			return !this.live || (this.live.total !== null && this.currentIndex < this.images.length - 1);
+			return !this.live || (this.live.total !== null && !this.isLiveOver());
 		}
 
 		/**
@@ -575,7 +586,8 @@
 		}
 
 		/**
-		 * Stop judging live, so the judges' phones wait.
+		 * Stop judging live, so the judges' phones wait, and bring the page's
+		 * count of each judge's scores up to date.
 		 */
 		stopLive() {
 			if (!this.live) {
@@ -583,11 +595,16 @@
 			}
 
 			clearTimeout(this.live.timer);
-			this.postLive('stop', { run: this.live.run });
+			this.postLive('stop', { run: this.live.run }).then(({ data }) => {
+				if (data) {
+					$('.photo-comp-judges-progress').load(window.location.href + ' .photo-comp-judges-progress > *');
+				}
+			});
 			this.live = null;
 			this.$display.removeClass('is-live');
 			this.$judges.empty();
 			this.$liveTotal.hide();
+			this.$liveOver.hide();
 		}
 
 		showImage(index, shouldAutoAdvance = false) {
@@ -669,6 +686,7 @@
 			}
 
 			this.$liveTotal.hide();
+			this.$liveOver.hide();
 			if (this.live) {
 				this.live.total = null;
 				this.live.image = image;

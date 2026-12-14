@@ -19,6 +19,7 @@ const PAGE = `
 		<button id="live" class="photo-comp-start-live" data-competition-id="7" data-category="colour"></button>
 		<input class="photo-comp-step-duration" value="3" />
 	</div>
+	<div class="photo-comp-judges-progress"><p>0 of 3 scored</p></div>
 	<div id="photo-comp-slideshow-modal" style="display: none;">
 		<img class="slideshow-current-image" />
 		<div class="slideshow-image-info">
@@ -32,6 +33,7 @@ const PAGE = `
 		</div>
 		<div class="slideshow-progress"><div class="progress-bar"></div></div>
 		<div class="slideshow-judges"></div>
+		<div class="slideshow-live-over" style="display: none;"></div>
 		<button class="slideshow-pause"></button><button class="slideshow-resume"></button><button class="slideshow-stop"></button>
 	</div>`;
 
@@ -287,6 +289,8 @@ describe( 'the live judging slideshow', () => {
 		refusal = null;
 		reported = [];
 		offline = false;
+		// The page, which it loads again as it stops.
+		window.jQuery.ajax = () => window.jQuery.Deferred().promise();
 		window.fetch = jest.fn( ( url, { body } ) => {
 			if ( offline ) {
 				return Promise.reject( new Error( 'offline' ) );
@@ -392,6 +396,33 @@ describe( 'the live judging slideshow', () => {
 		reported = [];
 		await seconds( 10 );
 		expect( reported ).toEqual( [] );
+	} );
+
+	it( 'says so once the last image has its total, and then leaving full screen finishes', async () => {
+		const saysLast = () => 'none' !== document.querySelector( '.slideshow-live-over' ).style.display;
+		const leaveFullScreen = () => document.dispatchEvent( new Event( 'fullscreenchange' ) );
+		scores = { 1: [ 1, 1 ], 2: [ 2, 2 ], 3: [ 3, null ] };
+		await playLive( { from: 1 } );
+		expect( saysLast() ).toBe( false );
+		await seconds( 3 );
+		expect( shown() ).toBe( '/3.jpg' );
+		expect( saysLast() ).toBe( false );
+		leaveFullScreen();
+		expect( isPlaying() ).toBe( true );
+
+		scores[ 3 ] = [ 3, 3 ];
+		await seconds( 1 );
+		expect( saysLast() ).toBe( true );
+		leaveFullScreen();
+		expect( isPlaying() ).toBe( false );
+	} );
+
+	it( 'brings the judges\' progress on the page up to date when it stops', async () => {
+		window.jQuery.ajax = () => window.jQuery.Deferred().resolve( '<div><div class="photo-comp-judges-progress"><p>2 of 3 scored</p></div></div>' ).promise();
+		await playLive();
+		document.querySelector( '.slideshow-stop' ).click();
+		await settle();
+		expect( text( '.photo-comp-judges-progress' ) ).toBe( '2 of 3 scored' );
 	} );
 
 	it( 'stays paused until resumed', async () => {

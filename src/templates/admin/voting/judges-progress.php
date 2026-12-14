@@ -4,8 +4,8 @@
  *
  * Says the competition is scored by external judges, and whether each one
  * has scored the open category, or how many images their draft ballot has
- * scored, as of this page load, never the scores themselves. The judges are in the room, so it doesn't refresh itself; it's
- * there to check before closing voting, which doesn't wait for missing ballots unless the judges score live.
+ * scored, as of this page load, never the scores themselves. The judges are in the room, so it doesn't refresh itself, except
+ * that the script loads it again when a live slideshow stops; it's there to check before closing voting, which doesn't wait for missing ballots unless the judges score live.
  *
  * @package PhotoCompetitionManager
  *
@@ -25,7 +25,7 @@ echo '<div class="postbox photo-comp-judges-progress">';
 echo '<div class="inside">';
 echo '<h2>' . esc_html__( 'Judges', 'photo-competition-manager' ) . '</h2>';
 if ( $data['live'] ) {
-	echo '<p>' . esc_html__( 'Judges score each image as the slideshow shows it. The room sees only their numbers. Reload the page to update this list.', 'photo-competition-manager' ) . '</p>';
+	echo '<p>' . esc_html__( 'Judges score each image as the slideshow shows it. The room sees only their numbers. This list updates when the slideshow stops.', 'photo-competition-manager' ) . '</p>';
 } else {
 	echo '<p>' . esc_html__( 'Judging is by external judges. Before you close voting, check every judge\'s scores have arrived: a draft doesn\'t count until the judge submits it. Reload the page to update this list.', 'photo-competition-manager' ) . '</p>';
 }

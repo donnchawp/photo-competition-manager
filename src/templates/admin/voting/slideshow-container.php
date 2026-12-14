@@ -26,6 +26,7 @@ defined( 'ABSPATH' ) || exit;
 				<div class="progress-bar" style="width: 0%;"></div>
 			</div>
 			<div class="slideshow-judges"></div>
+			<div class="slideshow-live-over" style="display: none;"><?php esc_html_e( 'That was the last image. Press Escape to finish.', 'photo-competition-manager' ); ?></div>
 			<button type="button" class="slideshow-exit" aria-label="<?php esc_attr_e( 'Exit slideshow', 'photo-competition-manager' ); ?>">
 				<span class="dashicons dashicons-no-alt"></span>
 			</button>
