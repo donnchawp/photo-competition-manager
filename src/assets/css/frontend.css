@@ -593,9 +593,15 @@
 	transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-.vote-selector-buttons .vote-option input[type="radio"]:focus-visible + label,
-.vote-selector-buttons .vote-option label:hover {
+.vote-selector-buttons .vote-option input[type="radio"]:focus-visible + label {
 	border-color: #2271b1;
+}
+
+/* Touch screens keep :hover on the last score tapped, which looks like a hint on the next image. */
+@media (hover: hover) {
+	.vote-selector-buttons .vote-option label:hover {
+		border-color: #2271b1;
+	}
 }
 
 .vote-selector-buttons .vote-option input[type="radio"]:checked + label {
