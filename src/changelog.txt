@@ -63,6 +63,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * A link tag added with the link button in the email editor, such as `{upload_link}`, no longer gives a broken link starting with `http://http://`
   * A cancelled download of a competition's originals no longer leaves a copy of the ZIP in the uploads folder, where anyone who guessed its address could download it. The update deletes any copy left there
   * The Slideshow and Critique buttons shown once every category is done now use the durations set beside them. They always showed each image for 10 seconds
+  * Text on the upload, voting and results pages is readable on dark themes
 
 = 0.6.0 =
 * **Before you upgrade**
