@@ -95,16 +95,67 @@ describe( 'voting validation', () => {
 		expect( warnsOnLeave() ).toBe( false );
 	} );
 
-	it( 'protects other ballots on submit and the original ballot if the voter stays', () => {
-		renderForm( 1 );
-		const other = document.querySelector( 'form' ).cloneNode( true );
-		document.body.appendChild( other );
-		voteFor( 2 );
-		submit();
+	describe( 'with several categories on the page', () => {
+		/**
+		 * Open the voting page with one image to score in each category.
+		 *
+		 * @param {...number} images Image IDs, one per category.
+		 */
+		function openPage( ...images ) {
+			document.body.innerHTML = images.map( ( id ) => `
+				<form class="voting-form">
+					<div class="voting-image-item" data-image-id="${ id }">
+						<input type="radio" name="votes[${ id }]" value="9" />
+						<input type="radio" name="votes[${ id }]" value="5" />
+					</div>
+					<div class="voting-submit"><button type="submit">Submit</button></div>
+				</form>` ).join( '' );
+			document.dispatchEvent( new Event( 'DOMContentLoaded' ) );
+		}
 
-		expect( warnsOnLeave() ).toBe( true );
-		other.querySelector( 'input' ).checked = false;
-		expect( warnsOnLeave() ).toBe( true );
+		const pick = ( id, score ) => {
+			document.querySelector( `[name="votes[${ id }]"][value="${ score }"]` ).checked = true;
+		};
+		const picked = ( id ) => document.querySelector( `[name="votes[${ id }]"]:checked` )?.value;
+
+		beforeEach( () => {
+			window.sessionStorage.clear();
+			openPage( 1, 2 );
+			pick( 1, 9 );
+			pick( 2, 5 );
+		} );
+
+		afterEach( () => {
+			jest.restoreAllMocks();
+		} );
+
+		it( 'keeps the other categories\' scores when one is submitted', () => {
+			submit();
+			expect( warnsOnLeave() ).toBe( false );
+
+			openPage( 2 );
+			expect( picked( 2 ) ).toBe( '5' );
+			expect( counter().textContent ).toBe( '✓ All 1 image has been voted for.' );
+		} );
+
+		it( 'hands the scores to the next page only, so they never reach a later voter', () => {
+			submit();
+			openPage();
+
+			openPage( 1, 2 );
+			expect( picked( 2 ) ).toBeUndefined();
+		} );
+
+		it( 'warns on submit when the browser can\'t keep the scores, and protects the submitted ballot if the voter stays', () => {
+			jest.spyOn( Storage.prototype, 'setItem' ).mockImplementation( () => {
+				throw new Error( 'Storage is blocked' );
+			} );
+			submit();
+
+			expect( warnsOnLeave() ).toBe( true );
+			document.querySelectorAll( 'form' )[ 1 ].querySelector( ':checked' ).checked = false;
+			expect( warnsOnLeave() ).toBe( true );
+		} );
 	} );
 
 	it( 'still warns after an incomplete ballot fails validation', () => {

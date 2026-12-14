@@ -4,7 +4,7 @@
  * Ensures all images have received a vote before allowing form submission.
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { countScores, getScore } from './ballot-scores';
+import { countScores, getScore, setScore } from './ballot-scores';
 
 (function () {
 	'use strict';
@@ -23,7 +23,55 @@ import { countScores, getScore } from './ballot-scores';
 		return p;
 	}
 
+	// Where the other categories' scores wait, in this tab only, while one category is submitted.
+	const KEPT_SCORES = 'photo-competition-kept-scores';
+
 	let submission = null;
+	let othersKept = false;
+
+	/**
+	 * Keep the scores of every ballot but the one being submitted, for the next page.
+	 *
+	 * @param {HTMLFormElement} submitting The ballot being submitted.
+	 * @return {boolean} Whether they were kept. A browser can refuse to store anything.
+	 */
+	function keepOtherScores(submitting) {
+		const scores = {};
+		document.querySelectorAll('.voting-form').forEach((form) => {
+			if (form !== submitting) {
+				form.querySelectorAll('.voting-image-item').forEach((item) => {
+					scores[item.dataset.imageId] = getScore(item);
+				});
+			}
+		});
+
+		try {
+			window.sessionStorage.setItem(KEPT_SCORES, JSON.stringify(scores));
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * Put back the scores kept when another category was submitted. They're
+	 * used once, so someone voting later on this device doesn't get them.
+	 */
+	function restoreKeptScores() {
+		let scores;
+		try {
+			scores = JSON.parse(window.sessionStorage.getItem(KEPT_SCORES)) || {};
+			window.sessionStorage.removeItem(KEPT_SCORES);
+		} catch {
+			return;
+		}
+
+		document.querySelectorAll('.voting-form .voting-image-item').forEach((item) => {
+			if (scores[item.dataset.imageId]) {
+				setScore(item, scores[item.dataset.imageId]);
+			}
+		});
+	}
 
 	/**
 	 * Ask before losing scores, except for the ballot being submitted.
@@ -34,6 +82,9 @@ import { countScores, getScore } from './ballot-scores';
 		const submitting = submission && !submission.defaultPrevented ? submission.target : null;
 		// If the voter stays, the next attempt to leave must count this ballot too.
 		submission = null;
+		if (submitting && othersKept) {
+			return;
+		}
 
 		const ballots = document.querySelectorAll('.voting-form');
 		for (const form of ballots) {
@@ -49,6 +100,9 @@ import { countScores, getScore } from './ballot-scores';
 	 * Initialize voting form validation.
 	 */
 	function initVotingValidation() {
+		// Before anything else, so the thank-you page, which has no ballot, clears them too.
+		restoreKeptScores();
+
 		const votingForms = document.querySelectorAll('.voting-form');
 
 		if (votingForms.length === 0) {
@@ -92,6 +146,7 @@ import { countScores, getScore } from './ballot-scores';
 						return false;
 					}
 					submission = e;
+					othersKept = keepOtherScores(e.target);
 				}
 			},
 			true
