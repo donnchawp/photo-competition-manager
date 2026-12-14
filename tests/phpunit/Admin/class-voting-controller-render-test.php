@@ -459,6 +459,48 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * Every slideshow asks for a category's images the same way, so a Critique button says it's one.
+	 */
+	public function test_only_critique_buttons_ask_for_what_judges_wrote(): void {
+		$comp_id  = $this->seed_judged_competition();
+		$settings = json_decode( $this->competitions->find( $comp_id )->settings, true );
+		$buttons  = array();
+
+		foreach ( array( false, true ) as $several ) {
+			$settings['voting']['several_categories'] = $several;
+			$this->competitions->update( $comp_id, array( 'settings' => $settings ) );
+
+			foreach ( array( 'not_started', 'voting', 'critique', 'done' ) as $stage ) {
+				$this->competitions->save_workflow(
+					$comp_id,
+					array(
+						'uploads_closed' => true,
+						'stages'         => array( 'colour' => $stage ),
+					)
+				);
+				preg_match_all( '#<button[^>]*start-slideshow[^>]*>.*?</button>#s', $this->render_html(), $match );
+				foreach ( $match[0] as $button ) {
+					$name               = trim( preg_replace( '/[^\w ()]+/', '', html_entity_decode( wp_strip_all_tags( $button ) ) ) );
+					$buttons[ $name ][] = str_contains( $button, 'data-critiques="1"' );
+				}
+			}
+		}
+
+		$asks = array_map( fn( array $asked ) => array_unique( $asked ), $buttons );
+		ksort( $asks );
+		$this->assertSame(
+			array(
+				'Critique'                => array( true ),
+				'Play Preview (optional)' => array( false ),
+				'Slideshow'               => array( false ),
+				'Start Critique'          => array( true ),
+				'Start Slideshow'         => array( false ),
+			),
+			$asks
+		);
+	}
+
+	/**
 	 * Uploads can't reopen once a category's voting has started, so Reopen is
 	 * disabled with the reason.
 	 */

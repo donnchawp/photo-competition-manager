@@ -17,6 +17,7 @@ use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Results_Ranking;
+use PhotoCompetitionManager\Service\Written_Critiques;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
 /**
@@ -251,6 +252,18 @@ class Slideshow_Shortcode {
 		$image_data = $this->slides( $competition, $images );
 		if ( empty( $image_data ) ) {
 			wp_send_json_error( array( 'message' => __( 'No images found for this category.', 'photo-competition-manager' ) ) );
+		}
+
+		// Only the Critique slideshow asks. No other may show the room what judges wrote.
+		if ( ! empty( $_POST['critiques'] ) && Written_Critiques::enabled( $competition ) ) {
+			if ( ! $this->workflow->has_voting_closed( $competition, $category ) ) {
+				wp_send_json_error( array( 'message' => __( 'Close voting in this category before showing its critiques.', 'photo-competition-manager' ) ) );
+			}
+
+			$critiques = ( new Written_Critiques() )->for_images( array_map( 'intval', array_column( $image_data, 'id' ) ) );
+			foreach ( $image_data as $index => $slide ) {
+				$image_data[ $index ]['critiques'] = $critiques[ (int) $slide['id'] ] ?? array();
+			}
 		}
 
 		wp_send_json_success( array( 'images' => $image_data ) );

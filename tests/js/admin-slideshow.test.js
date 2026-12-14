@@ -13,7 +13,7 @@ const PAGE = `
 	<button id="scores" class="photo-comp-show-scores" data-competition-id="7" data-duration-input="#replay-slideshow-duration"></button>
 	<ul><li class="complete-category-item">
 		<button id="replay" class="photo-competition-manager-start-slideshow" data-competition-id="7" data-category="colour" data-duration-input="#replay-slideshow-duration"></button>
-		<button id="critique" class="photo-competition-manager-start-slideshow" data-competition-id="7" data-category="colour" data-duration-input="#replay-critique-duration"></button>
+		<button id="critique" class="photo-competition-manager-start-slideshow" data-competition-id="7" data-category="colour" data-duration-input="#replay-critique-duration" data-critiques="1"></button>
 	</li></ul>
 	<div class="photo-comp-step">
 		<button id="live" class="photo-comp-start-live" data-competition-id="7" data-category="colour"></button>
@@ -31,6 +31,7 @@ const PAGE = `
 			</div>
 			<div class="slideshow-live-total"><span class="live-total"></span></div>
 		</div>
+		<div class="slideshow-critiques" hidden></div>
 		<div class="slideshow-progress"><div class="progress-bar"></div></div>
 		<div class="slideshow-judges"></div>
 		<div class="slideshow-live-over" style="display: none;"></div>
@@ -256,6 +257,38 @@ describe( "a category's replay", () => {
 
 		await seconds( 3 );
 		expect( isPlaying() ).toBe( false );
+	} );
+
+	it.each( [
+		[ 'critique', 1 ],
+		[ 'replay', undefined ],
+	] )( 'asks for critiques only from a Critique button: %s', ( button, critiques ) => {
+		window.jQuery.ajax = jest.fn();
+		document.getElementById( button ).click();
+
+		expect( window.jQuery.ajax.mock.calls[ 0 ][ 0 ].data.critiques ).toBe( critiques );
+	} );
+
+	it( 'shows each critique as plain text beside its image, and nothing beside one without any', async () => {
+		const panel = () => document.querySelector( '.slideshow-critiques' );
+		const written = { ...IMAGES[ 0 ], score: undefined, critiques: [ '<img src=x>\nLovely', 'Too dark' ] };
+		const bare = { ...IMAGES[ 1 ], score: undefined, critiques: [] };
+		await play( 'critique', [ written, bare ] );
+
+		expect( panel().hidden ).toBe( false );
+		expect( Array.from( panel().children, ( child ) => child.textContent ) ).toEqual( [ '<img src=x>\nLovely', 'Too dark' ] );
+		expect( panel().querySelector( 'img' ) ).toBeNull();
+
+		press( 'ArrowRight' );
+		await settle();
+		expect( shown() ).toBe( '/2.jpg' );
+		expect( panel().hidden ).toBe( true );
+
+		press( 'ArrowLeft' );
+		await settle();
+		pressEscape();
+		await play( 'replay', [ IMAGES[ 1 ] ] );
+		expect( panel().hidden ).toBe( true );
 	} );
 
 	it( 'waits on each image when its critique duration is 0', async () => {

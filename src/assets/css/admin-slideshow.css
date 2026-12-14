@@ -702,6 +702,40 @@
 	margin-right: 4px;
 }
 
+/* What judges wrote, beside the image: below the exit button and above the controls */
+.slideshow-critiques {
+	position: absolute;
+	top: 90px;
+	right: 2rem;
+	bottom: 90px;
+	width: 36vw;
+	overflow-y: auto;
+	color: #fff;
+	line-height: 1.4;
+}
+
+.slideshow-critiques[hidden] {
+	display: none;
+}
+
+.slideshow-critique {
+	margin: 0;
+	font-size: inherit;
+	line-height: inherit;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.slideshow-critique + .slideshow-critique {
+	margin-top: 1em;
+	padding-top: 1em;
+	border-top: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+#photo-comp-slideshow-modal.has-critiques .slideshow-image-container {
+	padding-right: calc(36vw + 4rem);
+}
+
 /* Responsive adjustments */
 @media screen and (max-width: 768px) {
 	.slideshow-image-info {

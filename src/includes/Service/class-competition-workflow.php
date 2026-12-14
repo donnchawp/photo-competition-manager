@@ -234,6 +234,19 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether voting has started and closed in a category: it's at Critique or Done.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition   Competition row.
+	 * @param string $category_slug Category slug.
+	 * @return bool
+	 */
+	public function has_voting_closed( object $competition, string $category_slug ): bool {
+		return in_array( $this->stage( $competition, $category_slug ), array( self::STAGE_CRITIQUE, self::STAGE_DONE ), true );
+	}
+
+	/**
 	 * Whether any of the competition's categories has started voting.
 	 *
 	 * @since 0.4.0

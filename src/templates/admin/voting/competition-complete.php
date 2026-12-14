@@ -56,6 +56,7 @@ defined( 'ABSPATH' ) || exit;
 									data-competition-id="<?php echo esc_attr( $data['competition']->id ); ?>"
 									data-category="<?php echo esc_attr( $cat_data['category']['slug'] ?? '' ); ?>"
 									data-duration-input="#replay-critique-duration"
+									data-critiques="1"
 									title="<?php esc_attr_e( 'Manual slideshow for discussion', 'photo-competition-manager' ); ?>">
 									<span class="dashicons dashicons-format-chat"></span> <?php esc_html_e( 'Critique', 'photo-competition-manager' ); ?>
 								</button>
