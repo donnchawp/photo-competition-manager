@@ -4,7 +4,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
 
 = 0.8.0 (unreleased) =
 * **Before you upgrade**
-  * The update runs two database upgrades (versions 20 and 21). The first adds an empty table for judges' unsubmitted scores. The second numbers the judges already chosen for each competition, in the order they were added. Votes aren't touched
+  * The update runs three database upgrades (versions 20 to 22). The first adds an empty table for judges' unsubmitted scores. The second numbers the judges already chosen for each competition, in the order they were added. The third adds empty columns for judges' critiques to the votes and unsubmitted scores. Existing votes don't change
 * **Judges' scores are saved as they work**
   * In a judged competition, a judge's scores are saved a moment after they pick each one. They can stop and open their link again later, on any device, to carry on. The page says when scores are saved, or that they couldn't be. Scores don't count until the judge submits them, and can't be changed after that
   * Voting Controls shows how many images each judge has scored so far, such as "Draft: 32 of 40 scored", until they submit. It never shows the scores. The count isn't shown when several categories take votes at once
@@ -12,6 +12,12 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * New setting, **Judges score live**, on the competition type form and a competition's Settings tab, for judged competitions. It's off by default, can't change once voting has started, and can't be used with **Let several categories take votes at once**
   * With it on, each judge's phone shows the image on screen. The slideshow waits until every judge has scored it, then shows its total score and moves on. The audience sees which judges have scored, by number, never their names or scores
   * Closing voting makes the scores final. It's refused while any image is missing a score
+* **Judges can write critiques**
+  * New setting, **Judges write critiques**, on the competition type form and a competition's Settings tab, for judged competitions. It's off by default, can't change once voting has started or while there are votes, and can't be used with **Judges score live**
+  * With it on, judges can write up to 1,000 characters about any image while they score it. Critiques are optional, are saved as judges type, and are submitted with the scores
+  * Entrants read the critiques of their own images on their member page and in the Detailed results email, once results are published. The Critique slideshow shows them beside each image, after voting closes in that category. Neither says which judge wrote what
+  * You can edit or remove a critique from the image's details on the Results screen. The original isn't kept, and the entrant isn't told
+  * A member's data export includes the critiques of their images, and the suggested privacy policy text mentions them. If you've copied that text into your own policy, check **Settings → Privacy → Policy Guide** for the new wording
 
 = 0.7.0 =
 * **Before you upgrade**
