@@ -7,6 +7,9 @@
 
 namespace PhotoCompetitionManager\Tests\Service;
 
+use PhotoCompetitionManager\Frontend\Archive_Shortcode;
+use PhotoCompetitionManager\Frontend\Results_Shortcode;
+use PhotoCompetitionManager\Frontend\Top3_Shortcode;
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
@@ -17,13 +20,16 @@ use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Ballots;
+use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Judge_Deletion;
 use PhotoCompetitionManager\Service\Judge_Voter;
 use PhotoCompetitionManager\Service\Member_Deletion;
+use PhotoCompetitionManager\Service\Public_Results;
 use PhotoCompetitionManager\Service\Written_Critiques;
 use PhotoCompetitionManager\Support\Competition_Settings;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -34,6 +40,8 @@ use WP_UnitTestCase;
  * A judge writes them with their scores, and they last as long as the votes they came with.
  */
 class Written_Critiques_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	/**
 	 * @var Ballots
@@ -100,6 +108,12 @@ class Written_Critiques_Test extends WP_UnitTestCase {
 		$this->ballots     = new Ballots();
 		$this->competition = ( new Competitions_Repository() )->find( $id );
 		$this->judge       = $this->judge( 'jo@example.com' );
+	}
+
+	public function tearDown(): void {
+		$this->remove_entry_files();
+
+		parent::tearDown();
 	}
 
 	private function judge( string $email ): Judge_Voter {
@@ -401,5 +415,28 @@ class Written_Critiques_Test extends WP_UnitTestCase {
 		$this->assertSame( 'critique_too_long', $critiques->edit( $this->competition, (int) $this->vote( $one )->id, str_repeat( 'a', 1001 ) )->get_error_code() );
 
 		$this->assertSame( array( $one => array( 'Harsh words' ) ), $this->written() );
+	}
+
+	public function test_the_public_results_pages_never_include_them(): void {
+		list( $one, $two ) = $this->images;
+		$id                = (int) $this->competition->id;
+		$this->assertNotWPError( $this->cast( array( $one => 'Lovely light', $two => 'Lovely light' ) ) );
+		( new Competitions_Repository() )->update( $id, array( 'close_date' => '2020-01-06 00:00:00' ) );
+		Workflow_Fixtures::publish_results( $id );
+		Public_Results::save( Public_Results::WITH_ARCHIVE );
+		Competition_Archive::save_settings( false );
+
+		set_query_var( Archive_Shortcode::QUERY_VAR, 'judged-comp' );
+		$this->write_entry_files( $one );
+		$pages = array(
+			'results'           => ( new Results_Shortcode() )->render( array( 'competition' => 'judged-comp' ) ),
+			'top three'         => ( new Top3_Shortcode() )->render( array( 'competition' => 'judged-comp' ) ),
+			'past competitions' => ( new Archive_Shortcode() )->render( array( 'show_names' => 'true' ) ),
+		);
+
+		foreach ( $pages as $page => $html ) {
+			$this->assertStringContainsString( 'Ann', $html, $page );
+			$this->assertStringNotContainsString( 'Lovely light', $html, $page );
+		}
 	}
 }
