@@ -1,0 +1,35 @@
+/**
+ * A judge's phone while judging live: the image and the scores fit one screen.
+ */
+
+.photo-comp-live-judging {
+	.live-judging-image img {
+		display: block;
+		margin: 0 auto 1rem;
+		max-width: 100%;
+		max-height: 55vh;
+		object-fit: contain;
+	}
+
+	.live-judging-number {
+		margin: 0 0 0.5rem;
+		font-size: 1.5rem;
+		font-weight: 700;
+	}
+
+	.live-judging-waiting {
+		padding: 3rem 1rem;
+		font-size: 1.25rem;
+	}
+
+	// Keeps its height when empty, so the scores don't move under a finger.
+	.live-judging-status {
+		min-height: 1.5em;
+		margin: 1rem 0;
+		font-weight: 600;
+
+		&.is-unsaved {
+			color: #b32d2e;
+		}
+	}
+}

@@ -94,6 +94,28 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * Render the "Judges score live" setting, with the script that shows it
+	 * only while judges score.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param bool $live   Whether it's on.
+	 * @param bool $locked Whether voting has started, so it can't change.
+	 * @return string
+	 */
+	private function render_live_judging_field( bool $live, bool $locked = false ): string {
+		wp_enqueue_script( 'photo-comp-admin-live-judging-field', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-live-judging-field.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+
+		return $this->render_template(
+			'admin/shared/live-judging-field.php',
+			array(
+				'live'   => $live,
+				'locked' => $locked,
+			)
+		);
+	}
+
+	/**
 	 * Types screen URL.
 	 *
 	 * @since 0.4.0

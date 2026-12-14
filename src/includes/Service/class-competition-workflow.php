@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Service;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
@@ -751,6 +752,12 @@ class Competition_Workflow {
 			return $competition;
 		}
 
+		$finished = $this->finish_live_judging( $competition );
+
+		if ( true !== $finished ) {
+			return $finished;
+		}
+
 		$allowed = $this->can_publish_results( $competition );
 
 		if ( true !== $allowed ) {
@@ -1017,6 +1024,11 @@ class Competition_Workflow {
 			return new WP_Error( 'no_images', __( 'That category has no images to vote on.', 'photo-competition-manager' ) );
 		}
 
+		// They can't be added once it's open.
+		if ( Live_Judging::enabled( $competition ) && ! ( new Competition_Judges_Repository() )->judges_for( (int) $competition->id ) ) {
+			return new WP_Error( 'no_judges', __( 'This competition is judged live, so choose its judges before opening voting.', 'photo-competition-manager' ) );
+		}
+
 		return true;
 	}
 
@@ -1039,7 +1051,8 @@ class Competition_Workflow {
 	 * so there's no slideshow for the room before or during voting: no
 	 * Previewed, and no Slideshow shown. Judges go through the images at their
 	 * own pace, so a judged competition has no Previewed. Its preview can still
-	 * be played, but playing it doesn't move the category on.
+	 * be played, but playing it doesn't move the category on. When judges score
+	 * live, the slideshow is how they score, so there's no Slideshow shown either.
 	 *
 	 * @since 0.7.0
 	 *
@@ -1047,7 +1060,7 @@ class Competition_Workflow {
 	 * @return string[]
 	 */
 	private function skipped_stages( object $competition ): array {
-		if ( Ballots::takes_several_categories( $competition ) ) {
+		if ( Ballots::takes_several_categories( $competition ) || Live_Judging::enabled( $competition ) ) {
 			return array( self::STAGE_PREVIEWED, self::STAGE_SLIDESHOW_SHOWN );
 		}
 
@@ -1203,18 +1216,87 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Close voting on a category, moving it on to critique.
+	 * Close voting on a category, moving it on to critique. When judges score
+	 * live, this makes their scores final, and is refused while any are missing.
 	 *
 	 * @param int    $competition_id Competition ID.
 	 * @param string $category_slug  Category slug.
 	 * @return true|WP_Error
 	 */
 	public function close_voting( int $competition_id, string $category_slug ) {
-		return $this->transition(
+		return $this->close_categories(
 			$competition_id,
 			fn( $competition ) => $this->can_close_voting( $competition, $category_slug ),
-			fn( array $state ) => $this->with_stage( $state, $category_slug, self::STAGE_CRITIQUE )
+			fn() => array( $category_slug )
 		);
+	}
+
+	/**
+	 * Move categories on from voting to critique, first making the judges'
+	 * scores final when they score live. Every way of closing voting ends here.
+	 *
+	 * @param int      $competition_id Competition ID.
+	 * @param callable $check          Given the competition, returns true or a WP_Error.
+	 * @param callable $categories     Given the competition, returns the slugs of the categories to close.
+	 * @return true|WP_Error
+	 */
+	private function close_categories( int $competition_id, callable $check, callable $categories ) {
+		return $this->transition(
+			$competition_id,
+			function ( $competition ) use ( $check, $categories ) {
+				$allowed = $check( $competition );
+				if ( true !== $allowed || ! Live_Judging::enabled( $competition ) ) {
+					return $allowed;
+				}
+
+				foreach ( $categories( $competition ) as $category_slug ) {
+					$cast = ( new Live_Judging( $this ) )->cast_ballots( $competition, $category_slug );
+					if ( true !== $cast ) {
+						return $cast;
+					}
+				}
+
+				return true;
+			},
+			function ( array $state, object $competition ) use ( $categories ) {
+				foreach ( $categories( $competition ) as $category_slug ) {
+					$state = $this->with_stage( $state, $category_slug, self::STAGE_CRITIQUE );
+				}
+
+				return $state;
+			}
+		);
+	}
+
+	/**
+	 * Close voting in what was being judged live when the competition closed.
+	 *
+	 * The room has seen the totals and the judges have nothing to submit, so
+	 * the scores mustn't be lost because nobody closed voting before the
+	 * close date. A category with scores missing stays as it is.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'judging_unfinished' when scores are missing, or 'insert_failed'.
+	 */
+	public function finish_live_judging( object $competition ) {
+		if ( ! $this->has_closed( $competition ) || ! Live_Judging::enabled( $competition ) ) {
+			return true;
+		}
+
+		$finished = true;
+		foreach ( $this->categories_at_voting( $competition ) as $category_slug ) {
+			$closed = $this->close_voting( (int) $competition->id, $category_slug );
+			if ( is_wp_error( $closed ) && 'scores_missing' !== $closed->get_error_code() ) {
+				return $closed;
+			}
+			if ( is_wp_error( $closed ) ) {
+				$finished = new WP_Error( 'judging_unfinished', __( 'The competition closed before its judges had scored every image. Move the close date into the future, then finish judging on Voting Controls.', 'photo-competition-manager' ) );
+			}
+		}
+
+		return $finished;
 	}
 
 	/**
@@ -1227,18 +1309,12 @@ class Competition_Workflow {
 	 * @return true|WP_Error 'nothing_to_close' when no category is taking votes.
 	 */
 	public function close_all_voting( int $competition_id ) {
-		return $this->transition(
+		return $this->close_categories(
 			$competition_id,
 			fn( $competition ) => empty( $this->categories_at_voting( $competition ) )
 				? new WP_Error( 'nothing_to_close', __( 'No category is taking votes, so there\'s nothing to close.', 'photo-competition-manager' ) )
 				: true,
-			function ( array $state, object $competition ) {
-				foreach ( $this->categories_at_voting( $competition ) as $slug ) {
-					$state = $this->with_stage( $state, $slug, self::STAGE_CRITIQUE );
-				}
-
-				return $state;
-			}
+			array( $this, 'categories_at_voting' )
 		);
 	}
 
@@ -1475,15 +1551,10 @@ class Competition_Workflow {
 	 * @return true|WP_Error
 	 */
 	public function close_competition( int $competition_id ) {
-		$closed = $this->transition(
+		$closed = $this->close_categories(
 			$competition_id,
 			array( $this, 'can_close_competition' ),
-			function ( array $state, object $competition ) {
-				foreach ( $this->categories_accepting_votes( $competition ) as $category_slug ) {
-					$state = $this->with_stage( $state, $category_slug, self::STAGE_CRITIQUE );
-				}
-				return $state;
-			}
+			array( $this, 'categories_accepting_votes' )
 		);
 
 		if ( true !== $closed ) {
@@ -1623,7 +1694,7 @@ class Competition_Workflow {
 			return $this->category_slugs[ $json ];
 		}
 
-		$settings = Competition_Settings::parse( $json );
+		$settings = Competition_Settings::parse_without_pages( $json );
 		$slugs    = wp_list_pluck( Competition_Settings::get_categories( $settings ), 'slug' );
 
 		// A competition without categories uses the club's, which can change.

@@ -2128,6 +2128,66 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertFalse( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
 	}
 
+	public function test_judging_live_can_be_turned_on_before_voting_only_for_judges(): void {
+		$id = $this->create_competition( 'Live', 'live' );
+
+		$this->post_scored_by( $id, 'password', array( 'live_judging' => '1' ) );
+		$this->assertFalse( $this->settings( $id )['voting']['live_judging'], 'members score' );
+
+		$this->post_scored_by( $id, 'judges', array( 'live_judging' => '1' ) );
+		$this->assertTrue( $this->settings( $id )['voting']['live_judging'] );
+	}
+
+	public function test_judging_live_cant_be_combined_with_several_categories_at_once(): void {
+		$id = $this->create_competition( 'Live', 'live' );
+
+		$this->post_scored_by(
+			$id,
+			'judges',
+			array(
+				'live_judging'              => '1',
+				'voting_several_categories' => '1',
+			)
+		);
+
+		$this->assertContains( 'live_judging_one_category', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( $this->settings( $id )['voting']['live_judging'] ?? false );
+	}
+
+	public function test_judging_live_cant_be_turned_on_or_off_once_voting_has_started(): void {
+		$id = $this->create_judged_competition();
+		Workflow_Fixtures::close_uploads( $id );
+		$this->competitions->save_workflow( $id, array( 'stages' => array( 'colour' => Competition_Workflow::STAGE_VOTING ) ) );
+
+		$this->post_scored_by( $id, 'judges', array( 'live_judging' => '1' ) );
+
+		$this->assertContains( 'live_judging_locked', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( $this->settings( $id )['voting']['live_judging'] ?? false );
+	}
+
+	/**
+	 * The slideshow waits for every judge, so one added now would hold it up for good.
+	 */
+	public function test_judges_cant_be_added_or_taken_off_while_a_category_is_being_judged_live(): void {
+		$id     = $this->create_judged_competition();
+		$judges = new Judges_Repository();
+		$links  = new Competition_Judges_Repository();
+		$ann    = $judges->create( 'Ann', 'ann@example.com' );
+		$bob    = $judges->create( 'Bob', 'bob@example.com' );
+		$links->assign( $id, $ann );
+		$this->post_scored_by( $id, 'judges', array( 'live_judging' => '1' ) );
+		$this->competitions->save_workflow( $id, array( 'stages' => array( 'colour' => Competition_Workflow::STAGE_VOTING ) ) );
+
+		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $bob ) ) );
+
+		$this->assertContains( 'judging_live', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertSame( array( 'Ann' ), wp_list_pluck( $links->judges_for( $id ), 'name' ) );
+
+		$this->competitions->save_workflow( $id, array( 'stages' => array( 'colour' => Competition_Workflow::STAGE_CRITIQUE ) ) );
+		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $ann, (string) $bob ) ) );
+		$this->assertSame( array( 'Ann', 'Bob' ), wp_list_pluck( $links->judges_for( $id ), 'name' ), 'between categories' );
+	}
+
 	/**
 	 * A judged competition with votes can't go back to members either.
 	 */
@@ -2201,6 +2261,21 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $bob ) ) );
 
 		$this->assertSame( array( 'Bob' ), wp_list_pluck( $links->judges_for( $id ), 'name' ) );
+	}
+
+	/**
+	 * The room knows live judges by number, so it mustn't see Judge 2 without a Judge 1.
+	 */
+	public function test_swapping_the_only_judge_for_another_still_numbers_from_one(): void {
+		$id     = $this->create_judged_competition();
+		$judges = new Judges_Repository();
+		$ann    = $judges->create( 'Ann', 'ann@example.com' );
+		$bob    = $judges->create( 'Bob', 'bob@example.com' );
+		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $bob ) ) );
+
+		$this->post_judges_action( $id, 'update_competition_judges', array( 'judge_ids' => array( (string) $ann ) ) );
+
+		$this->assertEquals( array( 'Ann' => 1 ), wp_list_pluck( ( new Competition_Judges_Repository() )->judges_for( $id ), 'judge_number', 'name' ) );
 	}
 
 	/**

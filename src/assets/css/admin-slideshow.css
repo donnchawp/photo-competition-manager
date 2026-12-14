@@ -742,3 +742,57 @@
 		max-width: 440px;
 	}
 }
+
+/* Judging live: who has scored, along the bottom, clear of the image being judged */
+#photo-comp-slideshow-modal.is-live .slideshow-image-container {
+	padding-bottom: 5rem;
+}
+
+.slideshow-judges {
+	position: absolute;
+	bottom: 20px;
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.75rem;
+	max-width: 60%;
+	color: #fff;
+	font-size: 1.25rem;
+	font-weight: 600;
+}
+
+.slideshow-judge {
+	padding: 0.5rem 1rem;
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.8);
+	color: #bbb;
+}
+
+.slideshow-judge.is-scored {
+	background: #007017;
+	color: #fff;
+}
+
+/* In the band above the image, where it fits however many judges there are */
+.slideshow-live-over {
+	position: absolute;
+	top: 14px;
+	left: 0;
+	right: 0;
+	color: #fff;
+	font-size: 1.25rem;
+	font-weight: 600;
+	line-height: 1.2;
+	text-align: center;
+	pointer-events: none;
+}
+
+.slideshow-live-total {
+	margin-top: 0.25rem;
+}
+
+.slideshow-live-total .live-total {
+	font-size: 2.5rem;
+}

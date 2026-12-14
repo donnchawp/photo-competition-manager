@@ -20,7 +20,7 @@ use PhotoCompetitionManager\Repository\Votes_Repository;
 final class Judge_Voter implements Voter {
 
 	/**
-	 * The judge's assignment: competition_id, judge_id, name and email.
+	 * The judge's assignment: competition_id, judge_id, judge_number, name and email.
 	 *
 	 * @var object
 	 */
@@ -42,6 +42,17 @@ final class Judge_Voter implements Voter {
 	 */
 	public function judge_id(): int {
 		return (int) $this->assignment->judge_id;
+	}
+
+	/**
+	 * The judge's number in the competition, which is how the room knows them.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return int
+	 */
+	public function number(): int {
+		return (int) $this->assignment->judge_number;
 	}
 
 	/**

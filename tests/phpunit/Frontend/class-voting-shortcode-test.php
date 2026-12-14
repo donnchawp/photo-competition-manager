@@ -956,6 +956,26 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Colour', $this->shortcode->render() );
 	}
 
+	/**
+	 * The room knows the judge by their number, and one image at a time is theirs to score.
+	 */
+	public function test_a_judge_scoring_live_follows_the_slideshow_with_no_ballot_to_submit(): void {
+		$token = $this->make_judged_with_judge();
+		$this->update_voting( array( 'live_judging' => true ) );
+		$this->view_page();
+		$_GET['judge'] = $token;
+
+		$html = $this->shortcode->render();
+
+		$this->assertStringContainsString( 'Judge 1', $html );
+		$this->assertStringContainsString( 'Waiting for the slideshow', $html );
+		$this->assertStringNotContainsString( 'votes[', $html );
+		$this->assertStringNotContainsString( 'photo_competition_vote"', $html );
+
+		$_GET['judge'] = 'not-a-link';
+		$this->assertStringNotContainsString( 'Waiting for the slideshow', $this->shortcode->render() );
+	}
+
 	public function test_judge_page_uses_scoring_wording_and_member_page_keeps_voting_wording(): void {
 		$token = $this->make_judged_with_judge();
 		$this->view_page();

@@ -5,6 +5,7 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { getScore } from './ballot-scores';
+import { post } from './post';
 
 // How long after a change to save it, and after a failed save to try again, in milliseconds.
 const PAUSE = 1000;
@@ -12,9 +13,6 @@ const RETRY = 10000;
 
 // How long to let a save take before it counts as failed, in milliseconds.
 const TIMEOUT = 15000;
-
-// What the server answers when it refuses a save. Any other error is a failed save.
-const REFUSED = 409;
 
 // Refusals of one image's score. Any other is of the whole ballot.
 const IMAGE_REFUSALS = ['not_on_ballot', 'invalid_score'];
@@ -65,30 +63,12 @@ export function makeDraftStatus() {
  * @return {Promise<{saved?: boolean, refusal?: {code: string, message: string}}>} Whether it was saved, or why it was refused. Neither if the save failed.
  */
 async function save(form, image, score) {
-	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), TIMEOUT);
-	try {
-		const response = await window.fetch(form.dataset.draftUrl, {
-			method: 'POST',
-			// For a site behind a login prompt or a bot check. WordPress ignores its own login without a nonce.
-			credentials: 'same-origin',
-			signal: controller.signal,
-			// So the browser finishes the save if the page closes.
-			keepalive: true,
-			body: new URLSearchParams({
-				judge: form.dataset.judge,
-				category: form.elements.category.value,
-				image,
-				score,
-			}),
-		});
-		const answer = await response.json();
-		return response.status === REFUSED ? { refusal: answer } : { saved: response.ok && answer.saved };
-	} catch (e) {
-		return {};
-	} finally {
-		clearTimeout(timeout);
-	}
+	const { data, refusal } = await post(
+		form.dataset.draftUrl,
+		{ judge: form.dataset.judge, category: form.elements.category.value, image, score },
+		TIMEOUT
+	);
+	return { saved: data?.saved, refusal };
 }
 
 /**

@@ -18,6 +18,9 @@
 			this.$resumeBtn = this.$display.find('.slideshow-resume');
 			this.$stopBtn = this.$display.find('.slideshow-stop');
 			this.$exitBtn = this.$display.find('.slideshow-exit');
+			this.$judges = this.$display.find('.slideshow-judges');
+			this.$liveTotal = this.$display.find('.slideshow-live-total');
+			this.$liveOver = this.$display.find('.slideshow-live-over');
 
 			// State
 			this.images = [];
@@ -30,6 +33,7 @@
 			this.duration = 0; // Milliseconds each image shows for; 0 waits for a key.
 			this.loops = false; // Whether the first image follows the last.
 			this.isLoading = false; // Whether a slideshow has been asked for and hasn't started yet.
+			this.live = null; // While judging live: the category, its run, and the image and total on screen.
 			this.showing = 0; // Goes up with each image shown, so one that loads too late is ignored.
 
 			// Image pre-caching
@@ -162,15 +166,28 @@
 				}, false);
 			});
 
+			// Judging live: the judges' phones follow, and it waits for their scores.
+			$(document).on('click', '.photo-comp-start-live', function() {
+				self.startLive($(this));
+			});
+
+			// Tell the judges' phones straight away. If this doesn't arrive, they find out in 10 seconds.
+			$(window).on('pagehide', function() {
+				if (self.live) {
+					self.postLive('stop', { run: self.live.run });
+				}
+			});
+
 			// Every category's images with their scores, over and over until stopped.
 			$(document).on('click', '.photo-comp-show-scores', function() {
 				self.loadSlideshow($(this), { action: 'photo_comp_get_score_slides' }, true);
 			});
 
 			// Browsers keep the Escape that leaves full screen to themselves, so
-			// leaving it stops a slideshow that would otherwise never end.
+			// leaving it stops a slideshow that would otherwise never end, or a live
+			// one that has nothing left to show.
 			$(document).on('fullscreenchange webkitfullscreenchange', function() {
-				if (self.isRunning && self.loops && !self.isFullscreen()) {
+				if (self.isRunning && (self.loops || self.isLiveOver()) && !self.isFullscreen()) {
 					self.stop();
 				}
 			});
@@ -336,37 +353,208 @@
 			});
 		}
 
-		start() {
+		/**
+		 * Ask the server about live judging.
+		 *
+		 * @param {string} route  start, show or stop.
+		 * @param {Object} params What to send.
+		 * @return {Promise<{data: (Object|undefined), refusal: (string|undefined)}>} Its answer, or why it refused. Neither if the request failed.
+		 */
+		postLive(route, params) {
+			const controller = new AbortController();
+			const timeout = setTimeout(() => controller.abort(), 10000);
+
+			return window.fetch(photoCompetitionManagerSlideshow.liveUrls[route], {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': photoCompetitionManagerSlideshow.restNonce },
+				keepalive: true,
+				signal: controller.signal,
+				body: new URLSearchParams(params)
+			}).then((response) => response.json().then((answer) => {
+				if (response.ok) {
+					return { data: answer };
+				}
+				// 401 and 403: logged out, or the page has been open for longer than its nonce lasts.
+				return [401, 403, 409].includes(response.status) ? { refusal: answer.message } : {};
+			})).catch(() => ({})).then((result) => {
+				clearTimeout(timeout);
+				return result;
+			});
+		}
+
+		/**
+		 * Start judging a category live, from the first image missing a score.
+		 *
+		 * @param {jQuery} $btn The button pressed.
+		 */
+		startLive($btn) {
+			if (this.isLoading || this.isRunning) {
+				return;
+			}
+			this.isLoading = true;
+
+			const category = { competition: $btn.data('competition-id'), category: $btn.data('category') };
+			const duration = this.durationFor($btn);
+
+			this.postLive('start', category).then(({ data, refusal }) => {
+				if (!data || !data.slides.length) {
+					this.isLoading = false;
+					alert(refusal || 'Failed to start the slideshow. Check your connection and try again.');
+					return;
+				}
+
+				this.images = data.slides;
+				this.duration = duration;
+				this.loops = false;
+				this.live = { category: category, run: data.run, image: null, total: null, timer: null, isAsking: false, isLeaving: false };
+				this.$display.addClass('is-live');
+				this.start(data.start);
+			});
+		}
+
+		/**
+		 * Report the live image on screen, show who has scored it, and ask
+		 * again in a second. One at a time, so a late report can't put the
+		 * judges back on an earlier image.
+		 *
+		 * When it's time to leave the image, the last report also stops its
+		 * scores, so a score given at the last moment is either in the total
+		 * the room sees or refused.
+		 */
+		reportLive() {
+			const live = this.live;
+			if (live.isAsking) {
+				return;
+			}
+			clearTimeout(live.timer);
+			live.isAsking = true;
+
+			const image = live.image;
+			const isClosing = live.isLeaving;
+			const params = Object.assign({ run: live.run, image: image.id }, live.category, isClosing ? { closing: 1 } : {});
+
+			this.postLive('show', params).then(({ data, refusal }) => {
+				live.isAsking = false;
+				if (live !== this.live) {
+					return;
+				}
+				if (refusal) {
+					this.stop();
+					alert(refusal);
+					return;
+				}
+				// Another image is on its way. Showing it reports it.
+				if (image !== live.image) {
+					if (live.image) {
+						this.reportLive();
+					}
+					return;
+				}
+
+				if (!data) {
+					this.$judges.text(photoCompetitionManagerSlideshow.strings.reconnecting);
+				} else if (!data.on_ballot) {
+					this.dropLiveImage();
+					return;
+				} else {
+					if (data.total !== live.total) {
+						live.isLeaving = false;
+					}
+					this.showLiveScoring(data);
+
+					if (live.isLeaving && isClosing) {
+						this.showImage(this.indexAfter(this.currentIndex), true);
+						return;
+					}
+					// Stop the scores now it's time to leave, or take them again now it's staying.
+					if (live.isLeaving !== isClosing) {
+						this.reportLive();
+						return;
+					}
+				}
+				live.timer = setTimeout(() => this.reportLive(), 1000);
+			});
+		}
+
+		/**
+		 * Tick the judges who have scored, and show the total once they all have.
+		 */
+		showLiveScoring(data) {
+			this.$judges.empty();
+			data.judges.forEach((judge) => {
+				$('<span class="slideshow-judge"></span>')
+					.toggleClass('is-scored', judge.scored)
+					.text((judge.scored ? '\u2713 ' : '') + photoCompetitionManagerSlideshow.strings.judge.replace('%d', judge.number))
+					.appendTo(this.$judges);
+			});
+
+			if (data.total === this.live.total) {
+				return;
+			}
+			this.live.total = data.total;
+			this.$liveTotal.toggle(data.total !== null).find('.live-total').text(data.total);
+			// Images come in run order, not by number, so nothing else says this was the last.
+			this.$liveOver.toggle(this.isLiveOver());
+
+			// A total that changes is shown for its full time again.
+			if (this.meterRenderer) this.meterRenderer.reset();
+			if (!this.isPaused) {
+				this.startAutoAdvance();
+			}
+		}
+
+		/**
+		 * Leave out an image disqualified while it was on screen.
+		 */
+		dropLiveImage() {
+			this.images.splice(this.currentIndex, 1);
+			if (!this.images.length) {
+				this.stop();
+				return;
+			}
+			this.showImage(Math.min(this.currentIndex, this.images.length - 1), true);
+		}
+
+		/**
+		 * Whether live judging has reached the last image and its total is up.
+		 */
+		isLiveOver() {
+			return Boolean(this.live) && this.live.total !== null && this.currentIndex === this.images.length - 1;
+		}
+
+		/**
+		 * Whether the slideshow may move on. Judging live, it waits for the
+		 * total, and the last image's stays up until the slideshow is stopped.
+		 */
+		canMoveOn() {
+			return !this.live || (this.live.total !== null && !this.isLiveOver());
+		}
+
+		/**
+		 * Play the slides.
+		 *
+		 * @param {number} from Index of the first to show.
+		 */
+		start(from = 0) {
 			const self = this;
 
-			// Pre-load the first image before starting
-			this.preloadImage(this.images[0].url).then(() => {
+			// Pre-load the first image, but start even if it can't be loaded
+			this.preloadImage(this.images[from].url).catch((error) => {
+				console.error('Failed to load first image:', error);
+			}).then(() => {
 				this.isLoading = false;
 				this.isRunning = true;
 				this.isPaused = false;
-				this.currentIndex = 0;
 
 				// Show display first
 				this.$display.css('display', 'flex');
 
 				// Show first image (pass true to start timer)
 				this.meterRenderer = this.createMeterRenderer(this.meterType);
-				this.showImage(0, true);
+				this.showImage(from, true);
 
 				// Attempt fullscreen after display is visible
-				setTimeout(function() {
-					self.requestFullscreen();
-				}, 100);
-			}).catch((error) => {
-				console.error('Failed to load first image:', error);
-				// Start anyway
-				this.isLoading = false;
-				this.isRunning = true;
-				this.isPaused = false;
-				this.currentIndex = 0;
-				this.$display.css('display', 'flex');
-				this.meterRenderer = this.createMeterRenderer(this.meterType);
-				this.showImage(0, true);
 				setTimeout(function() {
 					self.requestFullscreen();
 				}, 100);
@@ -374,7 +562,7 @@
 		}
 
 		pause() {
-			if (!this.isRunning || this.isPaused) {
+			if (!this.isRunning || this.isPaused || !this.canMoveOn()) {
 				return;
 			}
 
@@ -400,6 +588,7 @@
 			this.isPaused = false;
 			this.showing++;
 			this.stopAutoAdvance();
+			this.stopLive();
 
 			// Hide display
 			this.$display.fadeOut(300);
@@ -414,6 +603,28 @@
 			this.exitFullscreen();
 		}
 
+		/**
+		 * Stop judging live, so the judges' phones wait, and bring the page's
+		 * count of each judge's scores up to date.
+		 */
+		stopLive() {
+			if (!this.live) {
+				return;
+			}
+
+			clearTimeout(this.live.timer);
+			this.postLive('stop', { run: this.live.run }).then(({ data }) => {
+				if (data) {
+					$('.photo-comp-judges-progress').load(window.location.href + ' .photo-comp-judges-progress > *');
+				}
+			});
+			this.live = null;
+			this.$display.removeClass('is-live');
+			this.$judges.empty();
+			this.$liveTotal.hide();
+			this.$liveOver.hide();
+		}
+
 		showImage(index, shouldAutoAdvance = false) {
 			if (index < 0 || index >= this.images.length) {
 				return;
@@ -425,6 +636,12 @@
 
 			// The last image's time is up, however long this one takes to load
 			this.stopAutoAdvance();
+			if (this.live) {
+				// The judges' phones keep the old image until this one is on screen.
+				clearTimeout(this.live.timer);
+				this.live.image = null;
+				this.live.isLeaving = false;
+			}
 
 			// Always wait for image to load before displaying and starting timer
 			this.preloadImage(image.url).then(() => {
@@ -486,6 +703,15 @@
 				this.$scoreInfo.find('.slide-score').text(image.score);
 				this.$scoreInfo.find('.slide-author').text(image.author || '');
 			}
+
+			this.$liveTotal.hide();
+			this.$liveOver.hide();
+			if (this.live) {
+				this.live.total = null;
+				this.live.image = image;
+				this.$judges.empty();
+				this.reportLive();
+			}
 		}
 
 		/**
@@ -496,6 +722,17 @@
 		}
 
 		nextImage() {
+			if (!this.canMoveOn()) {
+				return;
+			}
+			if (this.live) {
+				// Once the server has stopped its scores. See reportLive().
+				this.stopAutoAdvance();
+				this.live.isLeaving = true;
+				this.reportLive();
+				return;
+			}
+
 			const nextIndex = this.indexAfter(this.currentIndex);
 
 			// Check if we've reached the end
@@ -526,6 +763,9 @@
 
 		startAutoAdvance() {
 			this.stopAutoAdvance();
+			if (!this.canMoveOn()) {
+				return;
+			}
 
 			const self = this;
 			const duration = this.duration;

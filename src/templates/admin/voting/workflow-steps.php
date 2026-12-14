@@ -5,7 +5,7 @@
  * Reads $data keys: comp_id, category_slug, category_label,
  * total_categories, image_count, prereq_refusal, current_step,
  * steps (keyed by the step number the workflow knows them by; one with a
- * duration and start_label offers a slideshow), open_voting_hint, voting_open_here,
+ * duration and start_label offers a slideshow, and a live one leads the judges), open_voting_hint, voting_open_here,
  * open_voting_url, close_voting_url, reset_panel (HTML, empty when Reset
  * isn't offered).
  *
@@ -98,22 +98,32 @@ $position = 0; // The number shown, which counts only the steps listed.
 											</a>
 										<?php endif; ?>
 										<?php if ( isset( $step['duration'] ) ) : ?>
-											<?php if ( ! $is_slideshow ) : ?>
+											<?php
+											$is_live = 'live' === $step['type'];
+											$is_main = $is_slideshow || $is_live;
+											?>
+											<?php if ( ! $is_main ) : ?>
 												<span class="step-separator">|</span>
 											<?php endif; ?>
-											<button type="button" class="button <?php echo $is_slideshow ? 'button-primary ' : ''; ?>photo-competition-manager-start-slideshow"
+											<button type="button" class="button <?php echo $is_main ? 'button-primary ' : ''; ?><?php echo $is_live ? 'photo-comp-start-live' : 'photo-competition-manager-start-slideshow'; ?>"
 												data-competition-id="<?php echo esc_attr( $data['comp_id'] ); ?>"
 												data-category="<?php echo esc_attr( $data['category_slug'] ); ?>">
 												<?php echo esc_html( $step['start_label'] ); ?>
 												&#9654;
 											</button>
-											<?php if ( $is_slideshow ) : ?>
+											<?php if ( $is_main ) : ?>
 												<span class="step-separator">|</span>
 											<?php endif; ?>
 											<label class="step-duration-label">
-												<?php esc_html_e( 'Duration:', 'photo-competition-manager' ); ?>
+												<?php $is_live ? esc_html_e( 'Show each total for:', 'photo-competition-manager' ) : esc_html_e( 'Duration:', 'photo-competition-manager' ); ?>
 												<input type="number" class="small-text photo-comp-step-duration" value="<?php echo esc_attr( $step['duration'] ); ?>" min="0" max="120" step="1" />s
 											</label>
+											<?php if ( $is_live ) : ?>
+												<span class="step-separator">|</span>
+												<a href="<?php echo esc_url( $data['close_voting_url'] ); ?>" class="button">
+													<?php esc_html_e( 'Close Voting', 'photo-competition-manager' ); ?>
+												</a>
+											<?php endif; ?>
 											<?php if ( $is_slideshow ) : ?>
 												<span class="step-separator">|</span>
 												<button type="button" class="button photo-comp-continue-step"

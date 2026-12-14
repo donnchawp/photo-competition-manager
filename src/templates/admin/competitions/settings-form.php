@@ -10,7 +10,8 @@
  * (bool): whether votes exist, so who scores can't move between members and
  * judges. $data['several'] (bool): several categories take votes at once.
  * $data['several_locked'] (bool): whether a category has started voting, so
- * that can't change. $data['give_awards'] (bool): whether the judges give
+ * that can't change. $data['live_judging_html'] (string): pre-rendered
+ * admin/shared/live-judging-field.php markup. $data['give_awards'] (bool): whether the judges give
  * awards. $data['award_list_html'] (string): pre-rendered
  * admin/shared/award-list.php markup. $data['password_value'] (string):
  * plaintext password to prefill, or '' when unset/legacy-hashed.
@@ -80,6 +81,8 @@ if ( $data['several_locked'] ) {
 	echo '<br /><span class="description">' . esc_html__( 'Voting has started, so this can\'t change until the competition is reset.', 'photo-competition-manager' ) . '</span>';
 }
 echo '</p>';
+
+echo $data['live_judging_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 echo '<p>';
 echo '<label for="voting_password">' . esc_html__( 'Voting password', 'photo-competition-manager' ) . '</label><br />';

@@ -5,6 +5,7 @@
  * Reads $data['auth_mode'] (string: 'password'|'token'|'judges'),
  * $data['password'] (string), $data['click_to_zoom'] (bool),
  * $data['several'] (bool: several categories take votes at once),
+ * $data['live_judging_html'] (string: pre-rendered admin/shared/live-judging-field.php markup),
  * $data['give_awards'] (bool: whether the judges give awards),
  * $data['award_list_html'] (string: pre-rendered admin/shared/award-list.php markup), and
  * $data['score_matrix_str'] (string, comma-separated scores).
@@ -33,6 +34,8 @@ echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-compe
 echo '</label><br />';
 echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, voting opens in every category at once, and members are sent one email covering them all. New competitions of this type start with this choice.', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
+
+echo $data['live_judging_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 echo '<p>';
 echo '<label for="voting_password">' . esc_html__( 'Voting password', 'photo-competition-manager' ) . '</label><br />';

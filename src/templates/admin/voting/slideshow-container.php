@@ -19,11 +19,14 @@ defined( 'ABSPATH' ) || exit;
 						<div><?php esc_html_e( 'Total score', 'photo-competition-manager' ); ?> <span class="slide-score"></span></div>
 						<div class="slide-author"></div>
 					</div>
+					<div class="slideshow-live-total" style="display: none;"><?php esc_html_e( 'Total score', 'photo-competition-manager' ); ?> <span class="live-total"></span></div>
 				</div>
 			</div>
 			<div class="slideshow-progress">
 				<div class="progress-bar" style="width: 0%;"></div>
 			</div>
+			<div class="slideshow-judges"></div>
+			<div class="slideshow-live-over" style="display: none;"><?php esc_html_e( 'That was the last image. Press Escape to finish.', 'photo-competition-manager' ); ?></div>
 			<button type="button" class="slideshow-exit" aria-label="<?php esc_attr_e( 'Exit slideshow', 'photo-competition-manager' ); ?>">
 				<span class="dashicons dashicons-no-alt"></span>
 			</button>

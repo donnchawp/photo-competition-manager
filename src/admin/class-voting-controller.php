@@ -25,6 +25,7 @@ use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
+use PhotoCompetitionManager\Service\Live_Judging;
 use PhotoCompetitionManager\Service\Voting_Link_Service;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use function PhotoCompetitionManager\Support\format_site_date;
@@ -807,10 +808,15 @@ class Voting_Controller {
 
 		$submitted = $this->votes->judges_with_ballot( (int) $competition->id, $category_slug );
 		$drafts    = ( new Ballots( $this->workflow ) )->draft_progress( $competition, $category_slug );
+		$live      = Live_Judging::enabled( $competition );
+		$assigned  = ( new Competition_Judges_Repository() )->judges_for( (int) $competition->id );
 		$judges    = array();
-		foreach ( ( new Competition_Judges_Repository() )->judges_for( (int) $competition->id ) as $judge ) {
+		foreach ( $live ? wp_list_sort( $assigned, 'judge_number' ) : $assigned as $judge ) {
 			$judges[] = array(
-				'name'      => (string) $judge->name,
+				'name'      => $live
+					/* translators: 1: the judge's number in the competition, 2: judge name */
+					? sprintf( __( 'Judge %1$d: %2$s', 'photo-competition-manager' ), (int) $judge->judge_number, $judge->name )
+					: (string) $judge->name,
 				'submitted' => in_array( (int) $judge->id, $submitted, true ),
 				'scored'    => $drafts['scored'][ (int) $judge->id ] ?? 0,
 			);
@@ -825,6 +831,7 @@ class Voting_Controller {
 			array(
 				'judges' => $judges,
 				'total'  => $drafts['total'],
+				'live'   => $live,
 			)
 		);
 	}
@@ -1221,6 +1228,19 @@ class Voting_Controller {
 				'optional'    => true,
 			),
 		);
+
+		// The slideshow leads the judges, and voting closes once it has been through every image.
+		if ( Live_Judging::enabled( $competition ) ) {
+			unset( $steps[4] );
+			$steps[3] = array(
+				'label'       => __( 'Judge Live', 'photo-competition-manager' ),
+				'description' => __( 'The slideshow waits for every judge to score each image, then shows its total score for the time below. At 0 seconds, press Space to move on. Close voting once every image has its scores.', 'photo-competition-manager' ),
+				'type'        => 'live',
+				'duration'    => $voting_duration,
+				'start_label' => __( 'Start Slideshow', 'photo-competition-manager' ),
+				'optional'    => false,
+			);
+		}
 
 		// The preview moves beside Open Voting.
 		if ( $skips_preview ) {

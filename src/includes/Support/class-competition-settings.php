@@ -202,6 +202,7 @@ class Competition_Settings {
 				'click_image_to_zoom' => false, // Whether images are clickable to open full-size in voting form.
 				'ui_type'             => 'default',
 				'several_categories'  => false, // Whether several categories can take votes at once.
+				'live_judging'        => false, // Whether judges score each image as the slideshow shows it. Only when judges score.
 				'give_awards'         => false, // Whether the judges give awards. awards() says which.
 			),
 			'slideshow'       => array(
@@ -251,12 +252,22 @@ class Competition_Settings {
 	 * @return array<string, mixed>
 	 */
 	public static function parse( ?string $json ): array {
-		$merged = self::merge_with_defaults( self::decode( $json ) );
-
 		// Auto-detect page URLs if not set.
-		$merged = self::auto_detect_page_urls( $merged );
+		return self::auto_detect_page_urls( self::parse_without_pages( $json ) );
+	}
 
-		return $merged;
+	/**
+	 * Parse settings JSON as parse() does, but without looking through the
+	 * site's pages for the URLs that aren't set. For requests made every
+	 * second or two, such as while judging live.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string|null $json JSON string.
+	 * @return array<string, mixed>
+	 */
+	public static function parse_without_pages( ?string $json ): array {
+		return self::merge_with_defaults( self::decode( $json ) );
 	}
 
 	/**
@@ -570,6 +581,11 @@ class Competition_Settings {
 			return new WP_Error( 'missing_categories', __( 'At least one category is required.', 'photo-competition-manager' ) );
 		}
 
+		// The slideshow leads live judging, and it shows one category.
+		if ( ! empty( $settings['voting']['live_judging'] ) && ! empty( $settings['voting']['several_categories'] ) ) {
+			return new WP_Error( 'live_judging_one_category', __( 'Judges score live one category at a time, so "Judges score live" and "Let several categories take votes at once" can\'t both be on.', 'photo-competition-manager' ) );
+		}
+
 		return self::validate( $settings, false );
 	}
 
@@ -618,7 +634,7 @@ class Competition_Settings {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function club_categories(): array {
-		$categories = self::global_settings()['categories'] ?? array();
+		$categories = self::parse_without_pages( self::stored_club_settings() )['categories'] ?? array();
 
 		return ! empty( $categories ) ? $categories : self::defaults()['categories'];
 	}
