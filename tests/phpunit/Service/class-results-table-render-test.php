@@ -12,6 +12,7 @@ use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
@@ -199,6 +200,43 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Vote #', $html );
 		$this->assertStringNotContainsString( 'Median', $html );
 		$this->assertStringNotContainsString( 'Total Votes', $html );
+	}
+
+	/**
+	 * The email can go out with the results still hidden, once the competition has closed.
+	 *
+	 * @testWith [true]
+	 *           [false]
+	 *
+	 * @param bool $published Whether results are published.
+	 */
+	public function test_a_member_reads_what_judges_wrote_about_their_own_images_once_results_are_published( bool $published ): void {
+		$ada    = $this->seed_member( 'Ada', 'ada@example.com' );
+		$bob    = $this->seed_member( 'Bob', 'bob@example.com' );
+		$colour = $this->seed_image( $ada, 'colour', 'ada-colour.jpg', 3 );
+		$bobs   = $this->seed_image( $bob, 'colour', 'bob-colour.jpg', 4 );
+		Vote_Fixtures::cast_by_judge(
+			$this->competition_id,
+			'colour',
+			( new Judges_Repository() )->create( 'Judy', 'judy@example.com' ),
+			array(
+				$colour => 5,
+				$bobs   => 4,
+			),
+			'',
+			array(
+				$colour => "<b>Lovely</b>\nlight",
+				$bobs   => 'For Bob',
+			)
+		);
+		if ( $published ) {
+			Workflow_Fixtures::publish_results( $this->competition_id );
+		}
+
+		$html = $this->results_table_for( $ada );
+
+		$this->assertSame( $published ? 1 : 0, preg_match( '#&lt;b&gt;Lovely&lt;/b&gt;<br />\s*light</p>#', $html ) );
+		$this->assertDoesNotMatchRegularExpression( '/judy|for bob/i', $html );
 	}
 
 	public function test_a_clubs_results_show_its_photographers_and_its_panels_and_place(): void {

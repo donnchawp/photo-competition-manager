@@ -1,7 +1,7 @@
 <?php
 /**
- * Results table partial for the detailed results email: the rank, scores and
- * votes for each of a member's entries.
+ * Results table partial for the detailed results email: the rank, scores,
+ * votes and critiques for each of a member's entries.
  *
  * The output keeps the whitespace it had when it was built inline in
  * Email_Job_Manager, so members get the same bytes.
@@ -25,10 +25,11 @@
  *     vote_count: int,
  *     statistics: array{count: int, average: float, median: float, min: float, max: float}|null,
  *     votes: array<int, object>,
+ *     critiques: string[],
  * }> The member's entries; empty when they entered nothing. An entry with no rank is ungraded.
  * The total score and vote count are the ones in the results; the statistics come from the votes.
  * An entry whose votes no longer add up to its recorded vote count has no statistics, and its
- * votes aren't listed.
+ * votes aren't listed. The critiques are plain text, and nothing says who wrote them.
  *
  * The if and endif tags that leave them out end their lines, so the output keeps its whitespace.
  */
@@ -167,7 +168,13 @@ defined( 'ABSPATH' ) || exit;
 									endforeach;
 									?>
 								</tbody>
-							</table><?php endif; ?>
+							</table><?php endif; ?><?php if ( $image_data['critiques'] ) : ?>
+
+
+							<h4 style="margin-top: 20px; margin-bottom: 10px;"><?php esc_html_e( 'What the judges wrote:', 'photo-competition-manager' ); ?></h4>
+								<?php foreach ( $image_data['critiques'] as $critique ) : ?>
+							<p style="margin: 0 0 10px; padding: 10px; background-color: white;"><?php echo nl2br( esc_html( $critique ) ); ?></p>
+								<?php endforeach; ?><?php endif; ?>
 
 						</div>
 					<?php endforeach; ?>

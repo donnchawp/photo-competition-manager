@@ -1227,6 +1227,34 @@
 	color: #b32d2e;
 }
 
+/* An entry judges wrote about has a row to itself, so there's room to read */
+.photo-comp-member-entry.has-critiques {
+	grid-column: 1 / -1;
+}
+
+@media (min-width: 600px) {
+	.photo-comp-member-entry.has-critiques {
+		display: grid;
+		grid-template-columns: minmax(220px, 1fr) 2fr;
+		gap: 1.5em;
+		align-items: start;
+	}
+}
+
+.photo-comp-member-critiques {
+	margin-top: 1em;
+	overflow-wrap: anywhere;
+}
+
+.photo-comp-member-critiques p {
+	margin: 0.5em 0 0;
+}
+
+.photo-comp-member-critiques p + p {
+	padding-top: 0.5em;
+	border-top: 1px solid currentColor;
+}
+
 /* Past competitions archive */
 .photo-comp-archive-list {
 	list-style: none;

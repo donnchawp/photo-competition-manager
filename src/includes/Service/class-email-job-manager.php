@@ -605,7 +605,7 @@ class Email_Job_Manager {
 	}
 
 	/**
-	 * A member's results table: the rank, scores and votes for each of their entries.
+	 * A member's results table: the rank, scores, votes and critiques for each of their entries.
 	 *
 	 * @param object $competition Competition row.
 	 * @param object $member      Member row.
@@ -627,6 +627,10 @@ class Email_Job_Manager {
 			'club'   => $interclub ? $this->club_results( $competition_id, $member_id, $categories ) : null,
 			'images' => array(),
 		);
+
+		// A closed competition's scores can be emailed without publishing its results, but critiques wait for that.
+		$published = ( new Competition_Workflow() )->results_published( $competition );
+		$critiques = new Written_Critiques();
 
 		foreach ( $categories as $category ) {
 			$category_slug  = $category['slug'] ?? '';
@@ -664,6 +668,7 @@ class Email_Job_Manager {
 						'vote_count'     => $entry['vote_count'],
 						'statistics'     => $votes_match && ! $judged ? $this->analytics->get_vote_statistics( $votes ) : null,
 						'votes'          => $votes_match && ! $judged ? $votes : array(),
+						'critiques'      => $published ? ( $critiques->for_images( array( (int) $image->id ) )[ (int) $image->id ] ?? array() ) : array(),
 					);
 				}
 			}
