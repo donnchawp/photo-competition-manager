@@ -278,6 +278,52 @@ describe( 'voting gallery', () => {
 		} );
 	} );
 
+	describe( 'with critiques', () => {
+		const withBox = ( id ) => buttons( id ) + `
+			<div class="critique-box">
+				<label for="vote_${ id }_critique">Critique of image ${ id }</label>
+				<textarea name="critiques[${ id }]" id="vote_${ id }_critique" data-max-length="1000" aria-describedby="vote_${ id }_critique_length"></textarea>
+				<p class="critique-length" id="vote_${ id }_critique_length"></p>
+			</div>`;
+		const write = ( text, box = view().querySelector( 'textarea' ) ) => {
+			box.value = text;
+			box.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		};
+
+		it( 'leaves the arrow keys to the critique box', () => {
+			renderPage( [ [ 1, 2 ] ], withBox );
+			thumbnail( 1 ).click();
+
+			expect( press( 'ArrowRight', view().querySelector( 'textarea' ) ).defaultPrevented ).toBe( false );
+			expect( shown().src ).toBe( 'https://example.org/full/1' );
+		} );
+
+		it( 'edits the same text as the grid, and submits it once', () => {
+			renderPage( [ [ 1, 2 ] ], withBox );
+			thumbnail( 1 ).click();
+			write( 'First' );
+			press( 'ArrowRight' );
+			expect( view().querySelector( 'textarea' ).value ).toBe( '' );
+			write( 'Second' );
+			press( 'ArrowLeft' );
+			expect( view().querySelector( 'textarea' ).value ).toBe( 'First' );
+
+			const data = new FormData( document.querySelector( 'form' ) );
+			expect( [ data.getAll( 'critiques[1]' ), data.getAll( 'critiques[2]' ) ] ).toEqual( [ [ 'First' ], [ 'Second' ] ] );
+		} );
+
+		it( 'labels the full-screen box without repeating an ID from the grid', () => {
+			renderPage( [ [ 1 ] ], withBox );
+			thumbnail( 1 ).click();
+
+			const ids = Array.from( document.querySelectorAll( '[id]' ), ( e ) => e.id );
+			expect( new Set( ids ).size ).toBe( ids.length );
+			const box = view().querySelector( 'textarea' );
+			expect( box.labels[ 0 ].textContent ).toBe( 'Critique of image 1' );
+			expect( view().contains( document.getElementById( box.getAttribute( 'aria-describedby' ) ) ) ).toBe( true );
+		} );
+	} );
+
 	it( 'labels the full-screen picker without repeating an ID from the grid', () => {
 		renderPage( [ [ 1 ] ] );
 		thumbnail( 1 ).click();
