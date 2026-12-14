@@ -4,7 +4,7 @@ Tags: competitions, photography, voting, shortcodes, member management
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.6.0
+Stable tag: 0.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -216,22 +216,27 @@ When members vote with the club password, exports and erasures match the name ty
 
 == Changelog ==
 
-= 0.6.0 =
-* **Before you upgrade:** a member now has one type. A member tagged with several keeps a club type if they have one, otherwise the oldest, and each type removed is logged. Check **Competitions → Members** afterwards
-* **Entry fees:** a competition for selected entrants can have an entry fee and payment instructions, set on its Entrants tab. Each entrant is marked Paid or Unpaid; the plugin doesn't take payment. The upload link email includes the fee and how to pay
-* **Registration:** people, or clubs in an interclub competition, can register themselves with the new `[competition_registration]` shortcode and confirm by email. Turn it on, with an optional closing day, on the competition's Entrants tab. Its three emails are under **Competitions → Settings → Emails**
-* **Automatic upload links:** a competition that takes registrations emails upload links by itself when uploads open, once, to every entrant who hasn't had one
-* **Finalise entries:** a new, optional step for print competitions. After uploads close and before voting starts, it fixes which entries are judged and their run order, so the prints can be sorted and numbered, and prints each category's run order. The ballot, slideshow and archive follow it. Undo finalising works until voting starts
-* **Leave out unpaid entrants:** off unless you tick it under the fee. Entrants still Unpaid when the entries are finalised aren't on the ballot, in the slideshow or in the results
-* **Private results:** choose who sees published results under **Competitions → Settings → Results**: Private, Public, or Public with past competitions. While private, results show only with the competition's share link, which members get in the results email. Sites with competitions stay public until you choose Private
-* **Wrong grade in results:** a member recorded in the wrong grade can be put back in the grade they entered in, from a closed competition's Results screen, and the results are ranked again from the same scores. The 0.4.0 upgrade recorded earlier competitions with members' grades on the upgrade day
-* **Members:** one Type per member, with a "No type" filter, and CSV import takes one type. A deactivated member can't be added as an entrant. Grade names in scripts such as Greek work. New competition types call their black and white category **Mono**
-* **Competitions screen:** each competition's actions show under its title on hover, with a new **View Results** link. The Settings and Entrants tabs warn once a competition has entries
-* **Voting:** the voting page no longer tells members who vote with emailed links that their votes are anonymous, because the admin can see who voted. Voting Controls' **Full Results** and **Top 3 Results** use the share link, so they work while results are private
+= 0.7.0 =
+* **Before you upgrade:** the plugin now requires PHP 8.0. The update makes the originals in your media library private, so any you've used in a `[gallery]` on a page or post stop showing there. Upload separate copies of those photos and use them instead
+* **Private originals:** the full-size originals no longer appear in WordPress's public media list. New uploads get random file names, so a file's address doesn't say whose it is. Anyone who has the exact address of an original can still open it
+* **Voting in several categories at once:** a new setting, off by default, opens voting in every category at the same time, for members voting from home. Each member gets one email with a button for each category. Judges and members voting with the password see one category at a time and go straight on to the next
+* **Judges' awards:** a new setting, off by default, for awards such as Gold, Silver and Bronze in each category and grade. You choose the awards, and enter the judges' picks on the new **Competitions → Awards** page. They show on the results page once results are published
+* **Voting gallery:** judges, and members when several categories take votes at once, can open an image full screen, score it there and move to the next with a button, an arrow key or a swipe
+* **Judged competitions:** a category can open for voting without playing the preview slideshow first
+* **Score slideshow:** once every category is done, **Show scores** on Voting Controls plays every image with its total score
+* **Voting links** work until the competition closes, or for a week if it has no close date, instead of an hour. If you edited the Voting link email, check it still reads well with a button for each category
+* **Unsubmitted scores:** the voting page asks before you leave with scores you haven't submitted
+* **Signing up:** the registration page asks only for an email address, and the emailed link's page asks for the rest. The public forms have a new look, so check them if you styled them with your own CSS
+* **Newsletter:** the new **Competitions → Send newsletter** page emails members about a competition before it opens. Members can stop these emails with a link in each one, on their member page or when they sign up
+* **Member page links** sent before the update stop working. Members can ask for a new one on the page
+* **Fixes:** deleting a member asks you to confirm first, the Members screen's bulk grade and type changes work again, the final slideshows use the durations you set, and text is readable on dark themes
 
 Every release, with the full detail of each change, is in [changelog.txt](https://github.com/donnchawp/photo-competition-manager/blob/main/src/changelog.txt).
 
 == Upgrade Notice ==
+
+= 0.7.0 =
+Back up your database first. Requires PHP 8.0. The originals in your media library become private, so any used in a gallery on a page or post stop showing there. Links to members' own pages sent before the update stop working.
 
 = 0.6.0 =
 Back up your database first. A member now has one type: a member tagged with several keeps a club type if they have one, otherwise the oldest, and each type removed is logged.

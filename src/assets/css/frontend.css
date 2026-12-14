@@ -1,5 +1,8 @@
 /**
  * Frontend styles for Photo Competitions Manager plugin.
+ *
+ * A box with a light background sets its text colour too. Otherwise it takes
+ * the theme's, which on a dark theme is light text on a light box.
  */
 
 .photo-comp-upload {
@@ -9,6 +12,7 @@
 	background: #f9f9f9;
 	border: 1px solid #ddd;
 	border-radius: 4px;
+	color: #333;
 }
 
 .photo-comp-upload h2 {
@@ -308,6 +312,7 @@
 	background: #f9f9f9;
 	border: 1px solid #ddd;
 	border-radius: 4px;
+	color: #333;
 }
 
 @media (max-width: 768px) {
@@ -360,6 +365,13 @@
 	background: #fff8e5;
 	border-left: 4px solid #dba617;
 	color: #8a6d3b;
+}
+
+/* Themes colour links for their own background, which may not show up on this one. */
+.photo-comp-voting .notice a,
+.photo-comp-voting .notice a:hover {
+	color: inherit;
+	text-decoration: underline;
 }
 
 /* Category Selector */
@@ -670,6 +682,7 @@
 	background: #f9f9f9;
 	border: 1px solid #ddd;
 	border-radius: 4px;
+	color: #333;
 	box-sizing: border-box;
 }
 
@@ -748,7 +761,8 @@
 	border-bottom: 1px solid #ddd;
 }
 
-.results-table th {
+/* "table" keeps this ahead of a theme's own table headings. */
+.results-table table th {
 	background: #f5f5f5;
 	font-weight: 600;
 	color: #333;
@@ -1237,6 +1251,7 @@
 	padding: 1em;
 	background: #f6f7f7;
 	border-radius: 4px;
+	color: #333;
 }
 
 .photo-comp-visibility-choice {
