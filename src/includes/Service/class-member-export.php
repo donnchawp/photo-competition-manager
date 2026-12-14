@@ -31,7 +31,7 @@ class Member_Export {
 	 * What each page exports, in order: one kind of data for every record
 	 * holding the address, so no page grows with more than one kind.
 	 */
-	const PAGES = array( 'member_items', 'entry_items', 'fee_items', 'result_items', 'vote_items', 'log_items' );
+	const PAGES = array( 'member_items', 'entry_items', 'fee_items', 'result_items', 'critique_items', 'vote_items', 'log_items' );
 
 	/**
 	 * Email kinds 0.3.0 logged under another name, mapped to the kind they are now.
@@ -290,6 +290,55 @@ class Member_Export {
 		}
 
 		return $items;
+	}
+
+	/**
+	 * What judges wrote about the members' images, published yet or not, as
+	 * escaped text. Not who wrote it: that's another person's data.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array<int, object> $members Member records.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function critique_items( array $members ): array {
+		$images = new Images_Repository();
+		$items  = array();
+
+		foreach ( $members as $member ) {
+			$entries   = $images->find_by_member( (int) $member->id );
+			$critiques = ( new Written_Critiques() )->for_images( array_map( 'intval', array_column( $entries, 'id' ) ) );
+
+			foreach ( $entries as $entry ) {
+				foreach ( $critiques[ (int) $entry->id ] ?? array() as $index => $critique ) {
+					$items[] = self::item(
+						'photo-competition-critiques',
+						__( 'Critiques of competition entries', 'photo-competition-manager' ),
+						'photo-competition-critique-' . $entry->id . '-' . $index,
+						$this->competition_fields( $this->competition( (int) $entry->competition_id ), (string) $entry->category ) + array(
+							__( 'Entry ID', 'photo-competition-manager' ) => $entry->id,
+							__( 'Critique', 'photo-competition-manager' ) => nl2br( esc_html( $critique ) ),
+						)
+					);
+				}
+			}
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Let the page WordPress makes of an export keep line breaks, which it
+	 * strips from every value by default.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array<string, array|bool> $tags    Allowed tags.
+	 * @param string|array              $context What's being filtered.
+	 * @return array<string, array|bool>
+	 */
+	public static function allow_line_breaks( $tags, $context ) {
+		return 'personal_data_export' === $context ? $tags + array( 'br' => array() ) : $tags;
 	}
 
 	/**

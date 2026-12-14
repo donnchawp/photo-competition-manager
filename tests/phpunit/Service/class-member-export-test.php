@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
@@ -340,6 +341,35 @@ class Member_Export_Test extends WP_UnitTestCase {
 			),
 			$this->only( $this->export( 'jane@example.com' ), 'photo-competition-entry-fees' )
 		);
+	}
+
+	public function test_exporting_a_member_gives_what_judges_wrote_about_their_images_without_saying_who(): void {
+		$competition_id = $this->create_competition( 'export-critiques', 'Spring Open' );
+		$janes          = Entry_Fixtures::insert_entry( $competition_id, 'colour', $this->create_member( 'Jane Doe', 'jane@example.com' ), array() );
+		$johns          = Entry_Fixtures::insert_entry( $competition_id, 'colour', $this->create_member( 'John Murphy', 'john@example.com' ), array() );
+		$judges         = new Judges_Repository();
+		$scores         = array( $janes => 4, $johns => 3 );
+		Vote_Fixtures::cast_by_judge( $competition_id, 'colour', $judges->create( 'Judy', 'judy@example.com' ), $scores, '', array( $janes => "<b>Lovely</b>\nlight", $johns => 'For John' ) );
+		Vote_Fixtures::cast_by_judge( $competition_id, 'colour', $judges->create( 'Punch', 'punch@example.com' ), $scores, '', array( $janes => 'Too dark' ) );
+
+		$items     = $this->export( 'jane@example.com' );
+		$critiques = $this->only( $items, 'photo-competition-critiques' );
+
+		$this->assertCount( 2, $critiques );
+		$this->assertSame( 'Spring Open', $critiques[0]['Competition'] );
+		$this->assertSame( (string) $janes, $critiques[0]['Entry ID'] );
+		$this->assertSame( 'Too dark', $critiques[1]['Critique'] );
+		$this->assertDoesNotMatchRegularExpression( '/judy|punch|for john/i', wp_json_encode( $items ) );
+
+		// As the member reads it, in the page WordPress makes of the export.
+		require_once ABSPATH . 'wp-admin/includes/privacy-tools.php';
+		$page = wp_privacy_generate_personal_data_export_group_html(
+			array(
+				'group_label' => 'Critiques',
+				'items'       => array_column( array_filter( $items, fn( $item ) => 'photo-competition-critiques' === $item['group_id'] ), 'data' ),
+			)
+		);
+		$this->assertMatchesRegularExpression( '#<td>&lt;b&gt;Lovely&lt;/b&gt;<br ?/?>\s*light</td>#', $page );
 	}
 
 	public function test_exporting_a_member_with_everything_gives_all_five_groups(): void {
