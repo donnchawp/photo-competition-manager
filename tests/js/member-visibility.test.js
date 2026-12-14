@@ -89,7 +89,7 @@ describe( 'member page past competitions choices', () => {
 		global.fetch = jest.fn( () =>
 			Promise.resolve( {
 				ok: false,
-				json: () => Promise.resolve( { code: 'rest_not_logged_in' } ),
+				json: () => Promise.resolve( { code: 'not_saved' } ),
 			} )
 		);
 
@@ -151,5 +151,46 @@ describe( 'member page past competitions choices', () => {
 		expect(
 			document.querySelector( '.photo-comp-visibility-off-notice' ).hidden
 		).toBe( false );
+	} );
+
+	it( 'saves the future competitions emails choice, and puts it back when the link has expired', async () => {
+		document.body.innerHTML = `
+			<form class="photo-comp-visibility-form" data-endpoint="https://example.org/wp-json/photo-comp/v1/member-announcements" data-key="7.123.abc" data-saved="Saved" data-failed="Not saved yet." data-expired="This link has expired.">
+				<fieldset class="photo-comp-visibility-choice">
+					<input type="radio" name="announcements" value="on" checked />
+					<input type="radio" name="announcements" value="off" />
+					<span class="photo-comp-visibility-status"></span>
+				</fieldset>
+			</form>`;
+		global.fetch = jest.fn( () => Promise.resolve( { ok: true } ) );
+
+		const fieldset = choose( 'announcements', 'off' );
+		await settle();
+
+		const [ url, options ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe(
+			'https://example.org/wp-json/photo-comp/v1/member-announcements'
+		);
+		expect( Object.fromEntries( options.body ) ).toEqual( {
+			key: '7.123.abc',
+			on: 'false',
+		} );
+		expect(
+			fieldset.querySelector( '.photo-comp-visibility-status' )
+				.textContent
+		).toBe( 'Saved' );
+
+		global.fetch = jest.fn( () =>
+			Promise.resolve( {
+				ok: false,
+				json: () => Promise.resolve( { code: 'invalid_member_key' } ),
+			} )
+		);
+		choose( 'announcements', 'on' );
+		await settle();
+
+		expect(
+			document.querySelector( 'input[value="off"]' ).checked
+		).toBe( true );
 	} );
 } );

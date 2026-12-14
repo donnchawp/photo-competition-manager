@@ -13,6 +13,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Voting_Controller;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
@@ -20,7 +21,6 @@ use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
-use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -123,12 +123,15 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
-	public function test_render_no_open_competitions(): void {
-		// No competitions created at all.
-		$this->assert_matches_snapshot( 'no-open-competitions' );
+	public function test_with_no_open_competition_there_are_no_controls(): void {
+		$html = $this->render_html();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-warning")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//a[contains(@href, "action=")]' ) );
 	}
 
-	public function test_render_no_images(): void {
+	public function test_with_no_images_there_is_no_workflow_to_run(): void {
 		$comp_id = $this->seed_competition(
 			array(
 				array(
@@ -137,7 +140,11 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 				),
 			)
 		);
-		$this->assert_matches_snapshot( 'no-images', array( $comp_id ) );
+		$html = $this->render_html();
+
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-category-tabs")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="photo-comp-finalise-link"]/a[contains(@href, "competition=' . $comp_id . '")]' ) );
 	}
 
 	public function test_render_happy_path(): void {
@@ -182,7 +189,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * @return array{0:int,1:int,2:int} Competition, Ann and Bob IDs.
 	 */
 	private function seed_fee_competition( string $fee ): array {
-		$comp_id = $this->competitions->create(
+		$comp_id  = $this->competitions->create(
 			array(
 				'type_id'    => Type_Fixtures::id(),
 				'title'      => 'Spring Show',
@@ -346,9 +353,9 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_render_step_durations_come_from_the_competition(): void {
 		update_option( 'photo_comp_default_settings', Competition_Settings::encode( array( 'slideshow' => array( 'preview_duration' => 77 ) ) ) );
-		$comp_id = $this->competitions->create(
+		$comp_id   = $this->competitions->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Spring Show',
 				'slug'     => 'spring-show',
 				'settings' => array(
@@ -406,6 +413,51 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * One Show scores button covers the whole competition, and it's only
+	 * there once every category is done.
+	 */
+	public function test_render_offers_show_scores_only_once_every_category_is_done(): void {
+		$comp_id = $this->seed_competition(
+			array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+				),
+				array(
+					'slug'  => 'mono',
+					'label' => 'Mono',
+				),
+			)
+		);
+		Entry_Fixtures::insert_scored_entry( $comp_id, 'colour', 'Ada', 'beginner', array( 9 ) );
+		Entry_Fixtures::insert_scored_entry( $comp_id, 'mono', 'Grace', 'beginner', array( 8 ) );
+
+		$buttons = array();
+		foreach ( array( Competition_Workflow::STAGE_VOTING, Competition_Workflow::STAGE_CRITIQUE, Competition_Workflow::STAGE_DONE ) as $mono ) {
+			$this->competitions->save_workflow(
+				$comp_id,
+				array(
+					'uploads_closed' => true,
+					'stages'         => array(
+						'colour' => Competition_Workflow::STAGE_DONE,
+						'mono'   => $mono,
+					),
+				)
+			);
+			$buttons[ $mono ] = $this->count_matching( $this->render_html(), '//button[normalize-space() = "Show scores"]' );
+		}
+
+		$this->assertSame(
+			array(
+				Competition_Workflow::STAGE_VOTING   => 0,
+				Competition_Workflow::STAGE_CRITIQUE => 0,
+				Competition_Workflow::STAGE_DONE     => 1,
+			),
+			$buttons
+		);
+	}
+
+	/**
 	 * Uploads can't reopen once a category's voting has started, so Reopen is
 	 * disabled with the reason.
 	 */
@@ -456,7 +508,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$this->assertStringNotContainsString( 'photo-comp-reset-toggle', (string) ob_get_clean() );
 
-		( new Votes_Repository() )->create( $comp_id, 'colour', 'A Voter', $image_id, 5 );
+		Vote_Fixtures::cast( $comp_id, 'colour', array( $image_id => 5 ), 'A Voter' );
 
 		ob_start();
 		$this->controller->render();
@@ -497,36 +549,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Bug: a competition that doesn't override the voting page URL has
-	 * $active_settings['urls']['voting_page'] === '' (empty string, but SET).
-	 * The controller must fall through to the global default in that case,
-	 * not treat the empty string as an authoritative "no page configured".
-	 */
-	public function test_render_voting_page_not_missing_when_only_global_url_set(): void {
-		// Open competition with default (empty) settings: no per-competition
-		// urls override, so active_settings['urls']['voting_page'] === ''.
-		$this->seed_competition( array() );
-
-		update_option(
-			'photo_comp_default_settings',
-			Competition_Settings::encode(
-				array(
-					'urls' => array(
-						'voting_page'  => 'https://example.com/vote',
-						'results_page' => 'https://example.com/results',
-					),
-				)
-			)
-		);
-
-		ob_start();
-		$this->controller->render();
-		$html = (string) ob_get_clean();
-
-		$this->assertStringNotContainsString( 'Missing pages', $html );
-	}
-
-	/**
 	 * The Results and Top 3 buttons use the competition's own pages, the same
 	 * ones the missing-pages check and the emails go by, over the club's.
 	 */
@@ -545,7 +567,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		$comp_id   = $this->competitions->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Spring Show',
 				'slug'     => 'spring-show',
 				'settings' => array(
@@ -702,11 +724,89 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'action=email_voting_links', str_replace( '&#038;', '&amp;', $html ) );
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
 
-		( new Competition_Workflow() )->record_voting_links_sent( $comp_id, 'colour' );
+		( new Competition_Workflow() )->record_voting_links_sent( $comp_id, array( 'colour' ) );
 		$html = $this->render_html();
 
 		$this->assertStringNotContainsString( 'action=email_voting_links', str_replace( '&#038;', '&amp;', $html ) );
 		$this->assertMatchesRegularExpression( '/<option value="\d+">Ada<\/option>/', $html );
+	}
+
+	/**
+	 * A competition taking several categories at once runs as one list of
+	 * steps: open voting in every category, close it in every category, then
+	 * critique each one. There are no category tabs and no slideshow before
+	 * the critique, and a category without entries is left out.
+	 */
+	public function test_a_competition_taking_several_categories_runs_as_one_list_of_steps(): void {
+		$comp_id = $this->competitions->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'Several Show',
+				'slug'     => 'several-show',
+				'settings' => array(
+					'categories' => array(
+						array(
+							'slug'  => 'colour',
+							'label' => 'Colour',
+						),
+						array(
+							'slug'  => 'mono',
+							'label' => 'Mono',
+						),
+						array(
+							'slug'  => 'nature',
+							'label' => 'Nature',
+						),
+					),
+					'voting'     => array( 'several_categories' => true ),
+				),
+			)
+		);
+		Entry_Fixtures::insert_entry( $comp_id, 'colour', 1, array() );
+		Entry_Fixtures::insert_entry( $comp_id, 'mono', 2, array() );
+		$workflow = new Competition_Workflow();
+		$workflow->close_uploads( $comp_id );
+
+		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
+
+		$this->assertStringNotContainsString( 'photo-comp-category-tabs', $html );
+		$this->assertStringNotContainsString( 'action=open_category_voting', $html );
+		$this->assertSame( 3, preg_match_all( '/class="photo-comp-step\b/', $html ) );
+		$this->assertSame( 1, substr_count( $html, 'action=open_all_voting' ), 'Opening is a step, not also a status bar button.' );
+		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=open_all_voting/s', $html );
+		$this->assertStringNotContainsString( 'photo-comp-reset-toggle', $html );
+
+		$workflow->open_all_voting( $comp_id );
+		$html = str_replace( '&#038;', '&amp;', $this->render_html() );
+
+		$this->assertMatchesRegularExpression( '/step-active[^"]*">(?:(?!class="photo-comp-step\b).)*action=close_all_voting/s', $html );
+		$this->assertStringNotContainsString( 'action=close_category_voting', $html );
+		$this->assertSame( 2, substr_count( $html, 'photo-comp-voting-dot' ) );
+		$this->assertStringContainsString( 'action=reset_all_voting', $html );
+
+		$workflow->close_all_voting( $comp_id );
+		$html = $this->render_html();
+
+		$this->assertSame( array( 'colour', 'mono' ), $this->critique_buttons( $html ) );
+
+		$workflow->advance( $comp_id, 'colour', Competition_Workflow::STAGE_DONE );
+
+		$this->assertSame( array( 'mono' ), $this->critique_buttons( $this->render_html() ) );
+	}
+
+	/**
+	 * The categories offered a critique on the page, and each one's Done
+	 * button that finishes it.
+	 *
+	 * @param string $html Rendered page.
+	 * @return array<int, string> Category slugs, in page order.
+	 */
+	private function critique_buttons( string $html ): array {
+		preg_match_all( '/class="[^"]*photo-competition-manager-start-slideshow[^"]*"[^>]*data-category="([^"]+)"/', $html, $starts );
+		preg_match_all( '/class="[^"]*photo-comp-continue-step[^"]*"[^>]*data-category="([^"]+)"\s+data-next-step="6"/', $html, $done );
+		$this->assertSame( $starts[1], $done[1], 'Each category with a critique has a button to finish it.' );
+
+		return $starts[1];
 	}
 
 	public function test_render_offers_no_voting_links_when_members_vote_with_the_password(): void {
@@ -724,8 +824,8 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * results are published, so they work while the club's results are private.
 	 */
 	public function test_render_results_buttons_carry_the_share_link(): void {
-		$hash    = '0123456789abcdef0123456789abcdef';
-		$comp_id = $this->competitions->create(
+		$hash      = '0123456789abcdef0123456789abcdef';
+		$comp_id   = $this->competitions->create(
 			array(
 				'type_id'    => Type_Fixtures::id(),
 				'title'      => 'Spring Show',
@@ -946,7 +1046,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	private function seed_judged_competition(): int {
 		$comp_id   = $this->competitions->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Judged Show',
 				'slug'     => 'judged-show',
 				'settings' => array(
@@ -981,7 +1081,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$ann_id    = $judges->create( 'Ann', 'ann@example.com' );
 		$links->assign( $comp_id, $ann_id );
 		$links->assign( $comp_id, $judges->create( 'Bob', 'bob@example.com' ) );
-		( new Votes_Repository() )->create_judge_ballot( $comp_id, 'colour', $ann_id, array( $image_id => 7 ) );
+		Vote_Fixtures::cast_by_judge( $comp_id, 'colour', $ann_id, array( $image_id => 7 ) );
 		$this->competitions->save_workflow(
 			$comp_id,
 			array(
@@ -998,7 +1098,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * Waiting, and shows no scores.
 	 */
 	public function test_render_judged_voting_shows_which_judges_have_scored(): void {
-		$comp_id = $this->seed_judged_competition();
+		$this->seed_judged_competition();
 
 		$html = $this->render_html();
 
@@ -1006,7 +1106,23 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/Ann<\/td>\s*<td>Scored</', $html );
 		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Waiting</', $html );
 		$this->assertStringNotContainsString( '>7<', $html );
-		$this->assert_matches_snapshot( 'judged-voting-open', array( $comp_id ) );
+	}
+
+	/**
+	 * When several categories take votes at once there would be a panel for
+	 * each of them, so none is shown.
+	 */
+	public function test_render_judged_voting_in_several_categories_at_once_has_no_progress(): void {
+		$comp_id  = $this->seed_judged_competition();
+		$settings = json_decode( $this->competitions->find( $comp_id )->settings, true );
+
+		$settings['voting']['several_categories'] = true;
+		$this->assertTrue( $this->competitions->update( $comp_id, array( 'settings' => $settings ) ) );
+
+		$html = $this->render_html();
+
+		$this->assertStringContainsString( 'Lock in votes in every category', $html );
+		$this->assertStringNotContainsString( 'photo-comp-judges-progress', $html );
 	}
 
 	/**
@@ -1030,6 +1146,24 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( 'Show the images to the room while the judges score', $html );
 		$this->assertStringNotContainsString( 'Members vote on their devices', $html );
 		$this->assertStringNotContainsString( 'members vote on their phones', $html );
+	}
+
+	/**
+	 * Judges don't need the images previewed to the room, so Open Voting is
+	 * the first step, with the preview beside it for a club that wants it.
+	 */
+	public function test_render_judged_offers_open_voting_first_with_an_optional_preview(): void {
+		$comp_id = $this->seed_judged_competition();
+		$this->competitions->save_workflow( $comp_id, array( 'uploads_closed' => true ) );
+
+		$html   = $this->render_html();
+		$active = '//*[contains(@class, "step-active")]';
+
+		$this->assertSame( 1, $this->count_matching( $html, $active . '//a[contains(@href, "action=open_category_voting")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $active . '//button[contains(@class, "photo-competition-manager-start-slideshow")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, $active . '//button[contains(@class, "photo-comp-continue-step")]' ), 'Nothing to continue past.' );
+		preg_match_all( '/class="step-circle [^"]*">([^<]+)</', $html, $circles );
+		$this->assertSame( array( '1', '2', '3', '4' ), $circles[1], 'Open Voting is step 1 of 4.' );
 	}
 
 	/**

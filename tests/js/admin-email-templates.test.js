@@ -56,17 +56,17 @@ describe( 'restore default', () => {
 		expect( submissions ).toHaveLength( 0 );
 	} );
 
-	it( 'shows the text tab the body as the editor would, without paragraph tags', () => {
+	it( 'passes the body through the editor\'s removep for the text tab', () => {
 		const { button, body } = renderCard();
 		window.wp = {
 			editor: {
-				removep: ( html ) => html.replace( /<\/?p>/g, '' ),
+				removep: ( html ) => 'REMOVEP:' + html,
 			},
 		};
 
 		button.click();
 
-		expect( body.value ).toBe( 'Hi {member_name},\n\nHere is your link.' );
+		expect( body.value ).toBe( 'REMOVEP:' + DEFAULT_BODY );
 	} );
 
 	it( 'fills the visual editor when it is showing', () => {

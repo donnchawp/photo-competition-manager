@@ -4,7 +4,7 @@
  * Description: Manage photography competitions, submissions, and voting.
  * Version: 0.6.0
  * Requires at least: 6.5
- * Requires PHP: 7.4
+ * Requires PHP: 8.0
  * Author: Donncha O Caoimh
  * License: GPL2
  * Text Domain: photo-competition-manager

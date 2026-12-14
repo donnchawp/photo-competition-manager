@@ -2,8 +2,8 @@
 /**
  * Category tabs partial for the admin voting controls page.
  *
- * Reads $data keys: all_categories, current_key, open_category_slug,
- * open_competition_id, voting_open_globally.
+ * Reads $data keys: all_categories, current_key, open (slugs of the
+ * competition's categories taking votes).
  *
  * @package PhotoCompetitionManager
  */
@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 				$tab_cat         = $cat_data['category'];
 				$tab_count       = $cat_data['image_count'];
 				$tab_is_active   = ( $tab_key === $data['current_key'] );
-				$tab_has_voting  = $data['voting_open_globally'] && (int) $cat_data['competition']->id === $data['open_competition_id'] && ( $tab_cat['slug'] ?? '' ) === $data['open_category_slug'];
+				$tab_has_voting  = in_array( $tab_cat['slug'] ?? '', $data['open'], true );
 				$tab_is_complete = ( $cat_data['current_step'] ?? 1 ) >= 6;
 				$tab_url         = add_query_arg(
 					array(

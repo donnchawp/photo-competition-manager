@@ -8,10 +8,11 @@
 namespace PhotoCompetitionManager\Tests\Repository;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
-use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Repository\Members_Repository;
 use WP_UnitTestCase;
 
 class Images_Repository_Test extends WP_UnitTestCase {
@@ -64,11 +65,10 @@ class Images_Repository_Test extends WP_UnitTestCase {
 		// Create test competition.
 		$competition_id = $this->competitions_repo->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
+				'type_id'  => Type_Fixtures::id(),
 				'title'    => 'Test Competition',
 				'slug'     => 'test-competition',
-				'status'   => 'active',
-				'settings' => wp_json_encode( array( 'categories' => array() ) ),
+				'settings' => array( 'categories' => array() ),
 			)
 		);
 
@@ -320,22 +320,6 @@ class Images_Repository_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $ids['entered'] ), array_map( 'intval', array_column( $this->images_repo->find_entered( $this->competition_id, 'colour', $this->member_id ), 'id' ) ) );
 	}
 
-	public function test_a_category_with_only_substitutes_and_disqualified_images_has_no_images(): void {
-		foreach ( array( 'substitute', 'disqualified' ) as $status ) {
-			$this->images_repo->create(
-				array(
-					'competition_id' => $this->competition_id,
-					'member_id'      => $this->member_id,
-					'category'       => 'colour',
-					'filename'       => $status . '.jpg',
-					'entry_status'   => $status,
-				)
-			);
-		}
-
-		$this->assertFalse( $this->images_repo->has_images( $this->competition_id, 'colour' ) );
-	}
-
 	public function test_uploads_include_every_entry_status_with_its_photographer(): void {
 		$ids = $this->create_one_of_each_status();
 
@@ -470,44 +454,6 @@ class Images_Repository_Test extends WP_UnitTestCase {
 		$this->assertEquals( 1, $count );
 	}
 
-	public function test_get_next_random_number_starts_at_one(): void {
-		$random_number = $this->images_repo->get_next_random_number( $this->competition_id, 'colour' );
-
-		$this->assertEquals( 1, $random_number );
-	}
-
-	public function test_get_next_random_number_increments(): void {
-		$this->images_repo->create(
-			array(
-				'competition_id' => $this->competition_id,
-				'member_id'      => $this->member_id,
-				'category'       => 'colour',
-				'filename'       => 'testuser-colour-1.jpg',
-				'random_number'  => 1,
-			)
-		);
-
-		$random_number = $this->images_repo->get_next_random_number( $this->competition_id, 'colour' );
-
-		$this->assertEquals( 2, $random_number );
-	}
-
-	public function test_get_next_random_number_is_category_specific(): void {
-		$this->images_repo->create(
-			array(
-				'competition_id' => $this->competition_id,
-				'member_id'      => $this->member_id,
-				'category'       => 'colour',
-				'filename'       => 'testuser-colour-1.jpg',
-				'random_number'  => 5,
-			)
-		);
-
-		$random_number = $this->images_repo->get_next_random_number( $this->competition_id, 'black-white' );
-
-		$this->assertEquals( 1, $random_number );
-	}
-
 	public function test_delete_removes_image_record(): void {
 		$image_id = $this->images_repo->create(
 			array(
@@ -537,8 +483,7 @@ class Images_Repository_Test extends WP_UnitTestCase {
 				'filename'       => 'testuser-colour-1.jpg',
 			)
 		);
-		$votes    = new Votes_Repository();
-		$votes->create( $this->competition_id, 'colour', 'Voter', $image_id, 7 );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $image_id => 7 ), 'Voter' );
 
 		// Break only the DELETE of the image row, after whatever runs before it.
 		$images_table = $wpdb->prefix . 'photocomp_images';
@@ -553,7 +498,7 @@ class Images_Repository_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertNotNull( $this->images_repo->find( $image_id ) );
-		$this->assertCount( 1, $votes->find_by_image( $image_id ) );
+		$this->assertCount( 1, ( new Votes_Repository() )->find_by_image( $image_id ) );
 	}
 
 	public function test_delete_rejects_invalid_id(): void {

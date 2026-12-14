@@ -109,25 +109,36 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_render_list_with_one_type_has_no_delete(): void {
 		$id = $this->types->create( 'Individual', $this->settings( 'colour' ) );
 
-		$this->assert_matches_snapshot( 'list-one-type', array( $id ) );
+		$html = $this->render_normalized( array( $id ) );
+
+		$this->assertStringContainsString( 'type_action=edit', $html );
+		$this->assertStringNotContainsString( 'type_action=delete', $html );
 	}
 
-	public function test_render_list_with_types(): void {
-		$a = $this->types->create( 'Individual', $this->settings( 'colour' ) );
-		$b = $this->types->create( 'Club <b>Panel</b>', $this->settings( 'prints' ) );
+	public function test_the_list_shows_each_type_by_name_with_its_categories_and_no_markup(): void {
+		$this->types->create( 'Individual', $this->settings( 'colour' ) );
+		$this->types->create( 'Club <b>Panel</b>', $this->settings( 'prints' ) );
 
-		$this->assert_matches_snapshot( 'list-with-types', array( $a, $b ) );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//tr[td[1]="Club Panel"][td[2]="Prints, Mono"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//tr[td[1]="Individual"][td[2]="Colour, Mono"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//td//b' ) );
 	}
 
-	public function test_render_add_form(): void {
-		$this->set_request( array( 'type_action' => 'add' ) );
+	public function test_adding_a_type_starts_from_an_empty_name(): void {
+		$this->set_query( array( 'type_action' => 'add' ) );
 
-		$this->assert_matches_snapshot( 'add-form' );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="photo_competition_action"][@value="create_type"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="type_id"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="type_name"][@value=""]' ) );
 	}
 
 	public function test_render_edit_form(): void {
 		$id = $this->types->create( 'Individual', $this->settings( 'colour' ), array( 'advanced' => 'Senior "A"' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $id,
@@ -155,7 +166,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $used,
@@ -166,7 +177,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( '<input type="checkbox" name="interclub_enabled"', $html );
 		$this->assertStringContainsString( 'make a new type', $html );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $unused,
@@ -182,7 +193,7 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_render_edit_form_unticks_a_grade_the_type_does_not_use(): void {
 		$id = $this->types->create( 'Interclub', $this->settings( 'colour' ), array(), array( 'beginner' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $id,
@@ -195,9 +206,9 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( '<input type="checkbox" name="used_grades[advanced]" value="1" checked=\'checked\' />', $html );
 	}
 
-	public function test_render_edit_form_with_error(): void {
+	public function test_a_save_error_shows_above_the_form(): void {
 		$id = $this->types->create( 'Individual', $this->settings( 'colour' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => $id,
@@ -205,30 +216,39 @@ class Types_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		add_settings_error( 'photo_competition_types', 'missing_name', 'Enter a name for the type.', 'error' );
 
-		$this->assert_matches_snapshot( 'edit-form-with-error', array( $id ) );
+		$html = $this->render_normalized( array( $id ) );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@id="setting-error-missing_name"][following::form]' ) );
 	}
 
-	public function test_render_edit_type_not_found(): void {
-		$this->set_request(
+	public function test_editing_an_unknown_type_shows_no_form(): void {
+		$this->set_query(
 			array(
 				'type_action' => 'edit',
 				'type'        => 999999,
 			)
 		);
 
-		$this->assert_matches_snapshot( 'edit-type-not-found' );
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-types' ) . '"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
 	}
 
-	public function test_render_confirm_delete(): void {
+	public function test_deleting_a_type_asks_first_and_names_it(): void {
 		$this->types->create( 'Individual', $this->settings( 'colour' ) );
 		$id = $this->types->create( 'Panel', $this->settings( 'prints' ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'type_action' => 'delete',
 				'type'        => $id,
 			)
 		);
 
-		$this->assert_matches_snapshot( 'confirm-delete', array( $id ) );
+		$html = $this->render_normalized( array( $id ) );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete_type"]][.//input[@name="type_id"][@value="ID0"]]' ) );
+		// The question names the type, so the admin deletes the right one.
+		$this->assertStringContainsString( 'Panel', $html );
 	}
 }

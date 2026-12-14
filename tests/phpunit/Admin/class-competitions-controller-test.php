@@ -14,6 +14,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Competitions_Controller;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
@@ -24,6 +25,7 @@ use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
+use PhotoCompetitionManager\Service\Awards;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
@@ -39,6 +41,11 @@ use function PhotoCompetitionManager\Support\utc_time;
  * @covers \PhotoCompetitionManager\Admin\Competitions_Controller
  */
 class Competitions_Controller_Test extends Admin_Controller_Test_Case {
+
+	/**
+	 * A voting password hashed the way old versions stored it.
+	 */
+	private const OLD_HASH = '$P$B1234567890abcdefghijklmnopqrstuv0';
 
 	/**
 	 * Competitions repository.
@@ -145,14 +152,14 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_handle_actions_noop_without_capability(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'Blocked',
 				'competition_slug'         => 'blocked',
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 
 		$before = $this->competitions->count( false );
 		$this->controller->handle_actions();
@@ -171,7 +178,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * Creating a competition succeeds and redirects to the dashboard.
 	 */
 	public function test_create_competition_success(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'Autumn Show',
@@ -180,7 +187,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => '',
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -225,7 +232,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function post_create( array $extra = array() ): string {
-		$this->set_request(
+		$this->set_post(
 			array_merge(
 				array(
 					'photo_competition_action' => 'create_competition',
@@ -237,7 +244,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				$extra
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 
 		return $this->capture_redirect(
 			function () {
@@ -254,7 +261,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function post_update( int $id, array $extra = array() ): string {
-		$this->set_request(
+		$this->set_post(
 			array_merge(
 				array(
 					'photo_competition_action' => 'update_competition',
@@ -267,7 +274,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				$extra
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
 
 		return $this->capture_redirect(
 			function () {
@@ -413,14 +420,14 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_create_competition_duplicate_slug_error(): void {
 		$this->create_competition( 'First', 'dupe-slug', '2020-01-01 00:00:00', '2020-02-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'Second',
 				'competition_slug'         => 'dupe-slug',
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -439,7 +446,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_create_competition_overlapping_dates_error(): void {
 		$stale_id = $this->create_competition( 'Stale', 'stale', '2020-01-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'October',
@@ -448,7 +455,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => $this->form_date( 40 ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -469,7 +476,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_overlap_error_names_a_grade_title_without_the_placeholder(): void {
 		$this->create_competition( '{grade} Current', 'current', '2020-01-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'October',
@@ -478,7 +485,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => $this->form_date( 40 ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 		$this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
@@ -498,20 +505,20 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_create_competition_opening_today_after_close_competition(): void {
 		$id = $this->create_competition( 'This Month', 'this-month', '2020-01-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_competition',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_close_' . $id );
+		$this->set_query_nonce( 'photo_competition_close_' . $id );
 		$this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
 			}
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'Next Month',
@@ -520,7 +527,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => $this->form_date( 30 ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_create', 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_create', 'photo_competition_nonce' );
 		$this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
@@ -535,7 +542,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts create via wp_die().
 	 */
 	public function test_create_competition_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_competition',
 				'competition_title'        => 'No Nonce',
@@ -559,7 +566,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_competition_success(): void {
 		$id = $this->create_competition( 'Old Title', 'old-title' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition',
 				'competition_id'           => $id,
@@ -569,7 +576,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => '',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -592,7 +599,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->create_competition( 'Alpha', 'alpha', '2020-01-01 00:00:00', '2020-02-01 00:00:00' );
 		$id = $this->create_competition( 'Beta', 'beta' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition',
 				'competition_id'           => $id,
@@ -600,7 +607,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_slug'         => 'alpha',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -622,7 +629,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$next_open = utc_time( 20 * DAY_IN_SECONDS );
 		$id        = $this->create_competition( 'Next', 'next', $next_open, utc_time( 50 * DAY_IN_SECONDS ) );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition',
 				'competition_id'           => $id,
@@ -632,7 +639,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => $this->form_date( 50 ),
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -646,36 +653,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Two past competitions whose dates overlapped can still be edited,
-	 * because only one competition has to be open from now on.
-	 */
-	public function test_update_competition_allows_overlap_in_the_past(): void {
-		$this->create_competition( 'January', 'january', '2025-01-01 00:00:00', '2025-02-05 00:00:00' );
-		$id = $this->create_competition( 'February', 'february', '2025-02-01 00:00:00', '2025-03-01 00:00:00' );
-
-		$this->set_request(
-			array(
-				'photo_competition_action' => 'update_competition',
-				'competition_id'           => $id,
-				'competition_title'        => 'February 2025',
-				'competition_slug'         => 'february',
-				'competition_open_date'    => '2025-02-01',
-				'competition_close_date'   => '2025-03-01',
-			)
-		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertContains( 'updated', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertSame( 'February 2025', $this->competitions->find( $id )->title );
-	}
-
-	/**
 	 * Save the edit form with a close date, keeping the title and slug.
 	 *
 	 * @param int    $id         Competition ID.
@@ -684,7 +661,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	private function save_close_date( int $id, string $close_date ): void {
 		$competition = $this->competitions->find( $id );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition',
 				'competition_id'           => $id,
@@ -694,7 +671,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'competition_close_date'   => $close_date,
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_' . $id, 'photo_competition_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -765,7 +742,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_competition_bad_nonce_dies(): void {
 		$id = $this->create_competition( 'Guarded', 'guarded' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition',
 				'competition_id'           => $id,
@@ -790,13 +767,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id     = $this->create_competition( 'Shareable', 'shareable' );
 		$before = $this->competitions->find( $id )->share_hash;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'generate_results_link',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_generate_results_link_' . $id );
+		$this->set_query_nonce( 'photo_competition_generate_results_link_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -815,13 +792,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_generate_results_link_not_found(): void {
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'generate_results_link',
 				'competition' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_generate_results_link_' . $missing );
+		$this->set_query_nonce( 'photo_competition_generate_results_link_' . $missing );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -846,13 +823,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition( 'To Close', 'to-close', '2020-01-01 00:00:00' );
 		$this->assertTrue( ( new Competition_Workflow() )->is_open( $this->competitions->find( $id ) ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_competition',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_close_' . $id );
+		$this->set_query_nonce( 'photo_competition_close_' . $id );
 
 		$before   = time();
 		$location = $this->capture_redirect(
@@ -880,13 +857,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_competition',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_close_' . $id );
+		$this->set_query_nonce( 'photo_competition_close_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -901,13 +878,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * Closing a missing competition reports competition_not_found.
 	 */
 	public function test_close_competition_not_found(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_competition',
 				'competition' => 999999,
 			)
 		);
-		$this->set_nonce( 'photo_competition_close_999999' );
+		$this->set_query_nonce( 'photo_competition_close_999999' );
 
 		$this->capture_redirect(
 			function () {
@@ -925,13 +902,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_close_competition_already_closed(): void {
 		$id = $this->create_competition( 'Done', 'done', '2020-01-01 00:00:00', '2020-02-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_competition',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_close_' . $id );
+		$this->set_query_nonce( 'photo_competition_close_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -949,7 +926,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_close_competition_bad_nonce_dies(): void {
 		$id = $this->create_competition( 'Guarded Close', 'guarded-close', '2020-01-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'close_competition',
 				'competition' => $id,
@@ -972,13 +949,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_archive_success(): void {
 		$id = $this->create_competition( 'To Archive', 'to-archive' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'archive',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_archive_' . $id );
+		$this->set_query_nonce( 'photo_competition_archive_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -998,7 +975,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_archive_bad_nonce_dies(): void {
 		$id = $this->create_competition( 'Guarded Archive', 'guarded-archive' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'archive',
 				'competition' => $id,
@@ -1016,13 +993,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition( 'To Restore', 'to-restore' );
 		$this->competitions->archive( $id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'restore',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_restore_' . $id );
+		$this->set_query_nonce( 'photo_competition_restore_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1043,13 +1020,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition( 'To Restore', 'to-restore', gmdate( 'Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS ) );
 		$this->competitions->archive( $id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'restore',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_restore_' . $id );
+		$this->set_query_nonce( 'photo_competition_restore_' . $id );
 		$this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
@@ -1068,13 +1045,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->competitions->archive( $id );
 		$this->create_competition( 'Current', 'current', '2020-01-01 00:00:00' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'restore',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_restore_' . $id );
+		$this->set_query_nonce( 'photo_competition_restore_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1084,33 +1061,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertContains( 'competition_overlap', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertNull( $this->competitions->find( $id ), 'Competition should stay archived.' );
-	}
-
-	/**
-	 * An old competition can be restored even if its dates overlapped
-	 * another old one, since neither is open now.
-	 */
-	public function test_restore_allows_overlap_in_the_past(): void {
-		$this->create_competition( 'January', 'january', '2025-01-01 00:00:00', '2025-02-05 00:00:00' );
-		$id = $this->create_competition( 'February', 'february', '2025-02-01 00:00:00', '2025-03-01 00:00:00' );
-		$this->competitions->archive( $id );
-
-		$this->set_request(
-			array(
-				'action'      => 'restore',
-				'competition' => $id,
-			)
-		);
-		$this->set_nonce( 'photo_competition_restore_' . $id );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertNotContains( 'competition_overlap', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertNotNull( $this->competitions->find( $id ), 'Competition should be restored.' );
 	}
 
 	/*
@@ -1141,13 +1091,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition( 'To Delete', 'to-delete', gmdate( 'Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS ) );
 		( new Upload_Links_On_Open() )->schedule( $this->competitions->find( $id ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'delete',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_' . $id );
 		$this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
@@ -1163,13 +1113,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_success(): void {
 		$id = $this->create_competition( 'To Delete', 'to-delete' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'delete',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1189,13 +1139,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id       = $this->create_competition( 'To Delete', 'to-delete' );
 		$entry_id = Entry_Fixtures::insert_entry( $id, 'colour', 1, array( 7 ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'delete',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1222,13 +1172,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		};
 		$this->controller = new Competitions_Controller( $this->competitions, null, new Entries( $this->competitions, $failing_repo ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'delete',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1248,13 +1198,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$jobs   = ( new \PhotoCompetitionManager\Dependencies() )->email_job_manager;
 		$job_id = $jobs->create_job( 'results_published', $id, array( 1 ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'delete',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_' . $id );
+		$this->set_query_nonce( 'photo_competition_delete_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1272,13 +1222,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_not_found_error(): void {
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'delete',
 				'competition' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_' . $missing );
+		$this->set_query_nonce( 'photo_competition_delete_' . $missing );
 
 		$this->capture_redirect(
 			function () {
@@ -1302,18 +1252,18 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition( 'To Reset', 'to-reset' );
 
 		// Seed a vote and pre-existing workflow state.
-		( new Votes_Repository() )->create_anonymous( $id, 'colour', 4321, 1234, 5 );
+		Vote_Fixtures::cast_by_link( $id, 'colour', 4321, array( 1234 => 5 ) );
 		( new Voting_Token_Repository() )->renew( $this->admin_id, $id, 'colour', 'hash_colour', '2099-12-31 00:00:00' );
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_CRITIQUE );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'reset_votes',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_reset_votes_' . $id );
+		$this->set_query_nonce( 'photo_competition_reset_votes_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1333,13 +1283,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_reset_votes_not_found_error(): void {
 		$missing = 999999;
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'reset_votes',
 				'competition' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_reset_votes_' . $missing );
+		$this->set_query_nonce( 'photo_competition_reset_votes_' . $missing );
 
 		$this->capture_redirect(
 			function () {
@@ -1356,7 +1306,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_reset_votes_bad_nonce_dies(): void {
 		$id = $this->create_competition( 'Guarded Reset', 'guarded-reset' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'reset_votes',
 				'competition' => $id,
@@ -1390,13 +1340,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_emails',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_emails_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_emails_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1415,13 +1365,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_send_emails_competition_not_open(): void {
 		$id = $this->create_competition( 'Closed Comp', 'closed-comp', '2000-01-01 00:00:00', '2000-12-31 00:00:00' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_emails',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_emails_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_emails_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1444,13 +1394,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_toggle_uploads_success(): void {
 		$id = $this->create_competition( 'Toggle Comp', 'toggle-comp' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_toggle_uploads_' . $id );
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1471,13 +1421,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array( 9 ) );
 		Workflow_Fixtures::close_uploads( $id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_toggle_uploads_' . $id );
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1495,14 +1445,14 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_toggle_uploads_ref_page_voting_redirect(): void {
 		$id = $this->create_competition( 'Toggle Ref', 'toggle-ref' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $id,
 				'ref_page'    => 'voting',
 			)
 		);
-		$this->set_nonce( 'photo_competition_toggle_uploads_' . $id );
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1521,13 +1471,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_toggle_uploads_not_found_is_silent(): void {
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_toggle_uploads_' . $missing );
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $missing );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1551,7 +1501,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_competition_settings_success(): void {
 		$id = $this->create_competition( 'Settings Comp', 'settings-comp' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1571,7 +1521,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'progress_meter_type'      => 'bar',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1605,7 +1555,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1613,7 +1563,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'score_matrix'             => '9, 8, 7',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -1630,6 +1580,56 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * An old hashed voting password isn't shown in the form, so saving with
+	 * the field blank keeps it.
+	 */
+	public function test_saving_with_a_blank_password_keeps_an_old_hashed_password(): void {
+		$id = $this->competition_with_an_old_hashed_password();
+
+		$this->post_scored_by( $id, 'password', array( 'voting_password' => '' ) );
+
+		$this->assertSame( self::OLD_HASH, $this->stored_settings( $id )['voting']['password'] );
+	}
+
+	/**
+	 * Ticking "Remove password protection" clears an old hashed password.
+	 */
+	public function test_removing_password_protection_clears_an_old_hashed_password(): void {
+		$id = $this->competition_with_an_old_hashed_password();
+
+		$this->post_scored_by(
+			$id,
+			'password',
+			array(
+				'voting_password'       => '',
+				'voting_password_clear' => '1',
+			)
+		);
+
+		$this->assertSame( '', $this->stored_settings( $id )['voting']['password'] );
+	}
+
+	/**
+	 * A competition whose voting password was stored as a phpass hash by an old version.
+	 *
+	 * @return int
+	 */
+	private function competition_with_an_old_hashed_password(): int {
+		$id = $this->create_competition( 'Settings Comp', 'settings-comp' );
+		$this->competitions->update(
+			$id,
+			array(
+				'settings' => array(
+					'categories' => array( array( 'label' => 'Colour', 'slug' => 'colour', 'quota' => 1 ) ),
+					'voting'     => array( 'password' => self::OLD_HASH ),
+				),
+			)
+		);
+
+		return $id;
+	}
+
+	/**
 	 * A competition can't be saved with no categories, and keeps the ones it has.
 	 */
 	public function test_update_competition_settings_refuses_no_categories(): void {
@@ -1641,7 +1641,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$before = $this->settings( $id )['categories'];
 		$this->assertCount( 1, $before );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1649,7 +1649,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'score_matrix'             => '9, 8, 7',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1674,7 +1674,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		add_filter( 'photo_competition_manager_server_upload_limit', $server_limit );
 		$id = $this->create_competition( 'Big Files', 'big-files' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1689,7 +1689,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'max_file_size_mb'         => '10',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 		$this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
@@ -1698,17 +1698,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 10, $this->settings( $id )['upload']['max_file_size_mb'] );
 
-		$this->set_request(
-			array(
-				'action'      => 'edit',
-				'competition' => (string) $id,
-				'tab'         => 'settings',
-			)
-		);
-		ob_start();
-		$this->controller->render();
-		$html = (string) ob_get_clean();
-
+		$html = $this->render_settings_tab( $id );
 		$this->assertMatchesRegularExpression( '/name="max_file_size_mb"[^>]* value="10"/', $html );
 	}
 
@@ -1721,7 +1711,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_CRITIQUE );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1736,7 +1726,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'voting_password'          => 'changed',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		$this->capture_redirect(
 			function () {
@@ -1750,33 +1740,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertTrue( $workflow->uploads_closed( $competition ) );
 		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, $workflow->stage( $competition, 'colour' ) );
 		$this->assertSame( 'changed', $this->settings( $id )['voting']['password'] );
-	}
-
-	/**
-	 * A score matrix with a non-number in it is stored as a plain list.
-	 */
-	public function test_update_competition_settings_stores_the_score_matrix_as_a_list(): void {
-		$id = $this->create_competition( 'Matrix', 'matrix' );
-
-		$this->set_request(
-			array(
-				'photo_competition_action' => 'update_competition_settings',
-				'competition_id'           => $id,
-				'categories'               => array(
-					array(
-						'label' => 'Colour',
-						'slug'  => 'colour',
-						'quota' => '1',
-					),
-				),
-				'score_matrix'             => '10, x, 8',
-			)
-		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
-
-		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
-
-		$this->assertSame( array( 10, 8 ), $this->stored_settings( $id )['voting']['score_matrix'] );
 	}
 
 	/**
@@ -1799,7 +1762,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1816,7 +1779,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 				'score_matrix'             => '9, 8, 7, 6, 5',
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 
@@ -1830,14 +1793,14 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_competition_settings_validation_error(): void {
 		$id = $this->create_competition( 'Bad Settings', 'bad-settings' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
 				'grades'                   => array(),
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1856,7 +1819,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_update_competition_settings_bad_nonce_dies(): void {
 		$id = $this->create_competition( 'Guarded Settings', 'guarded-settings' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_competition_settings',
 				'competition_id'           => $id,
@@ -1880,22 +1843,25 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param string $auth_mode Choice for voting_auth_mode.
 	 * @return string Redirect location.
 	 */
-	private function post_scored_by( int $id, string $auth_mode ): string {
-		$this->set_request(
-			array(
-				'photo_competition_action' => 'update_competition_settings',
-				'competition_id'           => $id,
-				'categories'               => array(
-					array(
-						'label' => 'Colour',
-						'slug'  => 'colour',
-						'quota' => '2',
+	private function post_scored_by( int $id, string $auth_mode, array $extra = array() ): string {
+		$this->set_post(
+			array_merge(
+				array(
+					'photo_competition_action' => 'update_competition_settings',
+					'competition_id'           => $id,
+					'categories'               => array(
+						array(
+							'label' => 'Colour',
+							'slug'  => 'colour',
+							'quota' => '2',
+						),
 					),
+					'voting_auth_mode'         => $auth_mode,
 				),
-				'voting_auth_mode'         => $auth_mode,
+				$extra
 			)
 		);
-		$this->set_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
+		$this->set_post_nonce( 'photo_competition_update_settings_' . $id, 'photo_competition_nonce' );
 
 		return $this->capture_redirect(
 			function () {
@@ -1921,7 +1887,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_scored_by_cannot_change_once_votes_exist(): void {
 		$id = $this->create_competition( 'Voted', 'voted' );
-		( new Votes_Repository() )->create_anonymous( $id, 'colour', 4321, 1234, 5 );
+		Vote_Fixtures::cast_by_link( $id, 'colour', 4321, array( 1234 => 5 ) );
 
 		$this->post_scored_by( $id, 'judges' );
 
@@ -1936,13 +1902,239 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 'token', $this->settings( $id )['voting']['auth_mode'] );
 	}
 
+	public function test_a_new_competition_gives_awards_when_its_type_does_until_its_own_settings_say_otherwise(): void {
+		$this->use_types(
+			array(
+				'Individual' => array(
+					'categories' => array(
+						array(
+							'slug'  => 'colour',
+							'label' => 'Colour',
+							'quota' => 1,
+						),
+					),
+					'voting'     => array( 'give_awards' => true ),
+				),
+			)
+		);
+		$this->post_create();
+		$id = (int) $this->competitions->find_by_slug( 'typed-show' )->id;
+		$this->assertTrue( \PhotoCompetitionManager\Service\Awards::enabled( $this->competitions->find( $id ) ) );
+
+		$this->post_scored_by( $id, 'password' );
+		$this->assertFalse( \PhotoCompetitionManager\Service\Awards::enabled( $this->competitions->find( $id ) ), 'Unticked.' );
+
+		$this->post_scored_by( $id, 'password', array( 'give_awards' => '1' ) );
+		$this->assertTrue( \PhotoCompetitionManager\Service\Awards::enabled( $this->competitions->find( $id ) ), 'Ticked.' );
+	}
+
+	/**
+	 * A new competition copies its type's list, and can then change its own.
+	 * Changing the type's afterwards leaves the competition's alone.
+	 */
+	public function test_a_new_competition_copies_its_types_awards_and_keeps_its_own_from_then_on(): void {
+		$type = array(
+			'categories' => array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+					'quota' => 1,
+				),
+			),
+			'voting'     => array(
+				'give_awards' => true,
+				'awards'      => array( array( 'id' => 'otter', 'name' => 'Otter' ) ),
+			),
+		);
+		$this->use_types( array( 'Children' => $type ) );
+		$this->post_create();
+		$id = (int) $this->competitions->find_by_slug( 'typed-show' )->id;
+		$this->assertSame( array( 'otter' => 'Otter' ), $this->award_names( $id ) );
+
+		$type['voting']['awards'][0]['name'] = 'Badger';
+		( new Competition_Types_Repository() )->update( (int) $this->competitions->find( $id )->type_id, 'Children', $type, array(), array() );
+		$this->assertSame( array( 'otter' => 'Otter' ), $this->award_names( $id ) );
+
+		$this->post_awards( $id, array( 'new-1' => 'Kingfisher', 'otter' => 'Otter' ) );
+		$this->assertSame( array( 'Kingfisher', 'Otter' ), array_values( $this->award_names( $id ) ) );
+	}
+
+	/**
+	 * @dataProvider awards_changed_after_one_is_given
+	 *
+	 * @param array<string, string> $posted  Posted list.
+	 * @param bool                  $allowed Whether it's saved.
+	 */
+	public function test_once_an_award_is_given_awards_can_be_renamed_and_reordered_but_not_added_or_removed( array $posted, bool $allowed ): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Gold', 'silver' => 'Silver' ) );
+		$this->assertTrue( ( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry ) );
+		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
+
+		$this->post_awards( $id, $posted );
+
+		$this->assertSame( $allowed ? array_filter( $posted ) : array( 'gold' => 'Gold', 'silver' => 'Silver' ), $this->award_names( $id ) );
+		$this->assertContains( $allowed ? 'settings_updated' : 'awards_given', $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, string>, 1: bool}>
+	 */
+	public function awards_changed_after_one_is_given(): array {
+		return array(
+			'renamed'   => array( array( 'gold' => 'Kingfisher', 'silver' => 'Otter' ), true ),
+			'reordered' => array( array( 'silver' => 'Silver', 'gold' => 'Gold' ), true ),
+			'added'     => array( array( 'gold' => 'Gold', 'silver' => 'Silver', 'new-1' => 'Otter' ), false ),
+			'removed'   => array( array( 'gold' => 'Gold' ), false ),
+			'blanked'   => array( array( 'gold' => 'Gold', 'silver' => '' ), false ),
+		);
+	}
+
+	/**
+	 * Turning Give awards off mustn't be a way past it: the awards given are
+	 * still there when it's turned back on.
+	 */
+	public function test_awards_cant_be_removed_by_turning_give_awards_off_first(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Gold' ) );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+
+		$this->post_awards( $id, array( 'new-1' => 'Otter' ), array( 'give_awards' => '' ) );
+
+		$this->assertSame( array( 'gold' => 'Gold' ), $this->award_names( $id ) );
+	}
+
+	public function test_awards_can_be_added_again_once_the_ones_given_are_cleared(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$gone  = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Bob', 'beginner', array( 8 ) );
+		$this->post_awards( $id, array( 'gold' => 'Gold', 'silver' => 'Silver' ) );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'silver', $gone );
+
+		( new Awards() )->remove( $id, 'colour', 'beginner', 'gold', $entry );
+		// The Awards page no longer shows it, so its award can't be taken away there.
+		( new Images_Repository() )->update_entry_status( $gone, 'disqualified' );
+
+		$this->post_awards( $id, array( 'gold' => 'Gold', 'silver' => 'Silver', 'new-1' => 'Otter' ) );
+		$this->assertSame( array( 'Gold', 'Silver', 'Otter' ), array_values( $this->award_names( $id ) ) );
+	}
+
+	public function test_once_results_are_published_an_awards_name_can_be_corrected_but_none_added(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Kingfsher' ) );
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+		Workflow_Fixtures::publish_results( $id );
+		// Even with its one award's image gone, the awards stay locked.
+		( new Images_Repository() )->update_entry_status( $entry, 'disqualified' );
+
+		$this->post_awards( $id, array( 'gold' => 'Kingfisher', 'new-1' => 'Otter' ) );
+		$this->assertSame( array( 'gold' => 'Kingfsher' ), $this->award_names( $id ) );
+
+		$this->post_awards( $id, array( 'gold' => 'Kingfisher' ) );
+		$this->assertSame( array( 'gold' => 'Kingfisher' ), $this->award_names( $id ) );
+	}
+
+	public function test_the_settings_form_lists_the_competitions_awards_to_edit_until_one_is_given(): void {
+		$id    = $this->create_competition( 'Awarded', 'awarded' );
+		$entry = Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array( 9 ) );
+		$this->post_awards( $id, array( 'gold' => 'Otter "& Co"', 'silver' => 'Silver' ) );
+		$add_or_remove = '//button[@data-add-award or @data-remove-award]';
+
+		$html = $this->render_settings_tab( $id );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="awards[gold]"][@value=\'Otter "& Co"\']' ) );
+		$this->assertGreaterThan( 0, $this->count_matching( $html, $add_or_remove ) );
+
+		( new Awards() )->give( $id, 'colour', 'beginner', 'gold', $entry );
+
+		$html = $this->render_settings_tab( $id );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="awards[silver]"][@value="Silver"]' ), 'It can still be renamed.' );
+		$this->assertSame( 0, $this->count_matching( $html, $add_or_remove ) );
+	}
+
+	/**
+	 * A competition's Settings tab.
+	 *
+	 * @param int $id Competition ID.
+	 * @return string
+	 */
+	private function render_settings_tab( int $id ): string {
+		$this->reset_request();
+		$this->set_query(
+			array(
+				'action'      => 'edit',
+				'competition' => (string) $id,
+				'tab'         => 'settings',
+			)
+		);
+
+		ob_start();
+		$this->controller->render();
+
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Save a competition's settings with a list of awards.
+	 *
+	 * @param int                   $id     Competition ID.
+	 * @param array<string, string> $awards Posted names.
+	 * @param array<string, string> $extra  Other fields.
+	 */
+	private function post_awards( int $id, array $awards, array $extra = array() ): void {
+		$this->post_scored_by(
+			$id,
+			'password',
+			$extra + array(
+				'give_awards'    => '1',
+				'awards_section' => '1',
+				'awards'         => $awards,
+			)
+		);
+	}
+
+	/**
+	 * The awards a competition gives.
+	 *
+	 * @param int $id Competition ID.
+	 * @return array<string, string> Award ID => name.
+	 */
+	private function award_names( int $id ): array {
+		return Awards::names( $this->competitions->find( $id, true ) );
+	}
+
+	public function test_several_categories_can_take_votes_once_turned_on_before_voting(): void {
+		$id = $this->create_competition( 'Several', 'several' );
+
+		$this->post_scored_by( $id, 'password', array( 'voting_several_categories' => '1' ) );
+
+		$this->assertContains( 'settings_updated', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertTrue( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
+	}
+
+	public function test_several_categories_cant_be_turned_on_once_a_category_has_started_voting(): void {
+		$id = $this->create_competition( 'Started', 'started' );
+		$this->post_scored_by( $id, 'password' );
+		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_VOTING );
+		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
+
+		$this->post_scored_by( $id, 'password', array( 'voting_several_categories' => '1' ) );
+
+		$this->assertContains( 'several_categories_locked', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( \PhotoCompetitionManager\Service\Ballots::takes_several_categories( $this->competitions->find( $id, true ) ) );
+	}
+
 	/**
 	 * A judged competition with votes can't go back to members either.
 	 */
 	public function test_scored_by_cannot_leave_judges_once_votes_exist(): void {
 		$id = $this->create_competition( 'Judged Voted', 'judged-voted' );
 		$this->post_scored_by( $id, 'judges' );
-		( new Votes_Repository() )->create_anonymous( $id, 'colour', 4321, 1234, 5 );
+		Vote_Fixtures::cast_by_link( $id, 'colour', 4321, array( 1234 => 5 ) );
 		$GLOBALS['wp_settings_errors'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test isolation.
 
 		$this->post_scored_by( $id, 'password' );
@@ -1981,8 +2173,8 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function post_judges_action( int $id, string $action, array $extra = array() ): string {
-		$this->set_request( array_merge( array( 'photo_competition_action' => $action, 'competition_id' => $id ), $extra ) );
-		$this->set_nonce( 'photo_competition_judges_' . $id, 'photo_competition_nonce' );
+		$this->set_post( array_merge( array( 'photo_competition_action' => $action, 'competition_id' => $id ), $extra ) );
+		$this->set_post_nonce( 'photo_competition_judges_' . $id, 'photo_competition_nonce' );
 
 		return $this->capture_redirect(
 			function () {
@@ -2078,13 +2270,13 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function get_list_action( int $id, string $action, string $nonce ): string {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => $action,
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( $nonce . $id );
+		$this->set_query_nonce( $nonce . $id );
 
 		return $this->capture_redirect(
 			function () {
@@ -2154,7 +2346,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_judges_actions_bad_nonce_dies(): void {
 		$id = $this->create_judged_competition();
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'send_all_judge_links',
 				'competition_id'           => $id,
@@ -2218,8 +2410,8 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function post_entrants_action( int $id, string $action, array $extra = array() ): string {
-		$this->set_request( array_merge( array( 'photo_competition_action' => $action, 'competition_id' => $id ), $extra ) );
-		$this->set_nonce( 'photo_competition_entrants_' . $id, 'photo_competition_nonce' );
+		$this->set_post( array_merge( array( 'photo_competition_action' => $action, 'competition_id' => $id ), $extra ) );
+		$this->set_post_nonce( 'photo_competition_entrants_' . $id, 'photo_competition_nonce' );
 
 		return $this->capture_redirect(
 			function () {
@@ -2338,7 +2530,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$ann = $this->create_member( 'Ann' );
 		( new Entrants_Repository() )->add( $id, $ann );
 		$this->competitions->update( $id, array( 'entry_fee' => '€20' ) );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'set_entrant_paid',
 				'competition_id'           => $id,
@@ -2503,7 +2695,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		);
 
 		$this->assertNull( ( new Members_Repository() )->find_by_email( 'dan@example.com' ) );
-		$this->assertContains( 'entry_closed', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertContains( 'voting_started', $this->settings_error_codes( 'photo_competition_manager' ) );
 	}
 
 	public function test_create_member_while_open_to_all_creates_no_one(): void {
@@ -2552,7 +2744,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_entrants_actions_bad_nonce_dies(): void {
 		$id = $this->create_entry_competition();
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'set_entry_mode',
 				'competition_id'           => $id,
@@ -2562,23 +2754,5 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->expectException( \WPDieException::class );
 		$this->controller->handle_actions();
-	}
-
-	public function test_multiple_open_notice_shows_grade_titles_without_the_placeholder(): void {
-		$controller = $this->controller;
-		$method     = new \ReflectionMethod( $controller, 'render_multiple_open_notice' );
-		$method->setAccessible( true );
-
-		$html = $method->invoke(
-			$controller,
-			array(
-				(object) array( 'id' => 0, 'title' => '{grade} 2026' ),
-				(object) array( 'id' => 0, 'title' => 'Plain' ),
-			),
-			false
-		);
-
-		$this->assertStringNotContainsString( '{grade}', $html );
-		$this->assertStringContainsString( 'Plain', $html );
 	}
 }

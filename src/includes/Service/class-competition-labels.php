@@ -246,7 +246,7 @@ class Competition_Labels {
 	 * @return string
 	 */
 	public function entry_by( object $competition, ?object $entry, ?object $member ): string {
-		$name = $member ? (string) $member->name : __( 'Former member', 'photo-competition-manager' );
+		$name = $this->member_name( $member );
 
 		if ( ! $entry || '' === (string) $entry->photographer || ! Competition_Settings::parse( $competition->settings )['interclub']['enabled'] ) {
 			return $name;
@@ -254,5 +254,18 @@ class Competition_Labels {
 
 		/* translators: 1: photographer's name, 2: club's name */
 		return sprintf( __( '%1$s — %2$s', 'photo-competition-manager' ), $entry->photographer, $name );
+	}
+
+	/**
+	 * An entry's member by name, without its photographer: in an interclub competition,
+	 * the club alone. A member deleted since is a former member.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object|null $member The entry's member, or null for a former member.
+	 * @return string
+	 */
+	public function member_name( ?object $member ): string {
+		return $member ? (string) $member->name : __( 'Former member', 'photo-competition-manager' );
 	}
 }

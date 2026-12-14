@@ -147,6 +147,136 @@ class Type_Settings_Form_Test extends WP_UnitTestCase {
 		$this->assertSame( 'password', $settings['voting']['auth_mode'] );
 	}
 
+	/**
+	 * Blank names are skipped, and the order posted is the order kept. Names
+	 * can repeat: each is its own award.
+	 */
+	public function test_the_awards_are_the_names_posted_in_their_order(): void {
+		$settings = $this->parse(
+			array(
+				'awards_section' => '1',
+				'awards'         => array(
+					'bronze' => 'Bronze',
+					'new-1'  => ' Highly <b>Commended</b> ',
+					'gold'   => 'Kingfisher',
+					'new-2'  => '  ',
+					'silver' => '',
+					'new-3'  => 'Highly Commended',
+				),
+			)
+		);
+
+		$awards = Competition_Settings::awards( $settings );
+		$this->assertSame( array( 'Bronze', 'Highly Commended', 'Kingfisher', 'Highly Commended' ), array_values( $awards ) );
+		$this->assertSame( 'Kingfisher', $awards['gold'], 'A renamed award is still the same award.' );
+	}
+
+	public function test_an_award_the_club_added_keeps_its_id_when_renamed(): void {
+		$first = $this->parse(
+			array(
+				'awards_section' => '1',
+				'awards'         => array( 'new-1' => 'Otter' ),
+			)
+		);
+		$id    = array_key_first( Competition_Settings::awards( $first ) );
+
+		$_POST = array(
+			'awards_section' => '1',
+			'awards'         => array(
+				'new-1' => 'Red Squirrel',
+				$id     => 'Sea Otter',
+			),
+		);
+		$again = Competition_Settings::awards( ( new Type_Settings_Form() )->from_post( $first ) );
+
+		$this->assertSame( 'Sea Otter', $again[ $id ] );
+		$this->assertSame( array( 'Red Squirrel', 'Sea Otter' ), array_values( $again ) );
+	}
+
+	/**
+	 * @dataProvider awards_left_at_the_default
+	 *
+	 * @param array<string, mixed> $post Posted fields.
+	 */
+	public function test_awards_left_blank_or_not_posted_are_the_default_five( array $post ): void {
+		$this->assertSame(
+			array(
+				'gold'         => 'Gold',
+				'silver'       => 'Silver',
+				'bronze'       => 'Bronze',
+				'honourable_1' => 'Honourable Mention 1',
+				'honourable_2' => 'Honourable Mention 2',
+			),
+			Competition_Settings::awards( $this->parse( $post ) )
+		);
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public function awards_left_at_the_default(): array {
+		return array(
+			'not posted'  => array( array() ),
+			'none listed' => array( array( 'awards_section' => '1' ) ),
+			'all blank'   => array(
+				array(
+					'awards_section' => '1',
+					'awards'         => array(
+						'gold'  => '',
+						'new-1' => ' ',
+					),
+				),
+			),
+		);
+	}
+
+	public function test_a_form_without_the_awards_list_leaves_it_alone(): void {
+		$current = $this->parse(
+			array(
+				'awards_section' => '1',
+				'awards'         => array( 'new-1' => 'Otter' ),
+			)
+		);
+
+		$_POST = array();
+		$this->assertSame( array( 'Otter' ), array_values( Competition_Settings::awards( ( new Type_Settings_Form() )->from_post( $current ) ) ) );
+	}
+
+	/**
+	 * A default name that's left alone follows the site's language, though
+	 * the form posts it with the rest.
+	 */
+	public function test_only_a_default_award_nobody_has_renamed_is_translated(): void {
+		$settings = $this->parse(
+			array(
+				'awards_section' => '1',
+				'awards'         => array(
+					'gold'   => 'Gold',
+					'silver' => 'Kingfisher',
+					'new-1'  => 'Bronze',
+				),
+			)
+		);
+
+		$translate = static fn( string $translation, string $text ): string => 'Gold' === $text || 'Bronze' === $text ? 'Translated' : $translation;
+		add_filter( 'gettext_photo-competition-manager', $translate, 10, 2 );
+		$names = array_values( Competition_Settings::awards( $settings ) );
+		remove_filter( 'gettext_photo-competition-manager', $translate, 10 );
+
+		$this->assertSame( array( 'Translated', 'Kingfisher', 'Bronze' ), $names );
+	}
+
+	public function test_there_are_at_most_ten_awards_of_forty_characters(): void {
+		$settings = $this->parse(
+			array(
+				'awards_section' => '1',
+				'awards'         => array_fill_keys( array_map( static fn( int $n ): string => 'new-' . $n, range( 1, 11 ) ), str_repeat( 'é', 41 ) ),
+			)
+		);
+
+		$this->assertSame( array_fill( 0, 10, str_repeat( 'é', 40 ) ), array_values( Competition_Settings::awards( $settings ) ) );
+	}
+
 	public function test_category_rows_missing_a_field_are_dropped(): void {
 		$settings = $this->parse(
 			array(

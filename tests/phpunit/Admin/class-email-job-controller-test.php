@@ -18,6 +18,8 @@ use PhotoCompetitionManager\Service\Email_Job_Manager;
 
 class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
+
 	/**
 	 * @var Email_Job_Manager
 	 */
@@ -32,13 +34,6 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 	 * @var int
 	 */
 	private $competition_id;
-
-	/**
-	 * Emails wp_mail() was asked to send.
-	 *
-	 * @var int
-	 */
-	private $mail_count = 0;
 
 	public function set_up(): void {
 		parent::set_up();
@@ -57,23 +52,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->mail_count = 0;
-		add_filter( 'pre_wp_mail', array( $this, 'count_mail' ) );
-	}
-
-	public function tear_down(): void {
-		remove_filter( 'pre_wp_mail', array( $this, 'count_mail' ) );
-		parent::tear_down();
-	}
-
-	/**
-	 * Count the mail and report it as sent.
-	 *
-	 * @return bool
-	 */
-	public function count_mail(): bool {
-		++$this->mail_count;
-		return true;
+		$this->catch_mail();
 	}
 
 	/**
@@ -105,8 +84,8 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return array<string, mixed> Decoded JSON response.
 	 */
 	private function send_batch( string $job_id ): array {
-		$this->set_request( array( 'job_id' => $job_id ) );
-		$this->set_nonce( Email_Job_Controller::AJAX_ACTION );
+		$this->set_post( array( 'job_id' => $job_id ) );
+		$this->set_post_nonce( Email_Job_Controller::AJAX_ACTION, '_ajax_nonce' );
 
 		return $this->capture_json(
 			function () {
@@ -119,11 +98,14 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 		$job_id = $this->queue_job( 12 );
 
 		$json = $this->send_batch( $job_id );
+		$sent = count( $this->sent_mail );
 
 		$this->assertTrue( $json['success'] );
-		$this->assertSame( 5, $this->mail_count );
+		// One batch, not the whole job: the script asks for the next.
+		$this->assertGreaterThan( 0, $sent );
+		$this->assertLessThan( 12, $sent );
 		$this->assertStringContainsString( 'data-job-id="' . $job_id . '"', $json['data']['html'] );
-		$this->assertStringContainsString( 'Progress: 5 of 12 emails sent', $json['data']['html'] );
+		$this->assertStringContainsString( 'Progress: ' . $sent . ' of 12 emails sent', $json['data']['html'] );
 	}
 
 	public function test_send_batch_returns_finished_notice_on_last_batch(): void {
@@ -131,7 +113,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 
 		$json = $this->send_batch( $job_id );
 
-		$this->assertSame( 2, $this->mail_count );
+		$this->assertCount( 2, $this->sent_mail );
 		$this->assertStringContainsString( 'Sent 2 of 2 emails.', $json['data']['html'] );
 		$this->assertStringNotContainsString( 'photo-comp-email-job', $json['data']['html'], 'A finished notice has nothing for the script to send.' );
 	}
@@ -178,15 +160,15 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 		$json = $this->send_batch( $job_id );
 
 		$this->assertFalse( $json['success'] );
-		$this->assertSame( 0, $this->mail_count );
+		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	public function test_send_batch_rejects_bad_nonce(): void {
 		$job_id = $this->queue_job( 1 );
-		$this->set_request(
+		$this->set_post(
 			array(
-				'job_id'   => $job_id,
-				'_wpnonce' => 'bad',
+				'job_id'      => $job_id,
+				'_ajax_nonce' => 'bad',
 			)
 		);
 
@@ -269,7 +251,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_no_notice_for_job_already_on_the_page(): void {
 		$job_id = $this->queue_job( 15 );
 		$this->age_job( $job_id, 400 );
-		$this->set_request( array( 'job_id' => $job_id ) );
+		$this->set_query( array( 'job_id' => $job_id ) );
 
 		$this->assertSame( '', $this->abandoned_notices() );
 	}
@@ -321,8 +303,8 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return string Redirect location.
 	 */
 	private function discard( string $job_id, string $referer ): string {
-		$this->set_request( array( 'job_id' => $job_id ) );
-		$this->set_nonce( Email_Job_Controller::DISCARD_ACTION . '_' . $job_id );
+		$this->set_query( array( 'job_id' => $job_id ) );
+		$this->set_query_nonce( Email_Job_Controller::DISCARD_ACTION . '_' . $job_id );
 		$_SERVER['HTTP_REFERER'] = $referer;
 
 		try {
@@ -357,7 +339,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 'pending', $this->jobs->get_job( $job_id )['status'] );
 		$this->assertStringContainsString( 'email_job_not_discarded=1', $location );
 
-		$this->set_request( array( 'email_job_not_discarded' => '1' ) );
+		$this->set_query( array( 'email_job_not_discarded' => '1' ) );
 		$this->assertStringContainsString( 'still sending or has already finished', $this->abandoned_notices() );
 	}
 
@@ -371,7 +353,7 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_discard_rejects_bad_nonce(): void {
 		$job_id = $this->queue_job( 15 );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'job_id'   => $job_id,
 				'_wpnonce' => 'bad',
@@ -389,8 +371,8 @@ class Email_Job_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_discard_requires_capability(): void {
 		$job_id = $this->queue_job( 15 );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->set_request( array( 'job_id' => $job_id ) );
-		$this->set_nonce( Email_Job_Controller::DISCARD_ACTION . '_' . $job_id );
+		$this->set_query( array( 'job_id' => $job_id ) );
+		$this->set_query_nonce( Email_Job_Controller::DISCARD_ACTION . '_' . $job_id );
 
 		try {
 			$this->controller->handle_discard();

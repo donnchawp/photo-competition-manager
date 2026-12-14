@@ -72,6 +72,9 @@ if ( $data['type_options'] ) {
 	echo '</p>';
 }
 
+// Nobody tells someone added by hand, as the sign-up page does.
+echo '<p class="description">' . esc_html__( 'Tell anyone you add that they may get newsletter emails about future competitions, and that they can unsubscribe at any time.', 'photo-competition-manager' ) . '</p>';
+
 submit_button( __( 'Add Member', 'photo-competition-manager' ) );
 
 echo '</form>';

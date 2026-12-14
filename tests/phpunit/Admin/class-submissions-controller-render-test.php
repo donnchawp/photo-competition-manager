@@ -14,6 +14,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
 use PhotoCompetitionManager\Admin\Submissions_Controller;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
@@ -140,11 +141,12 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		}
 
 		// Normalize non-deterministic auto-increment image (submission) IDs,
-		// scoped to the row checkbox value and the status buttons' names.
+		// scoped to the row checkbox value, the status buttons' names and the file names.
 		foreach ( $image_ids as $id ) {
 			$id_pattern = preg_quote( (string) $id, '/' );
 			$html       = preg_replace( '/name="image_ids\[\]" value="' . $id_pattern . '"/', 'name="image_ids[]" value="ID"', $html );
 			$html       = preg_replace( '/name="entry_status\[' . $id_pattern . '\]"/', 'name="entry_status[ID]"', $html );
+			$html       = preg_replace( '/-' . $id_pattern . '\.jpg/', '-ID.jpg', $html );
 		}
 
 		// Fold numeric &#038; to &amp; so snapshots are agnostic to which
@@ -312,18 +314,23 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * -----------------------------------------------------------------
 	 */
 
-	public function test_render_no_competitions(): void {
-		// No competitions created at all: empty state, nothing else renders.
-		$this->assert_matches_snapshot( 'no-competitions' );
+	public function test_with_no_competitions_there_is_nothing_to_filter_or_upload_to(): void {
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/h1' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="wrap"]/p' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
 	}
 
-	public function test_render_no_submissions(): void {
-		// Competition exists (global default categories, since none are set
-		// explicitly) but has no submissions: filters, action forms, the
-		// "no submissions" notice, then a zero-state submission-status table.
-		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
+	public function test_with_no_submissions_there_is_nothing_to_delete_and_no_one_in_the_status_table(): void {
+		$this->seed_competition( 'Spring Show', 'spring-show' );
 
-		$this->assert_matches_snapshot( 'no-submissions', array( $comp_id ) );
+		$html   = $this->render_normalized();
+		$status = '//h3[.="Submission Status"]/following-sibling::table';
+
+		$this->assertSame( 0, $this->count_matching( $html, '//form[@id="bulk-delete-form"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $status . '/thead//th[.="Colour"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, $status . '/tbody/tr' ) );
 	}
 
 	public function test_render_selected_competition_with_null_settings_does_not_deprecate(): void {
@@ -336,7 +343,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->update( $this->competitions->table(), array( 'settings' => null ), array( 'id' => $comp_id ), array( '%s' ), array( '%d' ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -374,7 +381,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$comp_id = $this->seed_competition( 'No Settings Show', 'no-settings-show' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$this->assertSame( 1, $wpdb->update( $this->competitions->table(), array( 'settings' => null ), array( 'id' => $comp_id ), array( '%s' ), array( '%d' ) ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -454,14 +461,14 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 
 		// Votes on one image so total-score/vote-count columns are non-empty.
-		$this->votes->create_anonymous( $comp_id, 'colour', 101, $ada_img_1, 8 );
-		$this->votes->create_anonymous( $comp_id, 'colour', 102, $ada_img_1, 6 );
+		Vote_Fixtures::cast_by_link( $comp_id, 'colour', 101, array( $ada_img_1 => 8 ) );
+		Vote_Fixtures::cast_by_link( $comp_id, 'colour', 102, array( $ada_img_1 => 6 ) );
 
 		// Ada's upload link has been opened; Grace's has not, and neither has
 		// opened their voting link -- exercises both tracking-column states.
 		$this->mark_upload_link_opened( $ada, $comp_id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -476,7 +483,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
-	public function test_render_filtered_by_member(): void {
+	public function test_filtering_by_member_lists_only_their_entries(): void {
 		$comp_id = $this->seed_competition(
 			'Autumn Exhibition',
 			'autumn-exhibition',
@@ -511,7 +518,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -519,12 +526,11 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->assert_matches_snapshot(
-			'filtered-by-member',
-			array( $comp_id ),
-			array( $ada, $grace ),
-			array( $grace_img )
-		);
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="member_id"]/option[@selected][@value="' . $grace . '"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[@id="bulk-delete-form"]//input[@type="checkbox"][@value="' . $grace_img . '"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//form[@id="bulk-delete-form"]//tbody/tr' ) );
 	}
 
 	/**
@@ -544,7 +550,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'filename'  => 'ada-photo.jpg',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -579,7 +585,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				)
 			);
 		}
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -596,7 +602,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_the_submitted_photos_come_before_the_submission_status(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_image( $comp_id, array( 'member_id' => $this->seed_member( 'Ada Lovelace', 'ada@example.com' ) ) );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -615,7 +621,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 	public function test_with_no_submissions_the_notice_comes_before_the_submission_status(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		$this->seed_member( 'Ada Lovelace', 'ada@example.com' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -665,7 +671,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'entry_status' => 'substitute',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -717,7 +723,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		}
 		Workflow_Fixtures::close_uploads( $comp_id );
 		( new Competition_Workflow( $this->competitions ) )->finalise_entries( $comp_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -747,7 +753,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 				'filename'  => 'cat.jpg',
 			)
 		);
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -790,7 +796,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		);
 		// Ada no longer carries the competition's type.
 		$this->members->set_type( $ada, null );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'page'           => 'photo-competition-manager-submissions',
 				'competition_id' => (string) $comp_id,
@@ -801,7 +807,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'ada-photo.jpg', $html );
+		$this->assertStringContainsString( 'ada-lovelace-colour-', $html );
 		$this->assertStringNotContainsString( 'token=', $html );
 	}
 }

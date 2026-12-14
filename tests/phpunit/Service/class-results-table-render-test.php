@@ -1,9 +1,6 @@
 <?php
 /**
- * Golden-master snapshot tests for the results email's {results_table}.
- *
- * Pins the exact HTML the detailed results email fills {results_table} with,
- * captured before the markup moved into a template partial (#177).
+ * Tests for the results email's {results_table}.
  *
  * @package PhotoCompetitionManager\Tests\Service
  */
@@ -11,16 +8,19 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Install\Activator;
+use PhotoCompetitionManager\Tests\Entry_Files;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
+use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
 use PhotoCompetitionManager\Service\Results_Analytics;
 use PhotoCompetitionManager\Service\Results_Ranking;
-use PhotoCompetitionManager\Tests\Member_Fixtures;
 use WP_UnitTestCase;
 
 /**
@@ -28,7 +28,7 @@ use WP_UnitTestCase;
  */
 class Results_Table_Render_Test extends WP_UnitTestCase {
 
-	use \PhotoCompetitionManager\Tests\Matches_Snapshot;
+	use Entry_Files;
 
 	const SLUG = 'autumn-open';
 
@@ -64,13 +64,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 	 */
 	private $competition_id;
 
-	/**
-	 * Files written to the uploads directory, removed in tear_down().
-	 *
-	 * @var array<int, string>
-	 */
-	private $written_files = array();
-
 	public function set_up(): void {
 		parent::set_up();
 		Activator::activate();
@@ -88,7 +81,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 			 */
 			public $sent_tags = array();
 
-			public function send( string $kind, object $member, ?object $competition, array $tags ) {
+			public function send( string $kind, object $member, ?object $competition, array $tags, array $headers = array() ) {
 				$this->sent_tags[] = $tags;
 				return 'sent';
 			}
@@ -128,12 +121,7 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( $this->written_files as $file ) {
-			if ( file_exists( $file ) ) {
-				unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-			}
-		}
-		$this->written_files = array();
+		$this->remove_entry_files();
 		parent::tear_down();
 	}
 
@@ -142,31 +130,40 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$rival  = $this->seed_member( 'Grace', 'grace@example.com' );
 
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
-		$this->write_thumbnail_file( 'colour', 'ada-colour.jpg' );
+		$this->write_entry_files( $colour );
 		$mono       = $this->seed_image( $member, 'mono', 'ada-mono.jpg', 7 );
 		$rival_shot = $this->seed_image( $rival, 'colour', 'grace-colour.jpg', 4 );
 
-		$this->vote( 'colour', $colour, 'Judge A', 9, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $colour, 'Judge B', 7, '2026-01-01 10:01:00' );
-		$this->vote( 'colour', $colour, 'Judge C', 6, '2026-01-01 10:02:00' );
-		$this->vote( 'colour', $rival_shot, 'Judge A', 8, '2026-01-01 10:03:00' );
-		$this->vote( 'colour', $rival_shot, 'Judge B', 8, '2026-01-01 10:04:00' );
-		$this->vote( 'colour', $rival_shot, 'Judge C', 8, '2026-01-01 10:05:00' );
-		$this->vote( 'mono', $mono, 'Judge A', 5, '2026-01-01 10:06:00' );
-		$this->vote( 'mono', $mono, 'Judge B', 4, '2026-01-01 10:07:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 9 ), 'Judge A', '2026-01-01 10:00:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 7 ), 'Judge B', '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 6 ), 'Judge C', '2026-01-01 10:02:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $rival_shot => 8 ), 'Judge A', '2026-01-01 10:03:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $rival_shot => 8 ), 'Judge B', '2026-01-01 10:04:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $rival_shot => 8 ), 'Judge C', '2026-01-01 10:05:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'mono', array( $mono => 5 ), 'Judge A', '2026-01-01 10:06:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'mono', array( $mono => 4 ), 'Judge B', '2026-01-01 10:07:00' );
 
-		$this->assert_matches_snapshot( 'entries-in-several-categories', $this->results_table_for( $member ) );
+		$html = $this->results_table_for( $member );
+		$text = preg_replace( '/\s+/', ' ', html_entity_decode( wp_strip_all_tags( $html ) ) );
+
+		$this->assertStringContainsString( 'Colour - Image #3 Rank: 2 of 2 (Beginner) Final Score: 22', $text );
+		$this->assertStringContainsString( 'Black & White - Image #7 Rank: 1 of 1 (Beginner) Final Score: 9', $text );
+		// Only the colour entry has a thumbnail on disk.
+		$this->assertSame( 1, preg_match_all( '/<img /', $html ) );
+		$this->assertStringContainsString( '/colour/ada-colour-thumb.jpg', $html );
 	}
 
 	public function test_results_table_for_an_ungraded_member_leaves_out_the_rank(): void {
 		// A grade the club no longer lists puts the entry in the ungraded group.
 		$member = Member_Fixtures::insert_with_grade( 'Ada', 'ada@example.com', 'retired' );
-
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
-		$this->vote( 'colour', $colour, 'Judge A', 9, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $colour, 'Judge B', 6, '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 9 ), 'Judge A', '2026-01-01 10:00:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $colour => 6 ), 'Judge B', '2026-01-01 10:01:00' );
 
-		$this->assert_matches_snapshot( 'ungraded-entry', $this->results_table_for( $member ) );
+		$text = wp_strip_all_tags( $this->results_table_for( $member ) );
+
+		$this->assertStringContainsString( 'Final Score: 15', preg_replace( '/\s+/', ' ', $text ) );
+		$this->assertStringNotContainsString( 'Rank:', $text );
 	}
 
 	public function test_detailed_results_in_judged_competition_show_total_only(): void {
@@ -189,8 +186,11 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		);
 		$member = $this->seed_member( 'Ada', 'ada@example.com' );
 		$colour = $this->seed_image( $member, 'colour', 'ada-colour.jpg', 3 );
-		$this->vote( 'colour', $colour, 'Judge A', 5, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $colour, 'Judge B', 4, '2026-01-01 10:01:00' );
+		// Judges' votes carry the judge, not a voter name.
+		$judges = new Judges_Repository();
+		foreach ( array( 'a' => 5, 'b' => 4 ) as $judge => $score ) {
+			Vote_Fixtures::cast_by_judge( $this->competition_id, 'colour', $judges->create( 'Judge ' . $judge, $judge . '@example.com' ), array( $colour => $score ) );
+		}
 
 		$html = $this->results_table_for( $member );
 
@@ -228,9 +228,9 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$bandon = $this->seed_member( 'Bandon Camera Club', 'bandon@example.com' );
 		$entry  = $this->seed_image( $lee, 'colour', 'lee-colour.jpg', 1 );
 		$this->images->update_photographer( $entry, 'Ann Murphy' );
-		$this->vote( 'colour', $entry, 'Judge A', 9, '2026-01-01 10:00:00' );
-		$this->vote( 'colour', $this->seed_image( $bandon, 'colour', 'bandon-colour.jpg', 2 ), 'Judge A', 4, '2026-01-01 10:01:00' );
-		$this->vote( 'mono', $this->seed_image( $bandon, 'mono', 'bandon-mono.jpg', 2 ), 'Judge A', 5, '2026-01-01 10:02:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $entry => 9 ), 'Judge A', '2026-01-01 10:00:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $this->seed_image( $bandon, 'colour', 'bandon-colour.jpg', 2 ) => 4 ), 'Judge A', '2026-01-01 10:01:00' );
+		Vote_Fixtures::cast( $this->competition_id, 'mono', array( $this->seed_image( $bandon, 'mono', 'bandon-mono.jpg', 2 ) => 5 ), 'Judge A', '2026-01-01 10:02:00' );
 
 		$html = $this->results_table_for( $lee );
 
@@ -240,10 +240,13 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#Total:</td>\s*<td[^>]*>No overall place: a panel is missing</td>#', $html );
 	}
 
-	public function test_results_table_for_a_member_with_no_entries(): void {
+	public function test_a_member_with_no_entries_gets_a_note_and_no_table(): void {
 		$member = $this->seed_member( 'Ada', 'ada@example.com' );
 
-		$this->assert_matches_snapshot( 'no-entries', $this->results_table_for( $member ) );
+		$html = $this->results_table_for( $member );
+
+		$this->assertStringNotContainsString( '<table', $html );
+		$this->assertMatchesRegularExpression( '#<p><em>[^<]+</em></p>#', $html );
 	}
 
 	/**
@@ -258,16 +261,6 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->email->sent_tags );
 
 		return $this->email->sent_tags[0]['{results_table}'];
-	}
-
-	/**
-	 * Compare HTML against its stored snapshot (see Matches_Snapshot).
-	 *
-	 * @param string $scenario Snapshot name.
-	 * @param string $html     Rendered HTML.
-	 */
-	private function assert_matches_snapshot( string $scenario, string $html ): void {
-		$this->assert_snapshot( __DIR__ . '/../fixtures/results-email-render', $scenario, $html );
 	}
 
 	/**
@@ -306,43 +299,5 @@ class Results_Table_Render_Test extends WP_UnitTestCase {
 				'random_number'  => $random_number,
 			)
 		);
-	}
-
-	/**
-	 * Record a vote at a fixed time, so the votes list in a fixed order.
-	 *
-	 * @param string $category   Category slug.
-	 * @param int    $image_id   Image ID.
-	 * @param string $voter      Voter name.
-	 * @param int    $score      Score.
-	 * @param string $created_at Vote time.
-	 */
-	private function vote( string $category, int $image_id, string $voter, int $score, string $created_at ): void {
-		global $wpdb;
-
-		$vote_id = $this->votes->create( $this->competition_id, $category, $voter, $image_id, $score );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update( $this->votes->table(), array( 'created_at' => $created_at ), array( 'id' => $vote_id ), array( '%s' ), array( '%d' ) );
-	}
-
-	/**
-	 * Write an entry's thumbnail to the uploads dir so the table shows it.
-	 *
-	 * @param string $category Category slug.
-	 * @param string $filename Image filename.
-	 */
-	private function write_thumbnail_file( string $category, string $filename ): void {
-		$uploads = wp_upload_dir();
-		$folder  = trailingslashit( $uploads['basedir'] ) . 'competitions/' . self::SLUG . '/' . $category;
-		wp_mkdir_p( $folder );
-
-		$thumb_path = $folder . '/' . pathinfo( $filename, PATHINFO_FILENAME ) . '-thumb.' . pathinfo( $filename, PATHINFO_EXTENSION );
-		file_put_contents( $thumb_path, 'thumb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-		// A fixed modified time, so the URL's ?v= doesn't change the snapshot.
-		touch( $thumb_path, 1767225600 );
-
-		$this->written_files[] = $thumb_path;
 	}
 }

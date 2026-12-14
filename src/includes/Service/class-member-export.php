@@ -150,7 +150,8 @@ class Member_Export {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function member_items( array $members ): array {
-		$items = array();
+		$announcements = new Announcements();
+		$items         = array();
 
 		foreach ( $members as $member ) {
 			$items[] = self::item(
@@ -162,6 +163,7 @@ class Member_Export {
 					__( 'Email', 'photo-competition-manager' )  => Members_Repository::unmark_deactivated_email( $member->email ),
 					__( 'Grade', 'photo-competition-manager' )  => $this->grade_label( (string) $member->grade ),
 					__( 'Active', 'photo-competition-manager' ) => $member->active ? __( 'Yes', 'photo-competition-manager' ) : __( 'No', 'photo-competition-manager' ),
+					__( 'Emails about future competitions', 'photo-competition-manager' ) => $announcements->stopped( $member ) ? __( 'Off', 'photo-competition-manager' ) : __( 'On', 'photo-competition-manager' ),
 				)
 			);
 		}

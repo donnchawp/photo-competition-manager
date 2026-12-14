@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Tests\Frontend;
 use PhotoCompetitionManager\Frontend\Member_Page_Shortcode;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Service\Announcements;
 use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Member_Entries;
 use PhotoCompetitionManager\Service\Member_Page_Link;
@@ -262,7 +263,7 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Post the form that works without JavaScript, from Ann's page, the way
+	 * Post a form that works without JavaScript, from Ann's page, the way
 	 * template_redirect sees it.
 	 *
 	 * @param array<string, mixed> $choices Posted choices.
@@ -274,7 +275,7 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 		if ( '' !== $sort ) {
 			$_GET['sort'] = $sort;
 		}
-		$_POST    = array( 'photo_comp_visibility' => '1' ) + $choices;
+		$_POST    = $choices;
 		$_REQUEST = $_POST;
 
 		try {
@@ -308,8 +309,9 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 
 		$location = $this->save_form(
 			array(
-				'visibility_all' => 'hide',
-				'visibility'     => array( $entry => 'hide' ),
+				'photo_comp_visibility' => '1',
+				'visibility_all'        => 'hide',
+				'visibility'            => array( $entry => 'hide' ),
 			),
 			Member_Entries::SORT_POSITION
 		);
@@ -334,7 +336,7 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 		\PhotoCompetitionManager\Service\Public_Results::save( \PhotoCompetitionManager\Service\Public_Results::WITH_ARCHIVE );
 		Competition_Archive::save_settings( false );
 
-		$html = $this->follow( $this->save_form( array( 'visibility' => array( $bobs => 'hide' ) ) ) );
+		$html = $this->follow( $this->save_form( array( 'photo_comp_visibility' => '1', 'visibility' => array( $bobs => 'hide' ) ) ) );
 
 		$this->assertStringContainsString( '<p class="error">', $html );
 		$this->assertStringNotContainsString( '<p class="success">', $html );
@@ -343,7 +345,7 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 	public function test_while_past_competitions_are_off_the_form_saves_nothing(): void {
 		$this->ann_entry();
 
-		$this->assertSame( '', $this->save_form( array( 'visibility_all' => 'hide' ) ) );
+		$this->assertSame( '', $this->save_form( array( 'photo_comp_visibility' => '1', 'visibility_all' => 'hide' ) ) );
 		$this->assertTrue( ( new Member_Visibility() )->status( ( new Members_Repository() )->find( (int) $this->ann->id ) )['shown'] );
 	}
 
@@ -366,5 +368,47 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 			),
 			( new Member_Visibility() )->status( ( new Members_Repository() )->find( (int) $this->ann->id ) )
 		);
+	}
+
+	/**
+	 * Whether the page shows announcements as on.
+	 *
+	 * @param string $html Page.
+	 * @return bool
+	 */
+	private function shows_announcements_on( string $html ): bool {
+		$this->assertSame( 1, preg_match( '/name="announcements" value="(on|off)"\s+checked/', $html, $chosen ) );
+
+		return 'on' === $chosen[1];
+	}
+
+	public function test_a_member_with_no_entries_can_turn_emails_about_future_competitions_off_and_on(): void {
+		$this->assertTrue( $this->shows_announcements_on( $this->open( $this->ann_key() ) ) );
+
+		foreach ( array( 'off', 'on' ) as $choice ) {
+			$html = $this->follow( $this->save_form( array( 'announcements' => $choice ) ) );
+
+			$this->assertSame( 'on' === $choice, ( new Announcements() )->may_send( $this->ann ) );
+			$this->assertSame( 'on' === $choice, $this->shows_announcements_on( $html ) );
+			$this->assertStringContainsString( '<p class="success">', $html );
+		}
+	}
+
+	public function test_saving_one_form_doesnt_say_the_choice_in_the_other_is_saved(): void {
+		$this->ann_entry();
+		\PhotoCompetitionManager\Service\Public_Results::save( \PhotoCompetitionManager\Service\Public_Results::WITH_ARCHIVE );
+		Competition_Archive::save_settings( false );
+		$message = function ( array $choices ): string {
+			$this->assertSame( 1, preg_match( '/<p class="success">(.*?)<\/p>/', $this->follow( $this->save_form( $choices ) ), $found ) );
+			return $found[1];
+		};
+
+		$images = $message( array( 'photo_comp_visibility' => '1', 'visibility_all' => 'hide' ) );
+		$emails = $message( array( 'announcements' => 'off' ) );
+
+		$this->assertStringContainsString( 'past competitions', $images );
+		$this->assertStringNotContainsString( 'emails', $images );
+		$this->assertStringContainsString( 'emails', $emails );
+		$this->assertStringNotContainsString( 'past competitions', $emails );
 	}
 }

@@ -175,6 +175,8 @@ class Member_CSV_Importer_Test extends WP_UnitTestCase {
 		$alice = $this->members_repo->find_by_email( 'alice@example.com' );
 		$this->assertNotNull( $alice );
 		$this->assertSame( 'Alice', $alice->name );
+		$this->assertSame( 1, (int) $alice->active );
+		$this->assertSame( 0, (int) $this->members_repo->find_by_email( 'bob@example.com' )->active );
 	}
 
 	public function test_import_reactivates_deactivated_member_by_original_address(): void {
@@ -247,18 +249,6 @@ class Member_CSV_Importer_Test extends WP_UnitTestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 1, $result['imported'] );
-	}
-
-	// ---------------------------------------------------------------
-	// generate_sample_csv()
-	// ---------------------------------------------------------------
-
-	public function test_generate_sample_csv_contains_header_and_rows(): void {
-		$csv   = $this->importer->generate_sample_csv();
-		$lines = explode( "\n", trim( $csv ) );
-
-		$this->assertSame( 'name,email,grade,active,committee', $lines[0] );
-		$this->assertCount( 4, $lines ); // header + 3 sample rows
 	}
 
 	// ---------------------------------------------------------------

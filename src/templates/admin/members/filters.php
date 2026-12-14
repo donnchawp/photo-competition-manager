@@ -5,8 +5,9 @@
  * Reads $data['search'] (string), $data['status_filter'] (string),
  * $data['grade_filter'] (string), $data['grade_options'] (array<string,string>
  * of grade slug => label), $data['type_options'] (array<int,string> of type ID
- * => name; empty unless the club has several types) and $data['type_filter']
- * (a type ID, "none" or "").
+ * => name; empty unless the club has several types), $data['type_filter']
+ * (a type ID, "none" or "") and $data['only_stopped'] (bool: only members who
+ * stopped emails about future competitions).
  *
  * Pure function of $data — reaches into no controller/trait state.
  *
@@ -45,9 +46,14 @@ if ( $data['type_options'] ) {
 	echo '</select>';
 }
 
+echo '<select name="announcements" style="margin-right: 10px;">';
+echo '<option value="">' . esc_html__( 'Newsletter emails: all', 'photo-competition-manager' ) . '</option>';
+echo '<option value="stopped"' . selected( $data['only_stopped'], true, false ) . '>' . esc_html__( 'Newsletter emails: unsubscribed', 'photo-competition-manager' ) . '</option>';
+echo '</select>';
+
 echo '<button type="submit" class="button">' . esc_html__( 'Filter', 'photo-competition-manager' ) . '</button>';
 
-if ( ! empty( $data['search'] ) || ! empty( $data['status_filter'] ) || ! empty( $data['grade_filter'] ) || '' !== $data['type_filter'] ) {
+if ( ! empty( $data['search'] ) || ! empty( $data['status_filter'] ) || ! empty( $data['grade_filter'] ) || '' !== $data['type_filter'] || $data['only_stopped'] ) {
 	echo ' <a href="' . esc_url( admin_url( 'admin.php?page=photo-competition-manager-members' ) ) . '" class="button">' . esc_html__( 'Clear Filters', 'photo-competition-manager' ) . '</a>';
 }
 

@@ -12,7 +12,12 @@ use WP_UnitTestCase;
 
 class Image_Processor_Test extends WP_UnitTestCase {
 
-	use \PhotoCompetitionManager\Tests\Temp_Uploads;
+	use \PhotoCompetitionManager\Tests\Photo_Uploads;
+
+	/**
+	 * Colour of the test images.
+	 */
+	const FILL = array( 100, 150, 200 );
 
 	/**
 	 * Image processor instance.
@@ -38,11 +43,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Delete the originals and thumbnails process() leaves under uploads, so the
-	 * next run gets the same filenames instead of suffixed ones.
+	 * Delete the files process() leaves behind.
 	 */
 	public function tearDown(): void {
 		$this->remove_added_uploads();
+		$this->remove_tmp_files();
 
 		foreach ( $this->directories as $directory ) {
 			// rmdir() empties the folder, and delete_folders() removes it.
@@ -81,28 +86,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertEquals( 'upload_error', $result->get_error_code() );
 	}
 
-	public function test_a_file_over_phps_upload_limit_is_told_the_enforced_limit_not_the_networks(): void {
-		// Multisite caps upload_size_limit at the network's own limit, which isn't what PHP refused.
-		$network_limit = static function () {
-			return MB_IN_BYTES;
-		};
-		$server_limit  = static function () {
-			return 2 * MB_IN_BYTES;
-		};
-		$file          = array(
-			'name'     => 'test.jpg',
-			'tmp_name' => '',
-			'error'    => UPLOAD_ERR_INI_SIZE,
-			'size'     => 0,
-		);
-
-		add_filter( 'upload_size_limit', $network_limit );
-		add_filter( 'photo_competition_manager_server_upload_limit', $server_limit );
-		$result = $this->processor->validate( $file, array( 'max_file_size_mb' => 10 ) );
-
-		$this->assertSame( 'File size exceeds maximum of 2 MB.', $result->get_error_message() );
-	}
-
 	public function test_validate_treats_a_file_over_phps_upload_limit_as_too_large(): void {
 		foreach ( array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ) as $error ) {
 			$file = array(
@@ -119,7 +102,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	public function test_validate_rejects_oversized_file(): void {
-		$tmp_file = $this->create_test_image();
+		$tmp_file = $this->image_file( self::FILL );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -139,13 +122,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertEquals( 'file_too_large', $result->get_error_code() );
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_refuses_a_file_over_a_server_limit_below_the_competitions(): void {
-		$tmp_file     = $this->create_test_image();
+		$tmp_file     = $this->image_file( self::FILL );
 		$server_limit = static function () {
 			return 2 * MB_IN_BYTES;
 		};
@@ -162,13 +142,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'file_too_large', $result->get_error_code() );
 		$this->assertSame( 'File size exceeds maximum of 2 MB.', $result->get_error_message() );
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_rejects_invalid_format(): void {
-		$tmp_file = $this->create_test_image( 800, 600, 'png' );
+		$tmp_file = $this->image_file( self::FILL, 800, 600, 'png' );
 
 		$file = array(
 			'name'     => 'test.png',
@@ -188,13 +165,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertEquals( 'invalid_format', $result->get_error_code() );
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_accepts_oversized_dimensions(): void {
-		$tmp_file = $this->create_test_image( 2000, 2000 );
+		$tmp_file = $this->image_file( self::FILL, 2000, 2000 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -214,14 +188,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		// Oversized images are now accepted and will be resized during processing.
 		$this->assertTrue( $result );
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_validate_refuses_a_file_that_was_not_uploaded_over_http(): void {
 		$this->refuse_temp_files_as_uploads();
-		$tmp_file = $this->create_test_image( 800, 600 );
+		$tmp_file = $this->image_file( self::FILL );
 
 		$result = $this->processor->validate(
 			array(
@@ -236,15 +207,12 @@ class Image_Processor_Test extends WP_UnitTestCase {
 			)
 		);
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
-
 		$this->assertWPError( $result );
 		$this->assertSame( 'security_check_failed', $result->get_error_code() );
 	}
 
 	public function test_validate_accepts_valid_image(): void {
-		$tmp_file = $this->create_test_image( 1920, 1080 );
+		$tmp_file = $this->image_file( self::FILL, 1920, 1080 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -263,9 +231,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$result = $this->processor->validate( $file, $constraints );
 
 		$this->assertTrue( $result );
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	/**
@@ -311,7 +276,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	}
 
 	public function test_a_failed_process_leaves_no_original_behind(): void {
-		$tmp_file = $this->create_test_image();
+		$tmp_file = $this->image_file( self::FILL, 800, 600 );
 		$file     = array(
 			'name'     => 'test.jpg',
 			'tmp_name' => $tmp_file,
@@ -324,7 +289,7 @@ class Image_Processor_Test extends WP_UnitTestCase {
 
 		// The image editor warns when the save fails, and the test is about what process() returns.
 		set_error_handler( '__return_true' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_error_handler
-		$result = $this->processor->process( $file, $not_a_directory, 'john-doe-colour.jpg', 'John Doe', array(), array() );
+		$result = $this->processor->process( $file, $not_a_directory, 'John Doe', array(), array() );
 		restore_error_handler();
 
 		$this->assertWPError( $result );
@@ -339,13 +304,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 			)
 		);
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 		wp_delete_file( $not_a_directory );
 	}
 
 	public function test_process_resizes_oversized_images(): void {
-		$tmp_file = $this->create_test_image( 2000, 2000 );
+		$tmp_file = $this->image_file( self::FILL, 2000, 2000 );
 
 		$file = array(
 			'name'     => 'test.jpg',
@@ -365,15 +328,14 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		wp_mkdir_p( $directory );
 		$this->directories[] = $directory;
 
-		$result = $this->processor->process( $file, $directory, 'john-doe-colour-1.jpg', 'John Doe', array(), $constraints );
+		$result = $this->processor->process( $file, $directory, 'John Doe', array(), $constraints );
 
 		// Should succeed and return array with filename and attachment_id.
 		$this->assertIsArray( $result );
 		$this->assertArrayHasKey( 'filename', $result );
 		$this->assertArrayHasKey( 'attachment_id', $result );
-		$this->assertEquals( 'john-doe-colour-1.jpg', $result['filename'] );
 		$this->assertIsInt( $result['attachment_id'] );
-		$this->assertFileExists( trailingslashit( $directory ) . 'john-doe-colour-1-thumb.jpg' );
+		$this->assertFileExists( trailingslashit( $directory ) . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 
 		// Verify the processed image exists and is resized.
 		$image_path = trailingslashit( $directory ) . $result['filename'];
@@ -384,10 +346,6 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$image_info = getimagesize( $image_path );
 		$this->assertLessThanOrEqual( 1920, $image_info[0] ); // width
 		$this->assertLessThanOrEqual( 1920, $image_info[1] ); // height
-
-		// Clean up.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_unlink
-		unlink( $tmp_file );
 	}
 
 	public function test_processed_entry_has_no_author_metadata(): void {
@@ -399,7 +357,11 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$this->assert_has_no_author_metadata( trailingslashit( $directory ) . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 	}
 
-	public function test_processed_entry_has_no_author_metadata_under_gd(): void {
+	/**
+	 * A host without Imagick still takes entries, and they still don't
+	 * name the photographer.
+	 */
+	public function test_a_host_with_only_gd_still_processes_an_entry(): void {
 		$only_gd = static function () {
 			return array( 'WP_Image_Editor_GD' );
 		};
@@ -407,8 +369,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 		$result = $this->process_fixture( 'with-author.jpg' );
 		remove_filter( 'wp_image_editors', $only_gd, 99 );
 
-		$directory = $this->directories[ count( $this->directories ) - 1 ];
-		$this->assert_has_no_author_metadata( trailingslashit( $directory ) . $result['filename'] );
+		$directory = trailingslashit( $this->directories[ count( $this->directories ) - 1 ] );
+		// GD re-encodes rather than strips, so the author's name is gone too.
+		$this->assert_has_no_author_metadata( $directory . $result['filename'] );
+		$this->assert_has_no_author_metadata( $directory . Image_Processor::get_thumbnail_filename( $result['filename'] ) );
 	}
 
 	/**
@@ -501,8 +465,9 @@ class Image_Processor_Test extends WP_UnitTestCase {
 	 * @return array<string, mixed> The process() result.
 	 */
 	private function process_fixture( string $fixture ): array {
-		$temp     = wp_tempnam( 'fixture' );
-		$tmp_file = $temp . '.jpg';
+		// PHP names an uploaded file like /tmp/phpAbC123, with no extension,
+		// and the processor is given that path as it is.
+		$tmp_file = trailingslashit( get_temp_dir() ) . uniqid( 'php' );
 		copy( dirname( __DIR__ ) . '/fixtures/images/' . $fixture, $tmp_file );
 
 		$directory = trailingslashit( get_temp_dir() ) . uniqid( 'image-processor-test-' );
@@ -515,48 +480,10 @@ class Image_Processor_Test extends WP_UnitTestCase {
 			'error'    => UPLOAD_ERR_OK,
 			'size'     => filesize( $tmp_file ),
 		);
-		$result = $this->processor->process( $file, $directory, 'jane-murphy-colour-1.jpg', 'Jane Murphy', array(), array() );
+		$result = $this->processor->process( $file, $directory, 'Jane Murphy', array(), array() );
 		wp_delete_file( $tmp_file );
-		wp_delete_file( $temp );
 
 		$this->assertIsArray( $result );
 		return $result;
-	}
-
-	/**
-	 * Create a test image file.
-	 *
-	 * @param int    $width  Image width.
-	 * @param int    $height Image height.
-	 * @param string $format Image format (jpg, png, gif).
-	 * @return string Path to created file.
-	 */
-	private function create_test_image( int $width = 800, int $height = 600, string $format = 'jpg' ): string {
-		$image = imagecreatetruecolor( $width, $height );
-
-		// Fill with a color.
-		$bg_color = imagecolorallocate( $image, 100, 150, 200 );
-		imagefill( $image, 0, 0, $bg_color );
-
-		$extension = strtolower( $format );
-		$tmp_file  = tempnam( sys_get_temp_dir(), 'test_image_' ) . '.' . $extension;
-
-		switch ( $extension ) {
-			case 'png':
-				imagepng( $image, $tmp_file );
-				break;
-			case 'gif':
-				imagegif( $image, $tmp_file );
-				break;
-			case 'jpg':
-			case 'jpeg':
-			default:
-				imagejpeg( $image, $tmp_file, 90 );
-				break;
-		}
-
-		imagedestroy( $image );
-
-		return $tmp_file;
 	}
 }

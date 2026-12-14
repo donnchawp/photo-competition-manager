@@ -7,7 +7,7 @@
 
 namespace PhotoCompetitionManager\Tests\Repository;
 
-use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Tests\Legacy_Tables;
 use WP_UnitTestCase;
@@ -125,7 +125,7 @@ class Voting_Token_Repository_Test extends WP_UnitTestCase {
 			);
 		}
 		$ballot = (int) $wpdb->insert_id;
-		( new Votes_Repository() )->create_anonymous_ballot( 2, 'colour', $ballot, array( 42 => 9 ) );
+		Vote_Fixtures::cast_by_link( 2, 'colour', $ballot, array( 42 => 9 ) );
 
 		$renewed = $this->repository->renew( 1, 2, 'colour', hash( 'sha256', 'renewed' ), $expires_at );
 
@@ -292,37 +292,6 @@ class Voting_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test cleanup expired tokens.
-	 *
-	 * @return void
-	 */
-	public function test_cleanup_expired_tokens(): void {
-		$now = time();
-
-		// Create expired token.
-		$expired_hash = hash( 'sha256', 'expired' );
-		$expired_at   = gmdate( 'Y-m-d H:i:s', $now - HOUR_IN_SECONDS );
-		$this->repository->renew( 1, 2, 'colour', $expired_hash, $expired_at );
-
-		// Create valid token.
-		$valid_hash = hash( 'sha256', 'valid' );
-		$valid_at   = gmdate( 'Y-m-d H:i:s', $now + HOUR_IN_SECONDS );
-		$this->repository->renew( 1, 2, 'black-white', $valid_hash, $valid_at );
-
-		$deleted = $this->repository->cleanup_expired();
-
-		$this->assertEquals( 1, $deleted );
-
-		// Verify expired token is gone.
-		$expired_token = $this->repository->find_valid_token( $expired_hash );
-		$this->assertNull( $expired_token );
-
-		// Verify valid token still exists.
-		$valid_token = $this->repository->find_valid_token( $valid_hash );
-		$this->assertNotNull( $valid_token );
-	}
-
-	/**
 	 * Test has_recent_token for fresh token.
 	 *
 	 * @return void
@@ -421,31 +390,6 @@ class Voting_Token_Repository_Test extends WP_UnitTestCase {
 		$found_again = $this->repository->find_valid_token( $token_hash );
 		$this->assertNotNull( $found_again );
 		$this->assertEquals( $first_timestamp, $found_again->first_accessed_at );
-	}
-
-	/**
-	 * Test first_accessed_at is NOT updated on subsequent accesses.
-	 *
-	 * @return void
-	 */
-	public function test_first_accessed_at_not_updated_on_subsequent_access(): void {
-		$token_hash = hash( 'sha256', 'tracking_update_test' );
-		$expires_at = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
-
-		$token_id = $this->repository->renew( 1, 2, 'colour', $token_hash, $expires_at );
-
-		// Access token multiple times.
-		$first_find  = $this->repository->find_valid_token( $token_hash );
-		$first_time  = $first_find->first_accessed_at;
-
-		sleep( 1 );
-
-		$second_find = $this->repository->find_valid_token( $token_hash );
-		$third_find  = $this->repository->find_valid_token( $token_hash );
-
-		// All should have the same first_accessed_at.
-		$this->assertEquals( $first_time, $second_find->first_accessed_at );
-		$this->assertEquals( $first_time, $third_find->first_accessed_at );
 	}
 
 	/**

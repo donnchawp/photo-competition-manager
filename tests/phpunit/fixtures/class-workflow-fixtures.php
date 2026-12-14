@@ -7,6 +7,7 @@
 
 namespace PhotoCompetitionManager\Tests;
 
+use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use RuntimeException;
 
@@ -54,7 +55,17 @@ class Workflow_Fixtures {
 			Competition_Workflow::STAGE_DONE,
 		);
 
+		$competition = ( new Competitions_Repository() )->find( $competition_id );
+
 		foreach ( $night as $next ) {
+			if ( $competition && $workflow->skips_stage( $competition, $next ) ) {
+				// A stage the competition skips isn't reached; the one after it is.
+				if ( $next === $stage ) {
+					return;
+				}
+				continue;
+			}
+
 			if ( Competition_Workflow::STAGE_VOTING === $next ) {
 				$workflow->close_uploads( $competition_id );
 				self::check( $workflow->open_voting( $competition_id, $category_slug ) );

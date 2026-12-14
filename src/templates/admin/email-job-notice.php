@@ -7,6 +7,7 @@
  * @var array $data {
  *     @type string   $status          Job status: pending, processing, completed or failed.
  *     @type string   $sending_label   Heading while the job is running.
+ *     @type string   $leave_label     What happens if the page is closed while the job is running.
  *     @type string   $sent_label      Heading once the job has completed.
  *     @type int      $processed_count Members processed so far.
  *     @type int      $total_count     Members in the job.
@@ -45,7 +46,7 @@ if ( 'processing' === $data['status'] || 'pending' === $data['status'] ) {
 		absint( $data['percent'] )
 	);
 	echo '</p>';
-	echo '<p><em>' . esc_html__( 'Keep this page open until sending finishes. If you leave, a notice on any admin page lets you carry on from where it stopped.', 'photo-competition-manager' ) . '</em></p>';
+	echo '<p><em>' . esc_html( $data['leave_label'] ) . '</em></p>';
 	echo '<p class="photo-comp-email-job-error" hidden>';
 	echo esc_html__( 'Sending stopped:', 'photo-competition-manager' ) . ' <span>' . esc_html__( 'the server returned an error. Your login may have expired; reload the page to carry on.', 'photo-competition-manager' ) . '</span> ';
 	echo '<button type="button" class="button">' . esc_html__( 'Try again', 'photo-competition-manager' ) . '</button>';

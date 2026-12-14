@@ -4,6 +4,7 @@
  * Ensures all images have received a vote before allowing form submission.
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { countScores, getScore } from './ballot-scores';
 
 (function () {
 	'use strict';
@@ -22,6 +23,28 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 		return p;
 	}
 
+	let submission = null;
+
+	/**
+	 * Ask before losing scores, except for the ballot being submitted.
+	 *
+	 * @param {BeforeUnloadEvent} event The browser's navigation event.
+	 */
+	function warnBeforeLosingScores(event) {
+		const submitting = submission && !submission.defaultPrevented ? submission.target : null;
+		// If the voter stays, the next attempt to leave must count this ballot too.
+		submission = null;
+
+		const ballots = document.querySelectorAll('.voting-form');
+		for (const form of ballots) {
+			if (form !== submitting && countScores(form).scored > 0) {
+				event.preventDefault();
+				event.returnValue = true;
+				return;
+			}
+		}
+	}
+
 	/**
 	 * Initialize voting form validation.
 	 */
@@ -31,6 +54,8 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 		if (votingForms.length === 0) {
 			return;
 		}
+
+		window.addEventListener('beforeunload', warnBeforeLosingScores);
 
 		votingForms.forEach((form) => {
 			// Track vote changes to provide real-time feedback
@@ -66,10 +91,28 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 						showValidationError(e.target);
 						return false;
 					}
+					submission = e;
 				}
 			},
 			true
 		); // Use capture phase
+	}
+
+	/**
+	 * Mark the images that still need a vote, and count the rest.
+	 *
+	 * @param {HTMLFormElement} form The voting form.
+	 * @return {{scored: number, total: number}} How many images have a vote, out of how many.
+	 */
+	function markMissingVotes(form) {
+		const items = form.querySelectorAll('.voting-image-item');
+		let scored = 0;
+		items.forEach((item) => {
+			const missing = getScore(item) === '';
+			item.classList.toggle('vote-missing', missing);
+			scored += missing ? 0 : 1;
+		});
+		return { scored, total: items.length };
 	}
 
 	/**
@@ -79,43 +122,8 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 	 * @return {boolean} True if all images have votes, false otherwise.
 	 */
 	function validateAllImagesVoted(form) {
-		const imageItems = form.querySelectorAll('.voting-image-item');
-		let votedCount = 0;
-
-		imageItems.forEach((item) => {
-			const imageId = item.getAttribute('data-image-id');
-			const radioInputs = item.querySelectorAll(
-				`input[type="radio"][name="votes[${imageId}]"]`
-			);
-			const selectInput = item.querySelector(
-				`select[name="votes[${imageId}]"]`
-			);
-
-			let hasVote = false;
-
-			// Check radio buttons
-			if (radioInputs.length > 0) {
-				radioInputs.forEach((radio) => {
-					if (radio.checked) {
-						hasVote = true;
-					}
-				});
-			}
-
-			// Check dropdown
-			if (selectInput && selectInput.value !== '') {
-				hasVote = true;
-			}
-
-			if (hasVote) {
-				votedCount++;
-				item.classList.remove('vote-missing');
-			} else {
-				item.classList.add('vote-missing');
-			}
-		});
-
-		return votedCount === imageItems.length;
+		const { scored, total } = markMissingVotes(form);
+		return scored === total;
 	}
 
 	/**
@@ -124,41 +132,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 	 * @param {HTMLFormElement} form The voting form.
 	 */
 	function updateVoteCounter(form) {
-		const imageItems = form.querySelectorAll('.voting-image-item');
-		let votedCount = 0;
-
-		imageItems.forEach((item) => {
-			const imageId = item.getAttribute('data-image-id');
-			const radioInputs = item.querySelectorAll(
-				`input[type="radio"][name="votes[${imageId}]"]`
-			);
-			const selectInput = item.querySelector(
-				`select[name="votes[${imageId}]"]`
-			);
-
-			let hasVote = false;
-
-			// Check radio buttons
-			if (radioInputs.length > 0) {
-				radioInputs.forEach((radio) => {
-					if (radio.checked) {
-						hasVote = true;
-					}
-				});
-			}
-
-			// Check dropdown
-			if (selectInput && selectInput.value !== '') {
-				hasVote = true;
-			}
-
-			if (hasVote) {
-				votedCount++;
-				item.classList.remove('vote-missing');
-			} else {
-				item.classList.add('vote-missing');
-			}
-		});
+		const { scored: votedCount, total: totalImages } = markMissingVotes(form);
 
 		// Update or create counter
 		let counter = form.querySelector('.vote-counter');
@@ -171,7 +145,6 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 			}
 		}
 
-		const totalImages = imageItems.length;
 		const allVoted = votedCount === totalImages;
 
 		counter.replaceChildren(

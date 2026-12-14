@@ -100,6 +100,7 @@ class Frontend {
 		$this->archive_shortcode->register();
 
 		( new Registration_Shortcode() )->register();
+		( new Unsubscribe_Page() )->register();
 
 		// Enqueue frontend styles.
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_styles' ) );

@@ -3,7 +3,7 @@ Contributors: donncha
 Tags: competitions, photography, voting, shortcodes, member management
 Requires at least: 6.5
 Tested up to: 7.2
-Requires PHP: 7.4
+Requires PHP: 8.0
 Stable tag: 0.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -174,7 +174,9 @@ Yes! All shortcodes are fully responsive and tested on mobile devices. The top-3
 
 = Where do uploaded images get stored? =
 
-Images are stored in `/wp-content/uploads/competitions/{competition-slug}/{category-slug}/`. The plugin validates uploads and makes resized copies and thumbnails. The resized copies lose the photographer's name from their EXIF, IPTC and XMP data, The voting page and slideshow load images by entry ID, so the file name, which includes the member's name, never reaches voters. The originals keep their data.
+Images are stored in `/wp-content/uploads/competitions/{competition-slug}/{category-slug}/`. The plugin validates uploads and makes resized copies and thumbnails. The resized copies lose the photographer's name from their EXIF, IPTC and XMP data. Each file gets a random name, so its address doesn't say whose it is. Files uploaded before version 0.7.0 keep their old names, which include the member's name, but the voting page and slideshow load images by entry ID, so those names never reach voters.
+
+The originals are kept in the media library with their data. They're private, so only administrators and editors see them there. Anyone who has the exact address of a file can still open it.
 
 = Can I export competition data? =
 
@@ -187,7 +189,11 @@ The Results screen also downloads a competition's results as a CSV.
 
 = How does the plugin handle members' personal data? =
 
-Members and judges are included in **Tools → Export Personal Data** and **Tools → Erase Personal Data**. Erasing a member deletes their record, entries, links and log entries, and their votes still count without their name. **Settings → Privacy → Policy Guide** has suggested text saying what the club holds and why. Choose how long logs are kept in **Competitions → Settings**. By default they're kept forever.
+Members and judges are included in **Tools → Export Personal Data** and **Tools → Erase Personal Data**. Erasing a member deletes their record, entries, links and log entries. Their votes still count, and the plugin removes their name from votes it can match to them.
+
+When members vote with the club password, exports and erasures match the name typed to the member's current name, ignoring case, accents and surrounding spaces. A vote under a different or earlier name won't appear in the export and keeps the name typed after erasure. If two people share a name, the plugin can't tell their votes apart. Votes cast with emailed voting links are unaffected.
+
+**Settings → Privacy → Policy Guide** has suggested text saying what the club holds and why. Choose how long logs are kept in **Competitions → Settings**. By default they're kept forever.
 
 == Screenshots ==
 

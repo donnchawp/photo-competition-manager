@@ -1,8 +1,9 @@
 /**
- * Save a member's past competitions choices on their entries page as each
- * Show / Hide radio changes, without reloading the page.
+ * Save a member's choices on their entries page as each radio changes,
+ * without reloading the page: Show / Hide for past competitions, and On / Off
+ * for emails about future competitions.
  *
- * The page works without this: the radios sit in a form with a Save button,
+ * The page works without this: the radios sit in forms with a Save button,
  * which this script hides. If a save fails (a site may block the REST API for
  * visitors), the script steps aside and the Save button comes back, with the
  * choice kept for it. An expired link puts the choice back and says so.
@@ -24,11 +25,13 @@
 		return match ? match[ 1 ] : '0';
 	}
 
-	function check( fieldset, value ) {
-		const radio = fieldset.querySelector( 'input[value="' + value + '"]' );
-		if ( radio ) {
-			radio.checked = true;
-		}
+	// Go back to the other choice of a pair.
+	function putBack( fieldset, chosen ) {
+		fieldset
+			.querySelectorAll( 'input[type="radio"]' )
+			.forEach( function ( radio ) {
+				radio.checked = radio !== chosen;
+			} );
 	}
 
 	function showNotice( form, allHidden ) {
@@ -55,13 +58,16 @@
 		const status = fieldset.querySelector(
 			'.photo-comp-visibility-status'
 		);
-		const previous = 'show' === radio.value ? 'hide' : 'show';
 		const isAll = 'visibility_all' === radio.name;
 		const body = new URLSearchParams();
 
 		body.append( 'key', form.dataset.key );
-		body.append( 'entry', entryOf( radio.name ) );
-		body.append( 'shown', 'show' === radio.value ? 'true' : 'false' );
+		if ( 'announcements' === radio.name ) {
+			body.append( 'on', 'on' === radio.value ? 'true' : 'false' );
+		} else {
+			body.append( 'entry', entryOf( radio.name ) );
+			body.append( 'shown', 'show' === radio.value ? 'true' : 'false' );
+		}
 		status.textContent = '';
 
 		fetch( form.dataset.endpoint, {
@@ -92,7 +98,7 @@
 			} )
 			.catch( function ( error ) {
 				if ( EXPIRED === error.message ) {
-					check( fieldset, previous );
+					putBack( fieldset, radio );
 					status.textContent = form.dataset.expired;
 					return;
 				}

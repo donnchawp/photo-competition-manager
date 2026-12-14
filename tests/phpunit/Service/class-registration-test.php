@@ -10,10 +10,14 @@ namespace PhotoCompetitionManager\Tests\Service;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
+use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Registrations_Repository;
+use PhotoCompetitionManager\Service\Announcements;
 use PhotoCompetitionManager\Service\Registration;
+use PhotoCompetitionManager\Service\Unsubscribe_Link;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Upload_Link_Assertions;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
 
@@ -24,6 +28,8 @@ use WP_UnitTestCase;
  * @covers \PhotoCompetitionManager\Service\Registration
  */
 class Registration_Test extends WP_UnitTestCase {
+	use Upload_Link_Assertions;
+	use \PhotoCompetitionManager\Tests\Sent_Mail;
 
 	const PAGE = 'https://example.com/register/';
 
@@ -48,13 +54,6 @@ class Registration_Test extends WP_UnitTestCase {
 	 * @var array<string, int>
 	 */
 	private $types;
-
-	/**
-	 * Emails sent during the test.
-	 *
-	 * @var array<int, array<string, mixed>>
-	 */
-	private $mails = array();
 
 	public function set_up(): void {
 		parent::set_up();
@@ -81,24 +80,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->members      = new Members_Repository();
 		$this->entrants     = new Entrants_Repository();
 
-		add_filter( 'wp_mail', array( $this, 'capture_mail' ) );
-	}
-
-	public function tear_down(): void {
-		remove_filter( 'wp_mail', array( $this, 'capture_mail' ) );
-		parent::tear_down();
-	}
-
-	/**
-	 * Record an email.
-	 *
-	 * @param array<string, mixed> $atts wp_mail() arguments.
-	 * @return array<string, mixed>
-	 */
-	public function capture_mail( array $atts ): array {
-		$this->mails[] = $atts;
-
-		return $atts;
+		$this->catch_mail();
 	}
 
 	/**
@@ -169,19 +151,19 @@ class Registration_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Register, returning the key from the emailed link.
+	 * Ask for a sign-up link, returning the key from the emailed link.
 	 *
 	 * @param object        $competition Competition row.
 	 * @param string        $email       Email typed in.
-	 * @param string        $grade       Grade chosen.
 	 * @param callable|null $clock       Clock for the request.
+	 * @param bool          $opt_out     Whether the box to stop announcements was ticked.
 	 * @return string Key, or '' when no link was emailed.
 	 */
-	private function register( object $competition, string $email = 'new@example.com', string $grade = 'beginner', ?callable $clock = null ): string {
-		$before = count( $this->mails );
-		$this->assertTrue( ( new Registration( $clock ) )->request( (int) $competition->id, 'New Person', $email, $grade, self::PAGE ) );
+	private function register( object $competition, string $email = 'new@example.com', ?callable $clock = null, bool $opt_out = false ): string {
+		$before = count( $this->sent_mail );
+		$this->assertTrue( ( new Registration( $clock ) )->request( (int) $competition->id, $email, self::PAGE, $opt_out ) );
 
-		$sent = array_slice( $this->mails, $before );
+		$sent = array_slice( $this->sent_mail, $before );
 		if ( ! $sent ) {
 			return '';
 		}
@@ -193,20 +175,16 @@ class Registration_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Emails sent to an address.
+	 * Finish signing up from the emailed link's page.
 	 *
-	 * @param string $to Address.
-	 * @return array<int, array<string, mixed>>
+	 * @param string        $key   Key from the link.
+	 * @param string        $name  Name submitted.
+	 * @param string        $grade Grade submitted.
+	 * @param callable|null $clock Clock.
+	 * @return array{status: string, message: string}
 	 */
-	private function mails_to( string $to ): array {
-		return array_values(
-			array_filter(
-				$this->mails,
-				function ( $mail ) use ( $to ) {
-					return $to === $mail['to'];
-				}
-			)
-		);
+	private function confirm( string $key, string $name = 'New Person', string $grade = 'beginner', ?callable $clock = null ): array {
+		return ( new Registration( $clock ) )->confirm( $key, $name, $grade );
 	}
 
 	public function test_only_competitions_open_for_registration_are_listed(): void {
@@ -250,20 +228,6 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertSame( array( $scheduled->id ), wp_list_pluck( ( new Registration() )->open_competitions(), 'id' ), 'closing uploads closes registration' );
 	}
 
-	/**
-	 * Anyone can type any address, so the email that goes to it carries
-	 * nothing they typed: the form can't be used to send others a message.
-	 */
-	public function test_the_confirm_email_does_not_carry_the_name_typed_in(): void {
-		$competition = $this->competition();
-
-		$this->assertTrue( ( new Registration() )->request( (int) $competition->id, 'Claim your prize at evil.example', 'victim@example.com', 'beginner', self::PAGE ) );
-
-		$mails = $this->mails_to( 'victim@example.com' );
-		$this->assertCount( 1, $mails );
-		$this->assertStringNotContainsString( 'evil.example', $mails[0]['subject'] . $mails[0]['message'] );
-	}
-
 	public function test_registering_creates_nothing_until_the_emailed_link_is_confirmed(): void {
 		$competition = $this->competition();
 
@@ -273,6 +237,16 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->mails_to( 'new@example.com' ) );
 		$this->assertNull( $this->members->find_by_email( 'new@example.com' ) );
 		$this->assertSame( array(), $this->entrants->member_ids( (int) $competition->id ) );
+	}
+
+	public function test_the_link_email_asks_them_to_finish_signing_up(): void {
+		$competition = $this->competition();
+
+		$this->register( $competition, 'new@example.com' );
+
+		$mail = $this->mails_to( 'new@example.com' )[0];
+		$this->assertStringEndsWith( ' Finish signing up for ' . $competition->title, $mail['subject'] );
+		$this->assertMatchesRegularExpression( '#<a [^>]*href="' . preg_quote( self::PAGE, '#' ) . '[^"]*"[^>]*>\s*Finish signing up\s*</a>#', $mail['message'] );
 	}
 
 	public function test_a_new_address_a_member_and_a_deactivated_member_get_the_same_response(): void {
@@ -286,30 +260,29 @@ class Registration_Test extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_a_blank_name_a_bad_address_or_a_grade_the_type_does_not_use_is_refused_on_the_form(): void {
-		$competition  = $this->competition();
-		$registration = new Registration();
+	public function test_a_bad_address_is_refused_on_the_form(): void {
+		$competition = $this->competition();
 
-		$this->assertSame( 'invalid_name', $registration->request( (int) $competition->id, ' ', 'new@example.com', 'beginner', self::PAGE )->get_error_code() );
-		$this->assertSame( 'invalid_email', $registration->request( (int) $competition->id, 'New', 'not an address', 'beginner', self::PAGE )->get_error_code() );
-		$this->assertSame( 'invalid_grade', $registration->request( (int) $competition->id, 'New', 'new@example.com', 'advanced', self::PAGE )->get_error_code() );
-		$this->assertSame( array(), $this->mails );
+		$result = ( new Registration() )->request( (int) $competition->id, 'not an address', self::PAGE );
+
+		$this->assertSame( 'invalid_email', $result->get_error_code() );
+		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	public function test_registering_for_a_competition_not_open_for_registration_is_refused(): void {
 		$competition = $this->competition( array( 'registration_open' => false ) );
 
-		$result = ( new Registration() )->request( (int) $competition->id, 'New', 'new@example.com', 'beginner', self::PAGE );
+		$result = ( new Registration() )->request( (int) $competition->id, 'new@example.com', self::PAGE );
 
 		$this->assertSame( 'registration_closed', $result->get_error_code() );
-		$this->assertSame( array(), $this->mails );
+		$this->assertSame( array(), $this->sent_mail );
 	}
 
 	public function test_confirming_as_a_new_address_creates_a_member_tagged_with_the_type_and_an_unpaid_entrant(): void {
 		$competition = $this->competition( array( 'entry_fee' => '€20' ) );
-		$key         = $this->register( $competition, 'new@example.com', 'intermediate' );
+		$key         = $this->register( $competition, 'new@example.com' );
 
-		$result = ( new Registration() )->confirm( $key );
+		$result = $this->confirm( $key, 'New Person', 'intermediate' );
 
 		$this->assertSame( 'registered', $result['status'] );
 		$member = $this->members->find_by_email( 'new@example.com' );
@@ -321,19 +294,73 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertSame( array( (int) $member->id ), $this->entrants->registered_member_ids( (int) $competition->id ) );
 	}
 
-	public function test_confirming_as_a_member_enters_them_without_changing_their_record(): void {
+	/**
+	 * A member can correct their name when signing up; grade and type are
+	 * an admin's, whatever was posted.
+	 */
+	public function test_confirming_as_a_member_saves_their_name_and_keeps_their_grade_and_type(): void {
 		$competition = $this->competition();
 		$member_id   = $this->member( 'ann@example.com', 'Individual', 'beginner' );
-		$key         = $this->register( $competition, 'ann@example.com', 'intermediate' );
+		$key         = $this->register( $competition, 'ann@example.com' );
 
-		$result = ( new Registration() )->confirm( $key );
+		$result = $this->confirm( $key, 'Ann Renamed', 'intermediate' );
 
 		$this->assertSame( 'registered', $result['status'] );
 		$member = $this->members->find( $member_id );
-		$this->assertSame( 'Ann On File', $member->name );
+		$this->assertSame( 'Ann Renamed', $member->name );
 		$this->assertSame( 'beginner', $member->grade );
 		$this->assertSame( $this->types['Individual'], (int) $this->members->find( $member_id )->type_id );
 		$this->assertSame( array( $member_id ), $this->entrants->member_ids( (int) $competition->id ) );
+
+		// The organiser can find out who the new name used to be.
+		$logs = ( new Logs_Repository() )->find_by_competition( (int) $competition->id, 50, 0, array( 'event_type' => 'member_renamed' ) );
+		$this->assertCount( 1, $logs );
+		$this->assertStringContainsString( 'Ann On File', $logs[0]->description );
+		$this->assertStringContainsString( 'Ann Renamed', $logs[0]->description );
+	}
+
+	public function test_a_name_that_could_not_be_saved_leaves_the_link_working(): void {
+		$competition = $this->competition();
+		$member_id   = $this->member( 'ann@example.com' );
+		$key         = $this->register( $competition, 'ann@example.com' );
+		$fail        = static function ( string $query ): string {
+			return preg_match( '/^UPDATE `\w*photocomp_members`/', $query ) ? '' : $query;
+		};
+
+		add_filter( 'query', $fail );
+		$failed = $this->confirm( $key, 'Ann Renamed' );
+		remove_filter( 'query', $fail );
+
+		$this->assertSame( 'refused', $failed['status'] );
+		$this->assertSame( 'registered', $this->confirm( $key, 'Ann Renamed' )['status'] );
+		$this->assertSame( array( $member_id ), $this->entrants->member_ids( (int) $competition->id ) );
+	}
+
+	/**
+	 * A mistake on the link's page is said there, and the link still works
+	 * once it's put right.
+	 */
+	public function test_a_blank_name_or_a_grade_the_type_does_not_use_is_refused_and_the_link_still_works(): void {
+		$competition = $this->competition();
+		$key         = $this->register( $competition );
+
+		$blank = $this->confirm( $key, ' ', 'beginner' );
+		$grade = $this->confirm( $key, 'New Person', 'advanced' );
+
+		$this->assertSame( 'invalid_input', $blank['status'] );
+		$this->assertSame( 'invalid_input', $grade['status'] );
+		$this->assertNull( $this->members->find_by_email( 'new@example.com' ) );
+		$this->assertSame( 'registered', $this->confirm( $key, 'New Person', 'beginner' )['status'] );
+	}
+
+	public function test_a_member_submitting_a_blank_name_is_refused_and_keeps_theirs(): void {
+		$competition = $this->competition();
+		$member_id   = $this->member( 'ann@example.com' );
+		$key         = $this->register( $competition, 'ann@example.com' );
+
+		$this->assertSame( 'invalid_input', $this->confirm( $key, '', '' )['status'] );
+		$this->assertSame( 'Ann On File', $this->members->find( $member_id )->name );
+		$this->assertSame( array(), $this->entrants->member_ids( (int) $competition->id ) );
 	}
 
 	public function test_confirming_when_already_an_entrant_changes_nothing_and_says_so(): void {
@@ -342,7 +369,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->entrants->add( (int) $competition->id, $member_id );
 		$key = $this->register( $competition, 'ann@example.com' );
 
-		$result = ( new Registration() )->confirm( $key );
+		$result = $this->confirm( $key );
 
 		$this->assertSame( 'already_entrant', $result['status'] );
 		$this->assertSame( array(), $this->entrants->unpaid_member_ids( (int) $competition->id ), 'still paid' );
@@ -360,7 +387,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->members->set_type( $member_id, Type_Fixtures::create( 'Juniors' ) );
 		$key = $this->register( $competition, 'ann@example.com' );
 
-		$result = ( new Registration() )->confirm( $key );
+		$result = $this->confirm( $key );
 
 		$this->assertSame( 'already_entrant', $result['status'] );
 	}
@@ -376,7 +403,7 @@ class Registration_Test extends WP_UnitTestCase {
 	private function assert_refused( object $competition, string $key, string $reason ): void {
 		$members_before = count( $this->members->all( 1000, false ) );
 
-		$result = ( new Registration() )->confirm( $key );
+		$result = $this->confirm( $key );
 
 		$this->assertSame( 'refused', $result['status'] );
 		$this->assertStringContainsString( $reason, $result['message'] );
@@ -399,11 +426,11 @@ class Registration_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'refused', $outcome['status'] );
 		$this->assertStringContainsString( 'deactivated', $outcome['message'] );
-		$this->assertSame( 'refused', $registration->confirm( $key )['status'] );
+		$this->assertSame( 'refused', $registration->confirm( $key, 'Ann', '' )['status'] );
 
 		$this->members->set_active( $member_id, true );
 		$this->assertNull( $registration->wont_enter( $registration->pending( $key ) ) );
-		$this->assertSame( 'registered', $registration->confirm( $key )['status'] );
+		$this->assertSame( 'registered', $registration->confirm( $key, 'Ann', '' )['status'] );
 	}
 
 	public function test_a_deactivated_member_is_refused(): void {
@@ -429,7 +456,7 @@ class Registration_Test extends WP_UnitTestCase {
 		);
 		$this->member( 'ann@example.com', 'Individual' );
 
-		$this->assert_refused( $competition, $this->register( $competition, 'ann@example.com' ), 'club' );
+		$this->assert_refused( $competition, $this->register( $competition, 'ann@example.com' ), 'between clubs' );
 		$this->assertSame( $this->types['Individual'], (int) $this->members->find_by_email( 'ann@example.com' )->type_id, 'type unchanged' );
 	}
 
@@ -449,7 +476,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$competition = $this->competition();
 		$this->member( 'club@example.com', 'Interclub' );
 
-		$this->assert_refused( $competition, $this->register( $competition, 'club@example.com' ), 'club' );
+		$this->assert_refused( $competition, $this->register( $competition, 'club@example.com' ), 'individual photographers' );
 	}
 
 	public function test_a_member_of_another_type_is_refused_and_keeps_their_type(): void {
@@ -515,10 +542,10 @@ class Registration_Test extends WP_UnitTestCase {
 	public function test_a_link_works_once(): void {
 		$competition = $this->competition();
 		$key         = $this->register( $competition );
-		( new Registration() )->confirm( $key );
+		$this->confirm( $key );
 		$this->entrants->remove( (int) $competition->id, (int) $this->members->find_by_email( 'new@example.com' )->id );
 
-		$this->assertSame( 'invalid', ( new Registration() )->confirm( $key )['status'] );
+		$this->assertSame( 'invalid', $this->confirm( $key )['status'] );
 		$this->assertSame( array(), $this->entrants->member_ids( (int) $competition->id ) );
 	}
 
@@ -529,10 +556,10 @@ class Registration_Test extends WP_UnitTestCase {
 	public function test_confirming_twice_says_registered_both_times_and_enters_once(): void {
 		$competition = $this->competition();
 		$key         = $this->register( $competition );
-		$first       = ( new Registration() )->confirm( $key );
+		$first       = $this->confirm( $key );
 		$emails      = count( $this->mails_to( 'new@example.com' ) );
 
-		$second = ( new Registration() )->confirm( $key );
+		$second = $this->confirm( $key );
 
 		$this->assertSame( 'registered', $first['status'] );
 		$this->assertSame( $first, $second );
@@ -551,13 +578,13 @@ class Registration_Test extends WP_UnitTestCase {
 		$click       = function ( $atts ) use ( $key, &$second ) {
 			if ( null === $second ) {
 				$second = array();
-				$second = ( new Registration() )->confirm( $key );
+				$second = $this->confirm( $key );
 			}
 			return $atts;
 		};
 		add_filter( 'wp_mail', $click );
 
-		$first = ( new Registration() )->confirm( $key );
+		$first = $this->confirm( $key );
 
 		remove_filter( 'wp_mail', $click );
 		$this->assertSame( 'registered', $first['status'] );
@@ -570,13 +597,12 @@ class Registration_Test extends WP_UnitTestCase {
 		$key         = $this->register(
 			$competition,
 			'new@example.com',
-			'beginner',
 			static function (): int {
 				return time() - 7 * DAY_IN_SECONDS - 60;
 			}
 		);
 
-		$this->assertSame( 'invalid', ( new Registration() )->confirm( $key )['status'] );
+		$this->assertSame( 'invalid', $this->confirm( $key )['status'] );
 		$this->assertNull( $this->members->find_by_email( 'new@example.com' ) );
 		$this->assertNull( ( new Registration() )->pending( $key ) );
 	}
@@ -588,7 +614,7 @@ class Registration_Test extends WP_UnitTestCase {
 			return time() + 2 * DAY_IN_SECONDS;
 		};
 
-		$result = ( new Registration( $later ) )->confirm( $key );
+		$result = $this->confirm( $key, 'New Person', 'beginner', $later );
 
 		$this->assertSame( 'refused', $result['status'] );
 		$this->assertStringContainsString( 'closed', $result['message'] );
@@ -600,7 +626,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->register( $competition, 'new@example.com' );
 
 		$this->assertSame( '', $this->register( $competition, 'NEW@example.com' ) );
-		$this->assertCount( 1, $this->mails );
+		$this->assertCount( 1, $this->sent_mail );
 	}
 
 	public function test_the_entrant_is_emailed_the_fee_how_to_pay_and_their_upload_link(): void {
@@ -610,16 +636,17 @@ class Registration_Test extends WP_UnitTestCase {
 				'payment_instructions' => 'Pay by PayPal to treasurer@example.com',
 			)
 		);
-		$key         = $this->register( $competition );
-		$this->mails = array();
+		$key             = $this->register( $competition );
+		$this->sent_mail = array();
 
-		( new Registration() )->confirm( $key );
+		$this->confirm( $key );
 
 		$confirmed = $this->mails_to( 'new@example.com' );
 		$this->assertCount( 1, $confirmed );
 		$this->assertStringContainsString( '€20', $confirmed[0]['message'] );
 		$this->assertStringContainsString( 'Pay by PayPal to treasurer@example.com', $confirmed[0]['message'] );
-		$this->assertStringContainsString( 'https://example.com/upload/', $confirmed[0]['message'] );
+		$member = $this->members->find_by_email( 'new@example.com' );
+		$this->assert_upload_link_for( $confirmed[0]['message'], 'https://example.com/upload/', (int) $member->id, (int) $competition->id );
 	}
 
 	public function test_without_a_fee_or_open_uploads_the_entrant_email_has_neither(): void {
@@ -629,14 +656,14 @@ class Registration_Test extends WP_UnitTestCase {
 				'close' => 30,
 			)
 		);
-		$key         = $this->register( $competition );
-		$this->mails = array();
+		$key             = $this->register( $competition );
+		$this->sent_mail = array();
 
-		( new Registration() )->confirm( $key );
+		$this->confirm( $key );
 
 		$confirmed = $this->mails_to( 'new@example.com' );
 		$this->assertCount( 1, $confirmed );
-		$this->assertStringNotContainsString( 'fee', $confirmed[0]['message'] );
+		$this->assertStringNotContainsString( 'entry fee', $confirmed[0]['message'] );
 		$this->assertStringNotContainsString( 'https://example.com/upload/', $confirmed[0]['message'] );
 	}
 
@@ -658,9 +685,9 @@ class Registration_Test extends WP_UnitTestCase {
 			)
 		);
 		$competition = $this->competition( array( 'entry_fee' => '€20' ) );
-		$key         = $this->register( $competition, 'new@example.com', 'intermediate' );
+		$key         = $this->register( $competition, 'new@example.com' );
 
-		( new Registration() )->confirm( $key );
+		$this->confirm( $key, 'New Person', 'intermediate' );
 
 		$told = $this->mails_to( 'organiser@example.com' );
 		$this->assertCount( 1, $told );
@@ -674,7 +701,7 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->email_settings( array( 'from_email' => 'club@example.com' ) );
 		$key = $this->register( $this->competition() );
 
-		( new Registration() )->confirm( $key );
+		$this->confirm( $key );
 
 		$this->assertCount( 1, $this->mails_to( 'club@example.com' ) );
 	}
@@ -684,7 +711,7 @@ class Registration_Test extends WP_UnitTestCase {
 		update_option( 'photo_comp_email_templates', array( 'registration_received' => array( 'enabled' => false ) ) );
 		$key = $this->register( $this->competition() );
 
-		( new Registration() )->confirm( $key );
+		$this->confirm( $key );
 
 		$this->assertSame( array(), $this->mails_to( 'organiser@example.com' ) );
 		$this->assertNotNull( $this->members->find_by_email( 'new@example.com' ), 'still registered' );
@@ -695,7 +722,6 @@ class Registration_Test extends WP_UnitTestCase {
 		$old         = $this->register(
 			$competition,
 			'old@example.com',
-			'beginner',
 			static function (): int {
 				return time() - 8 * DAY_IN_SECONDS;
 			}
@@ -710,16 +736,93 @@ class Registration_Test extends WP_UnitTestCase {
 	}
 
 	public function test_a_pending_registration_is_exported_and_erased_by_email(): void {
-		$this->register( $this->competition(), 'new@example.com' );
+		$this->register( $this->competition(), 'new@example.com', null, true );
 		$registration = new Registration();
 
 		$export = $registration->export( 'new@example.com' );
 		$values = wp_list_pluck( $export['data'][0]['data'], 'value' );
-		$this->assertContains( 'New Person', $values );
 		$this->assertContains( 'new@example.com', $values );
+		$this->assertContains(
+			array(
+				'name'  => 'Opted out of emails about future competitions',
+				'value' => 'Yes',
+			),
+			$export['data'][0]['data']
+		);
 
 		$erased = $registration->erase( 'new@example.com' );
 		$this->assertTrue( $erased['items_removed'] );
 		$this->assertSame( array(), $registration->export( 'new@example.com' )['data'] );
+	}
+
+	/**
+	 * Whether the member with an address has stopped announcements.
+	 *
+	 * @param string $email Address.
+	 * @return bool
+	 */
+	private function stopped( string $email ): bool {
+		return ( new Announcements() )->stopped( $this->members->find_by_email( $email ) );
+	}
+
+	public function test_opting_out_of_announcements_counts_once_they_finish_signing_up(): void {
+		$competition = $this->competition();
+		$this->member( 'ann@example.com' );
+		$new    = $this->register( $competition, 'new@example.com', null, true );
+		$member = $this->register( $competition, 'ann@example.com', null, true );
+		$this->assertFalse( $this->stopped( 'ann@example.com' ), 'anyone can type in her address' );
+
+		$this->confirm( $new );
+		$this->confirm( $member );
+
+		$this->assertTrue( $this->stopped( 'new@example.com' ) );
+		$this->assertTrue( $this->stopped( 'ann@example.com' ) );
+	}
+
+	public function test_signing_up_without_opting_out_leaves_the_members_choice_alone(): void {
+		$competition = $this->competition();
+		$this->member( 'ann@example.com' );
+		$this->member( 'bob@example.com' );
+		( new Announcements() )->set( $this->members->find_by_email( 'bob@example.com' ), false );
+
+		$this->confirm( $this->register( $competition, 'ann@example.com' ) );
+		$this->confirm( $this->register( $competition, 'bob@example.com' ) );
+
+		$this->assertFalse( $this->stopped( 'ann@example.com' ) );
+		$this->assertTrue( $this->stopped( 'bob@example.com' ) );
+	}
+
+	/**
+	 * Someone who notices the box after sending the form sends it again. No
+	 * second link is emailed, so the first one carries the choice.
+	 */
+	public function test_opting_out_when_asking_again_soon_after_counts_for_the_link_already_sent(): void {
+		$competition = $this->competition();
+		$key         = $this->register( $competition );
+		$bystander   = $this->register( $competition, 'other@example.com' );
+
+		$this->assertSame( '', $this->register( $competition, 'new@example.com', null, true ) );
+		$this->confirm( $key );
+		$this->confirm( $bystander );
+
+		$this->assertTrue( $this->stopped( 'new@example.com' ) );
+		$this->assertFalse( $this->stopped( 'other@example.com' ) );
+	}
+
+	public function test_the_entrant_email_has_a_link_to_stop_announcements_unless_they_have(): void {
+		update_option( 'blogname', "Cork's Camera Club" );
+		$competition     = $this->competition();
+		$gets_them       = $this->register( $competition );
+		$opted_out       = $this->register( $competition, 'out@example.com', null, true );
+		$this->sent_mail = array();
+
+		$this->confirm( $gets_them );
+		$this->confirm( $opted_out );
+
+		$message = html_entity_decode( $this->mails_to( 'new@example.com' )[0]['message'], ENT_QUOTES );
+		$url     = ( new Unsubscribe_Link() )->url( $this->members->find_by_email( 'new@example.com' ) );
+		$this->assertStringContainsString( "may also email you about future competitions from Cork's Camera Club", $message );
+		$this->assertStringContainsString( 'href="' . $url . '"', $message );
+		$this->assertStringNotContainsString( 'future competitions', $this->mails_to( 'out@example.com' )[0]['message'] );
 	}
 }

@@ -28,8 +28,8 @@ class Setup_Wizard_Controller_Test extends Admin_Controller_Test_Case {
 	 * @return void
 	 */
 	private function submit( array $fields ): void {
-		$this->set_request( array( 'photo_competition_action' => 'create_pages' ) + $fields );
-		$this->set_nonce( 'photo_competition_create_pages', 'photo_competition_nonce' );
+		$this->set_post( array( 'photo_competition_action' => 'create_pages' ) + $fields );
+		$this->set_post_nonce( 'photo_competition_create_pages', 'photo_competition_nonce' );
 
 		$this->capture_redirect(
 			function () {

@@ -30,6 +30,12 @@ defined( 'ABSPATH' ) || exit;
 							<?php esc_html_e( 'Critique duration:', 'photo-competition-manager' ); ?>
 							<input type="number" class="small-text photo-comp-step-duration" id="replay-critique-duration" value="<?php echo esc_attr( $data['critique_replay_duration'] ); ?>" min="0" max="120" step="1" />s
 						</label>
+						<button type="button" class="button photo-comp-show-scores"
+							data-competition-id="<?php echo esc_attr( $data['competition']->id ); ?>"
+							data-duration-input="#replay-slideshow-duration"
+							title="<?php esc_attr_e( 'Every category with each image\'s total score, over and over until you press Escape', 'photo-competition-manager' ); ?>">
+							<span class="dashicons dashicons-awards"></span> <?php esc_html_e( 'Show scores', 'photo-competition-manager' ); ?>
+						</button>
 					</div>
 				</div>
 
@@ -43,14 +49,12 @@ defined( 'ABSPATH' ) || exit;
 								<button type="button" class="button button-small photo-competition-manager-start-slideshow"
 									data-competition-id="<?php echo esc_attr( $data['competition']->id ); ?>"
 									data-category="<?php echo esc_attr( $cat_data['category']['slug'] ?? '' ); ?>"
-									data-category-label="<?php echo esc_attr( $cat_data['category']['label'] ?? '' ); ?>"
 									data-duration-input="#replay-slideshow-duration">
 									<span class="dashicons dashicons-slides"></span> <?php esc_html_e( 'Slideshow', 'photo-competition-manager' ); ?>
 								</button>
 								<button type="button" class="button button-small photo-competition-manager-start-slideshow"
 									data-competition-id="<?php echo esc_attr( $data['competition']->id ); ?>"
 									data-category="<?php echo esc_attr( $cat_data['category']['slug'] ?? '' ); ?>"
-									data-category-label="<?php echo esc_attr( $cat_data['category']['label'] ?? '' ); ?>"
 									data-duration-input="#replay-critique-duration"
 									title="<?php esc_attr_e( 'Manual slideshow for discussion', 'photo-competition-manager' ); ?>">
 									<span class="dashicons dashicons-format-chat"></span> <?php esc_html_e( 'Critique', 'photo-competition-manager' ); ?>

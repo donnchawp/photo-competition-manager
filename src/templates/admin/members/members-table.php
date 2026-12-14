@@ -8,7 +8,8 @@
  * => name; empty unless the club has several types), and $data['rows']: array of row objects, each
  * pre-formatted by the controller with: member_id, name, email, grade_label,
  * status_label, joined, edit_link, delete_url, show_send_email, send_url,
- * upload_url, voting_link_url (a nonced URL, or '' when no link can be sent), type_label.
+ * upload_url, voting_link_url (a nonced URL, or '' when no link can be sent), type_label,
+ * stopped (bool: whether they stopped emails about future competitions).
  *
  * Pure function of $data — reaches into no controller/trait state.
  *
@@ -85,7 +86,11 @@ foreach ( $data['rows'] as $member_row ) {
 	echo '<tr>';
 	echo '<th scope="row" class="check-column"><input type="checkbox" name="member_ids[]" value="' . esc_attr( $member_row->member_id ) . '" /></th>';
 	echo '<td>' . esc_html( $member_row->name ) . '</td>';
-	echo '<td>' . esc_html( $member_row->email ) . '</td>';
+	echo '<td>' . esc_html( $member_row->email );
+	if ( $member_row->stopped ) {
+		echo '<br /><span class="description">' . esc_html__( 'Unsubscribed from newsletter emails', 'photo-competition-manager' ) . '</span>';
+	}
+	echo '</td>';
 	echo '<td>' . esc_html( $member_row->grade_label ) . '</td>';
 	if ( $data['type_options'] ) {
 		echo '<td>' . esc_html( $member_row->type_label ) . '</td>';
@@ -129,7 +134,7 @@ foreach ( $data['rows'] as $member_row ) {
 		$actions[] = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( $member_row->voting_link_url ),
-			esc_html__( 'Send Voting Link', 'photo-competition-manager' )
+			esc_html__( 'Send Voting Links', 'photo-competition-manager' )
 		);
 	}
 

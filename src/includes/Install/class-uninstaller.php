@@ -1,6 +1,6 @@
 <?php
 /**
- * Remove the plugin's options, transients and cron events on uninstall.
+ * Remove the plugin's options, transients, cron events and tables on uninstall.
  *
  * @package PhotoCompetitionManager\Install
  */
@@ -43,6 +43,62 @@ class Uninstaller {
 		wp_unschedule_hook( 'photo_competition_daily_cron' );
 		wp_unschedule_hook( 'photo_comp_send_upload_links_on_open' );
 		wp_unschedule_hook( 'photo_comp_send_email_job' );
+	}
+
+	/**
+	 * Drop the plugin's tables.
+	 *
+	 * @since 0.7.0 Moved here from uninstall.php.
+	 *
+	 * @return void
+	 */
+	public static function drop_tables(): void {
+		global $wpdb;
+
+		$tables = array(
+			'photocomp_members',
+			'photocomp_membermeta',
+			'photocomp_competitions',
+			'photocomp_images',
+			'photocomp_votes',
+			'photocomp_upload_tokens',
+			'photocomp_voting_tokens',
+			'photocomp_logs',
+			'photocomp_recorded_results',
+			'photocomp_judges',
+			'photocomp_competition_judges',
+			'photocomp_competition_types',
+			'photocomp_member_types',
+			'photocomp_entrants',
+			'photocomp_registrations',
+		);
+
+		foreach ( $tables as $table ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . $table ) );
+		}
+	}
+
+	/**
+	 * Delete the folder in uploads where versions before 0.7.0 built the
+	 * originals ZIP. A cancelled download left its ZIP there.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return void
+	 */
+	public static function delete_old_export_zips(): void {
+		$folder = wp_upload_dir()['basedir'] . '/photo-competition-manager-temp';
+		if ( ! is_dir( $folder ) ) {
+			return;
+		}
+
+		// Hidden files too, such as an .htaccess a security plugin added.
+		foreach ( array_diff( (array) scandir( $folder ), array( '.', '..' ) ) as $file ) {
+			wp_delete_file( $folder . '/' . $file );
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		rmdir( $folder );
 	}
 
 	/**

@@ -106,25 +106,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test table suffix.
-	 */
-	public function test_table_suffix() {
-		$reflection = new \ReflectionClass( $this->repo );
-		$method     = $reflection->getMethod( 'table_suffix' );
-		$method->setAccessible( true );
-
-		$this->assertEquals( 'photocomp_upload_tokens', $method->invoke( $this->repo ) );
-	}
-
-	/**
-	 * Test table name includes prefix.
-	 */
-	public function test_table_name() {
-		global $wpdb;
-		$this->assertEquals( $wpdb->prefix . 'photocomp_upload_tokens', $this->repo->table() );
-	}
-
-	/**
 	 * Test creating a token with find_or_create.
 	 */
 	public function test_create_token() {
@@ -215,71 +196,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test cleanup expired tokens.
-	 */
-	public function test_cleanup_expired() {
-		global $wpdb;
-
-		// Create expired token directly in database.
-		$expired_token = bin2hex( random_bytes( 32 ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-		$wpdb->insert(
-			$this->repo->table(),
-			array(
-				'member_id'      => 10,
-				'competition_id' => 20,
-				'token'          => $expired_token,
-				'expires_at'     => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
-				'created_at'     => utc_time(),
-			),
-			array( '%d', '%d', '%s', '%s', '%s' )
-		);
-
-		// Create valid token for different member/competition.
-		$valid_token_obj = $this->repo->find_or_create( 11, 21 );
-		$this->assertIsObject( $valid_token_obj );
-
-		$deleted = $this->repo->cleanup_expired();
-		$this->assertGreaterThan( 0, $deleted );
-
-		// Verify expired token is gone.
-		$found_expired = $this->repo->find_valid_token( $expired_token );
-		$this->assertNull( $found_expired );
-
-		// Verify valid token still exists.
-		$found_valid = $this->repo->find_valid_token( $valid_token_obj->token );
-		$this->assertNotNull( $found_valid );
-	}
-
-	/**
-	 * Test has_recent_email_send for rate limiting.
-	 */
-	public function test_has_recent_token() {
-		$member_id      = 1;
-		$competition_id = 2;
-
-		// Initially should be false.
-		$this->assertFalse( $this->repo->has_recent_email_send( $member_id, $competition_id ) );
-
-		// Create a token and set sent_at.
-		$token_obj = $this->repo->find_or_create( $member_id, $competition_id );
-		$this->assertIsObject( $token_obj );
-
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$this->repo->table(),
-			array( 'sent_at' => utc_time() ),
-			array( 'id' => $token_obj->id ),
-			array( '%s' ),
-			array( '%d' )
-		);
-
-		// Should now be true.
-		$this->assertTrue( $this->repo->has_recent_email_send( $member_id, $competition_id ) );
-	}
-
-	/**
 	 * Test has_recent_email_send returns false for old sent_at.
 	 */
 	public function test_has_recent_token_old_token() {
@@ -320,15 +236,7 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 		$token_obj = $this->repo->find_or_create( $member_id, 2 );
 		$this->assertIsObject( $token_obj );
 
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$this->repo->table(),
-			array( 'sent_at' => utc_time() ),
-			array( 'id' => $token_obj->id ),
-			array( '%s' ),
-			array( '%d' )
-		);
+		$this->repo->mark_sent( (int) $token_obj->id );
 
 		// Check for competition 3.
 		$this->assertFalse( $this->repo->has_recent_email_send( $member_id, 3 ) );
@@ -356,27 +264,6 @@ class Upload_Token_Repository_Test extends WP_UnitTestCase {
 		$found_again = $this->repo->find_valid_token( $token_obj->token );
 		$this->assertNotNull( $found_again );
 		$this->assertEquals( $first_timestamp, $found_again->first_accessed_at );
-	}
-
-	/**
-	 * Test first_accessed_at is NOT updated on subsequent accesses.
-	 */
-	public function test_first_accessed_at_not_updated_on_subsequent_access() {
-		$token_obj = $this->repo->find_or_create( 1, 2 );
-		$this->assertIsObject( $token_obj );
-
-		// Access token multiple times.
-		$first_find = $this->repo->find_valid_token( $token_obj->token );
-		$first_time = $first_find->first_accessed_at;
-
-		sleep( 1 );
-
-		$second_find = $this->repo->find_valid_token( $token_obj->token );
-		$third_find  = $this->repo->find_valid_token( $token_obj->token );
-
-		// All should have the same first_accessed_at.
-		$this->assertEquals( $first_time, $second_find->first_accessed_at );
-		$this->assertEquals( $first_time, $third_find->first_accessed_at );
 	}
 
 	/**

@@ -40,14 +40,14 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_add_judge(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_judge',
 				'judge_name'               => 'Jo Judge',
 				'judge_email'              => 'jo@example.com',
 			)
 		);
-		$this->set_nonce( 'photo_competition_judge_create', 'photo_competition_judge_nonce' );
+		$this->set_post_nonce( 'photo_competition_judge_create', 'photo_competition_judge_nonce' );
 
 		$location = $this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 
@@ -60,14 +60,14 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_add_judge_rejects_invalid_email(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_judge',
 				'judge_name'               => 'Jo Judge',
 				'judge_email'              => 'not-an-email',
 			)
 		);
-		$this->set_nonce( 'photo_competition_judge_create', 'photo_competition_judge_nonce' );
+		$this->set_post_nonce( 'photo_competition_judge_create', 'photo_competition_judge_nonce' );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 
@@ -76,7 +76,7 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_add_judge_needs_a_valid_nonce(): void {
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_judge',
 				'judge_name'               => 'Jo Judge',
@@ -92,7 +92,7 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_edit_judge(): void {
 		$id = $this->judges->create( 'Jo Judge', 'jo@example.com' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'update_judge',
 				'judge_id'                 => $id,
@@ -100,7 +100,7 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 				'judge_email'              => 'joan@example.com',
 			)
 		);
-		$this->set_nonce( 'photo_competition_judge_update_' . $id, 'photo_competition_judge_nonce' );
+		$this->set_post_nonce( 'photo_competition_judge_update_' . $id, 'photo_competition_judge_nonce' );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 
@@ -111,13 +111,13 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_judge(): void {
 		$id = $this->judges->create( 'Jo Judge', 'jo@example.com' );
 
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'delete_judge',
 				'judge_id'                 => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_delete_judge_' . $id, 'photo_competition_judge_nonce' );
+		$this->set_post_nonce( 'photo_competition_delete_judge_' . $id, 'photo_competition_judge_nonce' );
 
 		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
 
@@ -127,7 +127,7 @@ class Judges_Controller_Test extends Admin_Controller_Test_Case {
 
 	public function test_without_capability_nothing_happens(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$this->set_request(
+		$this->set_post(
 			array(
 				'photo_competition_action' => 'create_judge',
 				'judge_name'               => 'Jo Judge',

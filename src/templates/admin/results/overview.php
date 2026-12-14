@@ -4,7 +4,7 @@
  *
  * @package PhotoCompetitionManager
  *
- * $data['competition_options'] array<int, array{url: string, selected: bool, title: string}> Competition selector options.
+ * $data['competition_selector_html'] string Pre-rendered competition selector HTML (trusted, pre-escaped).
  * $data['summary_cards_html']  string Pre-rendered summary card HTML (trusted, pre-escaped).
  * $data['ungraded_notice_html'] string Pre-rendered warning about ungraded entries in any category (trusted, pre-escaped); empty when there are none.
  * $data['club_standings_html'] string Pre-rendered club standings of an interclub competition (trusted, pre-escaped); empty otherwise.
@@ -31,16 +31,7 @@ defined( 'ABSPATH' ) || exit;
 echo '<div class="wrap photo-competition-manager-results-dashboard">';
 echo '<h1>' . esc_html__( 'Results Dashboard', 'photo-competition-manager' ) . '</h1>';
 
-// Competition selector.
-echo '<div class="competition-selector" style="margin: 20px 0;">';
-echo '<label for="competition-select" style="margin-right: 10px;"><strong>' . esc_html__( 'Competition:', 'photo-competition-manager' ) . '</strong></label>';
-echo '<select id="competition-select">';
-foreach ( $data['competition_options'] as $option ) {
-	$selected = $option['selected'] ? ' selected' : '';
-	echo '<option value="' . esc_url( $option['url'] ) . '"' . esc_attr( $selected ) . '>' . esc_html( $option['title'] ) . '</option>';
-}
-echo '</select>';
-echo '</div>';
+echo $data['competition_selector_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 // A closed competition whose results were never published.
 if ( '' !== $data['publish_url'] ) {

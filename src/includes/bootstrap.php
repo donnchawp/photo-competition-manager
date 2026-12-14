@@ -73,6 +73,7 @@ spl_autoload_register(
 );
 
 use PhotoCompetitionManager\Plugin;
+use PhotoCompetitionManager\Repository\Member_Meta;
 use PhotoCompetitionManager\Support\Mailpit_SMTP;
 use PhotoCompetitionManager\Support\Email_Configuration;
 
@@ -81,5 +82,10 @@ Mailpit_SMTP::init();
 
 // Initialize global email configuration.
 Email_Configuration::init();
+
+// Now, not on a hook, so the metadata API finds the member meta table in
+// admin, the front end, cron and WP-CLI alike.
+Member_Meta::register_table();
+add_action( 'switch_blog', array( Member_Meta::class, 'register_table' ) );
 
 ( new Plugin() )->register();

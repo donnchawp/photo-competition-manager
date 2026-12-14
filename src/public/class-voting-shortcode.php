@@ -225,6 +225,9 @@ class Voting_Shortcode {
 			}
 
 			$redirect = add_query_arg( 'ballot', true === $result ? 'cast' : 'already_cast', get_permalink() );
+			if ( Ballots::takes_several_categories( $competition ) && ! ( $voter instanceof Link_Voter ) ) {
+				$redirect = add_query_arg( 'voted_category', rawurlencode( $category ), $redirect );
+			}
 			wp_safe_redirect( $this->judge_page_url( $judge_token, $redirect ) );
 			exit;
 		}
@@ -268,32 +271,18 @@ class Voting_Shortcode {
 	 */
 	private function enqueue_voting_assets(): void {
 		// Enqueue main voting styles.
-		$style_asset = PHOTO_COMPETITION_MANAGER_DIR . '/assets/build/index.asset.php';
-		if ( file_exists( $style_asset ) ) {
-			$asset_data = require $style_asset;
+		$style = PHOTO_COMPETITION_MANAGER_DIR . '/assets/build/style-index.css';
+		if ( file_exists( $style ) ) {
+			// Not the version in index.asset.php: that only changes with the script, so browsers would keep old styles after an update.
 			wp_enqueue_style(
 				'photo-competition-manager-voting',
 				PHOTO_COMPETITION_MANAGER_URL . 'assets/build/style-index.css',
 				array(),
-				$asset_data['version'] ?? PHOTO_COMPETITION_MANAGER_VERSION
+				md5_file( $style )
 			);
 		}
 
-		// Enqueue voting validation script.
-		$script_asset = PHOTO_COMPETITION_MANAGER_DIR . '/assets/build/voting-validation.asset.php';
-		if ( file_exists( $script_asset ) ) {
-			$asset_data = require $script_asset;
-			wp_enqueue_script(
-				'photo-competition-manager-voting-validation',
-				PHOTO_COMPETITION_MANAGER_URL . 'assets/build/voting-validation.js',
-				$asset_data['dependencies'] ?? array(),
-				$asset_data['version'] ?? PHOTO_COMPETITION_MANAGER_VERSION,
-				true
-			);
-		}
-
-		// The script's messages come from the plugin's language pack, like the rest of the page.
-		wp_set_script_translations( 'photo-competition-manager-voting-validation', 'photo-competition-manager' );
+		$this->enqueue_script( 'voting-validation' );
 
 		// Enqueue redirect button handler.
 		wp_register_script( 'photo-comp-voting-redirect', '', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
@@ -314,6 +303,32 @@ class Voting_Shortcode {
 		";
 
 		wp_add_inline_script( 'photo-comp-voting-redirect', $inline_script );
+	}
+
+	/**
+	 * Enqueue one of the voting page's built scripts.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $script The script's file name, without its extension.
+	 * @return void
+	 */
+	private function enqueue_script( string $script ): void {
+		$handle       = 'photo-competition-manager-' . $script;
+		$script_asset = PHOTO_COMPETITION_MANAGER_DIR . '/assets/build/' . $script . '.asset.php';
+		if ( file_exists( $script_asset ) ) {
+			$asset_data = require $script_asset;
+			wp_enqueue_script(
+				$handle,
+				PHOTO_COMPETITION_MANAGER_URL . 'assets/build/' . $script . '.js',
+				$asset_data['dependencies'] ?? array(),
+				$asset_data['version'] ?? PHOTO_COMPETITION_MANAGER_VERSION,
+				true
+			);
+		}
+
+		// The script's messages come from the plugin's language pack, like the rest of the page.
+		wp_set_script_translations( $handle, 'photo-competition-manager' );
 	}
 
 	/**
@@ -345,17 +360,23 @@ class Voting_Shortcode {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which thank-you message to show.
 		$outcome = isset( $_GET['ballot'] ) ? sanitize_key( wp_unslash( $_GET['ballot'] ) ) : '';
-		if ( 'cast' === $outcome || 'already_cast' === $outcome ) {
+		if ( $this->refused || ! in_array( $outcome, array( 'cast', 'already_cast' ), true ) ) {
+			$outcome = '';
+		} elseif ( 'token' === $auth_mode || ! Ballots::takes_several_categories( $competition ) ) {
 			return $this->render_outcome( $competition, $outcome, $auth_mode );
+		}
+
+		if ( $this->is_gallery( $competition ) ) {
+			$this->enqueue_script( 'voting-gallery' );
 		}
 
 		// Branch based on authentication mode.
 		if ( Ballots::is_judged( $competition ) ) {
-			return $this->render_judged_voting( $competition, $settings );
+			return $this->render_judged_voting( $competition, $settings, $outcome );
 		} elseif ( 'token' === $auth_mode ) {
 			return $this->render_token_based_voting( $competition, $settings );
 		} else {
-			return $this->render_password_based_voting( $competition, $settings );
+			return $this->render_password_based_voting( $competition, $settings, $outcome );
 		}
 	}
 
@@ -388,6 +409,50 @@ class Voting_Shortcode {
 	}
 
 	/**
+	 * Whether a category has anything to vote on. An admin can remove a
+	 * category's last entry while it's open, and that leaves no ballot to cast.
+	 *
+	 * @param object $competition Competition object.
+	 * @param string $category    Category slug.
+	 * @return bool
+	 */
+	private function has_entries( object $competition, string $category ): bool {
+		return array() !== $this->workflow->judged_entries( $competition, $category );
+	}
+
+	/**
+	 * Name the completed category only when this voter has submitted it.
+	 *
+	 * @param object $competition Competition object.
+	 * @param array  $settings    Competition settings.
+	 * @param Voter  $voter       Current voter.
+	 * @param string $outcome     cast or already_cast.
+	 * @param string $next        Next category for a judge to score.
+	 * @return string
+	 */
+	private function progress_notice( object $competition, array $settings, Voter $voter, string $outcome, string $next = '' ): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only, checked against the voter's ballots.
+		$slug   = isset( $_GET['voted_category'] ) ? sanitize_text_field( wp_unslash( $_GET['voted_category'] ) ) : '';
+		$labels = Competition_Settings::category_labels( $settings );
+		if ( ! isset( $labels[ $slug ] ) || ! $this->ballots->has_cast( $competition, $slug, $voter ) ) {
+			return '';
+		}
+
+		if ( $voter instanceof Judge_Voter ) {
+			/* translators: %s: category just scored. */
+			$text = 'cast' === $outcome ? __( 'Thank you, your scores for %s have been recorded.', 'photo-competition-manager' ) : __( 'Your scores for %s have already been recorded.', 'photo-competition-manager' );
+			/* translators: %s: next category to score. */
+			$message = sprintf( $text, $labels[ $slug ] ) . ' ' . sprintf( __( 'Now score %s.', 'photo-competition-manager' ), $labels[ $next ] ?? $next );
+		} else {
+			/* translators: %s: category just voted in. */
+			$text    = 'cast' === $outcome ? __( 'Thank you, your votes for %s have been recorded.', 'photo-competition-manager' ) : __( 'Your votes for %s have already been recorded.', 'photo-competition-manager' );
+			$message = sprintf( $text, $labels[ $slug ] );
+		}
+
+		return '<p class="success">' . esc_html( $message ) . '</p>';
+	}
+
+	/**
 	 * Why the ballot posted in this request was refused, as a notice.
 	 *
 	 * @return string
@@ -404,9 +469,10 @@ class Voting_Shortcode {
 	 *
 	 * @param object $competition Competition object.
 	 * @param array  $settings    Competition settings.
+	 * @param string $outcome     cast or already_cast after a redirect, otherwise empty.
 	 * @return string
 	 */
-	private function render_judged_voting( object $competition, array $settings ): string {
+	private function render_judged_voting( object $competition, array $settings, string $outcome ): string {
 		$heading = '<h2>' . esc_html( ( new Competition_Labels() )->title_for_everyone( $competition ) ) . ' - ' . esc_html__( 'Judging', 'photo-competition-manager' ) . '</h2>';
 		$token   = $this->judge_token_from_url();
 		$voter   = $this->ballots->judge_voter( $competition, $token );
@@ -419,13 +485,20 @@ class Voting_Shortcode {
 
 		// A refused ballot's category stays on screen with the scores as they were entered.
 		$open_categories = $this->workflow->categories_accepting_votes( $competition );
-		$category        = $this->refused['category'] ?? '';
+		$unscored        = array_values( array_filter( $open_categories, fn( string $open ) => ! $this->ballots->has_cast( $competition, $open, $voter ) ) );
+		if ( '' !== $outcome ) {
+			$unscored = array_values( array_filter( $unscored, fn( string $open ) => $this->has_entries( $competition, $open ) ) );
+		}
+		$category = $this->refused['category'] ?? '';
 		if ( '' === $category ) {
-			foreach ( $open_categories as $open ) {
-				if ( ! $this->ballots->has_cast( $competition, $open, $voter ) ) {
-					$category = $open;
-					break;
-				}
+			$category = $unscored[0] ?? '';
+		}
+
+		$progress = '';
+		if ( '' !== $outcome ) {
+			$progress = $this->progress_notice( $competition, $settings, $voter, $outcome, $category );
+			if ( '' === $category || '' === $progress ) {
+				return $this->render_outcome( $competition, $outcome, 'judges' );
 			}
 		}
 
@@ -438,6 +511,7 @@ class Voting_Shortcode {
 			'heading'              => __( 'Judging', 'photo-competition-manager' ),
 			/* translators: %s: judge name */
 			'identity'             => sprintf( __( 'Judge: %s', 'photo-competition-manager' ), $voter->name() ),
+			'progress'             => $progress,
 			'instructions_heading' => __( 'How to score', 'photo-competition-manager' ),
 			'instructions_rule'    => __( 'You must score every image to submit your scores.', 'photo-competition-manager' ),
 			'anonymity_notice'     => false,
@@ -450,9 +524,58 @@ class Voting_Shortcode {
 		);
 
 		ob_start();
-		$this->render_voting_interface( $competition, $this->refused_notice(), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
+		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? array(), $token, $view );
 		$output = ob_get_clean();
 		return $output ? $output : '';
+	}
+
+	/**
+	 * Tell a judge which other open categories wait for their scores, so
+	 * one shown at a time doesn't read as the only one open.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array    $settings Competition settings.
+	 * @param string[] $unscored Slugs of the categories taking votes that the judge hasn't scored.
+	 * @param string   $category Slug of the category shown.
+	 * @return string The notice, or '' when nothing else waits.
+	 */
+	private function judge_next_notice( array $settings, array $unscored, string $category ): string {
+		$labels = Competition_Settings::category_labels( $settings );
+		$next   = array();
+		foreach ( array_diff( $unscored, array( $category ) ) as $open ) {
+			$next[] = $labels[ $open ] ?? $open;
+		}
+
+		if ( ! $next ) {
+			return '';
+		}
+
+		/* translators: 1: Category shown, 2: List of categories still to score */
+		return '<p class="notice">' . esc_html( sprintf( __( 'After %1$s, you\'ll score %2$s on this same link.', 'photo-competition-manager' ), $labels[ $category ] ?? $category, wp_sprintf( '%l', $next ) ) ) . '</p>';
+	}
+
+	/**
+	 * Links to the other categories a member can vote in, so nobody has to
+	 * vote in the one shown to reach them.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array<string, string> $others Labels of the other categories, keyed by slug.
+	 * @return string The notice, or '' when there are none.
+	 */
+	private function other_categories_notice( array $others ): string {
+		if ( ! $others ) {
+			return '';
+		}
+
+		$links = array();
+		foreach ( $others as $slug => $label ) {
+			$links[] = '<a href="' . esc_url( add_query_arg( 'voting_category', rawurlencode( (string) $slug ), get_permalink() ) ) . '">' . esc_html( $label ) . '</a>';
+		}
+
+		/* translators: %s: list of links to the other categories */
+		return '<p class="notice">' . sprintf( esc_html__( 'Also open for voting: %s', 'photo-competition-manager' ), wp_sprintf( '%l', $links ) ) . '</p>';
 	}
 
 	/**
@@ -507,9 +630,10 @@ class Voting_Shortcode {
 	 *
 	 * @param object $competition Competition object.
 	 * @param array  $settings    Competition settings.
+	 * @param string $outcome     cast or already_cast after a redirect, otherwise empty.
 	 * @return string
 	 */
-	private function render_password_based_voting( object $competition, array $settings ): string {
+	private function render_password_based_voting( object $competition, array $settings, string $outcome ): string {
 		$form  = $this->refused ?? Named_Voter::remembered() + array(
 			'category' => '',
 			'scores'   => array(),
@@ -517,8 +641,38 @@ class Voting_Shortcode {
 		$voter = $this->ballots->named_voter( $competition, $form['name'], $form['password'] );
 		$voter = is_wp_error( $voter ) ? null : $voter;
 
+		$open    = $this->workflow->categories_accepting_votes( $competition );
+		$open    = array_filter( $open, fn( string $slug ) => $this->has_entries( $competition, $slug ) );
+		$labels  = array_intersect_key( Competition_Settings::category_labels( $settings ), array_flip( $open ) );
+		$unvoted = array_filter( $labels, fn( $slug ) => ! $voter || ! $this->ballots->has_cast( $competition, (string) $slug, $voter ), ARRAY_FILTER_USE_KEY );
+		$message = $this->refused_notice();
+
+		if ( '' !== $outcome ) {
+			$message = $voter ? $this->progress_notice( $competition, $settings, $voter, $outcome ) : '';
+			if ( '' === $message || ! $unvoted ) {
+				return $this->render_outcome( $competition, $outcome, 'password' );
+			}
+		}
+
+		// One category at a time, so there's never a second ballot whose scores are lost when this one is submitted.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which open category to show.
+		$category = $this->refused['category'] ?? ( isset( $_GET['voting_category'] ) ? sanitize_text_field( wp_unslash( $_GET['voting_category'] ) ) : '' );
+		if ( ! isset( $unvoted[ $category ] ) ) {
+			$category = (string) array_key_first( $unvoted );
+		}
+
+		if ( ! $labels ) {
+			$message .= '<p class="notice">' . esc_html__( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ) . '</p>';
+		} elseif ( ! $unvoted ) {
+			// A refused ballot was for another category, so "this category" would be the wrong one.
+			$every    = $this->refused || Ballots::takes_several_categories( $competition );
+			$message .= $this->already_voted_notice( $every ? __( 'Thank you! You\'ve voted in every open category.', 'photo-competition-manager' ) : $voter::already_cast_message() );
+		} else {
+			$message .= $this->other_categories_notice( array_diff_key( $unvoted, array( $category => '' ) ) );
+		}
+
 		ob_start();
-		$this->render_password_voting_interface( $competition, $this->refused_notice(), $settings, $form, $voter );
+		$this->render_password_voting_interface( $competition, $message, $settings, $form, $category );
 		$output = ob_get_clean();
 		return $output ? $output : '';
 	}
@@ -536,28 +690,20 @@ class Voting_Shortcode {
 	 * @return string Message to display.
 	 */
 	private function handle_token_request( object $competition, string $member_email ): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Link_Request_Form::handle() checked the nonce.
-		$category = isset( $_POST['category'] ) && is_string( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
-
 		if ( empty( $member_email ) ) {
 			return '<p class="error">' . esc_html__( 'Please enter your email address.', 'photo-competition-manager' ) . '</p>';
-		}
-
-		if ( empty( $category ) ) {
-			return '<p class="error">' . esc_html__( 'Please select a category.', 'photo-competition-manager' ) . '</p>';
 		}
 
 		// Generic success message for security (prevents email enumeration).
 		$generic_success = '<p class="success">' . esc_html__( 'If this email is registered, you will receive a voting link shortly. Please check your inbox.', 'photo-competition-manager' ) . '</p>';
 
-		// Verify category is open for voting.
-		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
-			return '<p class="error">' . esc_html__( 'Voting is not open for this category.', 'photo-competition-manager' ) . '</p>';
+		if ( empty( $this->workflow->categories_accepting_votes( $competition ) ) ) {
+			return '<p class="error">' . esc_html__( 'Voting is not open for any category.', 'photo-competition-manager' ) . '</p>';
 		}
 
 		// Find member by email silently. Anyone who can't be sent a link sees the same message.
 		$member = $this->members_repo->find_by_email( $member_email );
-		$sent   = $member ? $this->voting_links->send_requested( $competition, $member, $category, (string) get_permalink() ) : true;
+		$sent   = $member ? $this->voting_links->send_requested( $competition, $member, (string) get_permalink() ) : true;
 
 		if ( is_wp_error( $sent ) && ! Voting_Link_Service::is_refusal( $sent ) ) {
 			return '<p class="error">' . esc_html__( 'Failed to send email. Please contact the administrator.', 'photo-competition-manager' ) . '</p>';
@@ -585,21 +731,9 @@ class Voting_Shortcode {
 	 */
 	private function render_voting_interface( object $competition, string $message, ?Voter $voter, array $settings, array $submitted_votes, string $token_string, array $view ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
-		$categories    = Competition_Settings::get_categories( $settings );
-
-		// Filter to only show categories where voting is open.
-		$open_categories   = $this->workflow->categories_accepting_votes( $competition );
-		$voting_categories = array_filter(
-			$categories,
-			function ( $cat ) use ( $open_categories ) {
-				return in_array( $cat['slug'], $open_categories, true );
-			}
-		);
-
-		// Get score matrix, UI type, and image click setting.
-		$score_matrix        = $voting_config['score_matrix'];
-		$click_image_to_zoom = $voting_config['click_image_to_zoom'] ?? false;
-		$voting_ui_type      = Competition_Settings::get_voting_ui_type( $settings );
+		$labels        = Competition_Settings::category_labels( $settings );
+		$score_matrix  = $voting_config['score_matrix'];
+		$message       = ( $view['progress'] ?? '' ) . $message;
 
 		?>
 		<div class="photo-comp-voting">
@@ -609,7 +743,7 @@ class Voting_Shortcode {
 				<?php echo wp_kses_post( $message ); ?>
 			<?php endif; ?>
 
-			<?php if ( empty( $voting_categories ) && $view['check_open'] ) : ?>
+			<?php if ( empty( $this->workflow->categories_accepting_votes( $competition ) ) && $view['check_open'] ) : ?>
 				<p class="notice"><?php esc_html_e( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ); ?></p>
 				<p>
 					<button type="button" class="button photo-comp-redirect-btn" data-redirect-url="<?php echo esc_url( $token_string ? add_query_arg( 'token', rawurlencode( $token_string ), get_permalink() ) : get_permalink() ); ?>">
@@ -622,9 +756,9 @@ class Voting_Shortcode {
 			<?php if ( ! $voter ) : ?>
 				<!-- Token request form -->
 				<div class="token-request-section">
-					<p><?php esc_html_e( 'To vote, please enter your registered email address and select a category. We will send you a secure voting link.', 'photo-competition-manager' ); ?></p>
+					<p><?php esc_html_e( 'To vote, please enter your registered email address. We will send you a secure voting link for each category open for voting.', 'photo-competition-manager' ); ?></p>
 
-					<form method="post" class="voting-token-request-form">
+					<form method="post" class="photo-comp-form voting-token-request-form">
 						<?php $this->link_form()->nonce_field(); ?>
 
 						<p>
@@ -643,24 +777,8 @@ class Voting_Shortcode {
 						</p>
 
 						<p>
-							<label for="category">
-								<?php esc_html_e( 'Category:', 'photo-competition-manager' ); ?>
-								<span class="required">*</span>
-							</label>
-							<select id="category" name="category" required>
-								<option value=""><?php esc_html_e( '-- Select Category --', 'photo-competition-manager' ); ?></option>
-								<?php foreach ( $voting_categories as $cat ) : ?>
-									<option value="<?php echo esc_attr( $cat['slug'] ); ?>"<?php selected( $this->link_form()->refill( 'category' ), $cat['slug'] ); ?>>
-										<?php echo esc_html( $cat['label'] ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-							<small><?php esc_html_e( 'You can only vote in one category at a time.', 'photo-competition-manager' ); ?></small>
-						</p>
-
-						<p>
 							<button type="submit" name="photo_competition_request_voting_token" class="button">
-								<?php esc_html_e( 'Send Voting Link', 'photo-competition-manager' ); ?>
+								<?php esc_html_e( 'Send Voting Links', 'photo-competition-manager' ); ?>
 							</button>
 						</p>
 					</form>
@@ -685,7 +803,7 @@ class Voting_Shortcode {
 				}
 
 				// Get category label.
-				$category_label = array_column( $categories, 'label', 'slug' )[ $category ] ?? $category;
+				$category_label = $labels[ $category ] ?? $category;
 
 				$images = $this->workflow->in_run( $competition, $category );
 
@@ -734,6 +852,7 @@ class Voting_Shortcode {
 					);
 				?>
 					</p>
+					<?php $this->render_gallery_instructions( $competition ); ?>
 					<p><strong><?php echo esc_html( $view['instructions_rule'] ); ?></strong></p>
 					<?php if ( $view['anonymity_notice'] ) : ?>
 					<p class="anonymity-notice" style="color: #666; font-style: italic;">
@@ -743,53 +862,13 @@ class Voting_Shortcode {
 				</div>
 
 				<!-- Voting form -->
-				<form method="post" class="voting-form" id="voting-form">
+				<form method="post" class="voting-form<?php echo $this->is_gallery( $competition ) ? ' voting-gallery' : ''; ?>" id="voting-form">
 					<?php wp_nonce_field( $view['nonce_action'], 'photo_competition_vote_nonce' ); ?>
 					<?php if ( $view['post_category'] ) : ?>
 						<input type="hidden" name="category" value="<?php echo esc_attr( $category ); ?>" />
 					<?php endif; ?>
 
-					<div class="images-grid">
-						<?php foreach ( $images as $image ) : ?>
-							<?php
-							$urls      = $this->entries->public_urls( $competition, $image );
-							$image_url = $urls['full'];
-							$thumb_url = $urls['thumb'] ? $urls['thumb'] : $urls['full'];
-							?>
-							<div class="voting-image-item" data-image-id="<?php echo esc_attr( $image->id ); ?>">
-								<div class="image-wrapper">
-									<?php if ( '' !== $image_url ) : ?>
-										<?php
-										// translators: %d: image random number.
-										$alt = sprintf( __( 'Image %d', 'photo-competition-manager' ), $image->random_number );
-										?>
-										<?php if ( $click_image_to_zoom ) : ?>
-											<a href="<?php echo esc_url( $image_url ); ?>" target="_blank" rel="noopener noreferrer" class="image-link">
-												<img src="<?php echo esc_url( $thumb_url ); ?>" alt="<?php echo esc_attr( $alt ); ?>" loading="lazy" />
-											</a>
-										<?php else : ?>
-											<img src="<?php echo esc_url( $thumb_url ); ?>" alt="<?php echo esc_attr( $alt ); ?>" loading="lazy" />
-										<?php endif; ?>
-									<?php else : ?>
-										<div class="image-unavailable"><?php esc_html_e( 'Image unavailable', 'photo-competition-manager' ); ?></div>
-									<?php endif; ?>
-									<div class="image-number">#<?php echo esc_html( $image->random_number ); ?></div>
-								</div>
-							<?php
-							$selected_score = (string) ( $submitted_votes[ $image->id ] ?? '' );
-							$field_name     = 'votes[' . $image->id . ']';
-							$control_id     = 'vote_' . $image->id;
-							$this->render_vote_selector_control(
-								$field_name,
-								$control_id,
-								$score_matrix,
-								$voting_ui_type,
-								$selected_score
-							);
-							?>
-							</div>
-						<?php endforeach; ?>
-					</div>
+					<?php $this->render_images_grid( $competition, $images, $submitted_votes, 'vote_', $settings ); ?>
 
 					<?php if ( ! empty( $view['ask_password'] ) ) : ?>
 						<p class="voting-password">
@@ -807,6 +886,96 @@ class Voting_Shortcode {
 				</form>
 
 			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Whether the ballot is a voting gallery, whose images open full screen:
+	 * for voters who go through them at their own pace, not with the slideshow.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition object.
+	 * @return bool
+	 */
+	private function is_gallery( object $competition ): bool {
+		return Ballots::is_judged( $competition ) || Ballots::takes_several_categories( $competition );
+	}
+
+	/**
+	 * Tell the voter how to use the voting gallery, if the ballot is one.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object $competition Competition object.
+	 * @return void
+	 */
+	private function render_gallery_instructions( object $competition ): void {
+		if ( ! $this->is_gallery( $competition ) ) {
+			return;
+		}
+
+		echo '<p>' . esc_html__( 'Select an image to see it full screen and score it there. Move between images with the arrow keys, a swipe or the buttons.', 'photo-competition-manager' ) . '</p>';
+	}
+
+	/**
+	 * Render a ballot's images, each with its number and score picker.
+	 *
+	 * The voting gallery's script relies on this markup.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param object            $competition       Competition object.
+	 * @param array             $images            The category's images.
+	 * @param array<int,string> $scores            Image ID => score already picked.
+	 * @param string            $control_id_prefix Start of each picker's ID, unique to the ballot.
+	 * @param array             $settings          Competition settings.
+	 * @return void
+	 */
+	private function render_images_grid( object $competition, array $images, array $scores, string $control_id_prefix, array $settings ): void {
+		$voting_config      = Competition_Settings::get_voting_config( $settings );
+		$voting_ui_type     = Competition_Settings::get_voting_ui_type( $settings );
+		$link_to_full_image = $this->is_gallery( $competition ) || ! empty( $voting_config['click_image_to_zoom'] );
+
+		?>
+		<div class="images-grid">
+			<?php foreach ( $images as $image ) : ?>
+				<?php
+				$urls      = $this->entries->public_urls( $competition, $image );
+				$image_url = $urls['full'];
+				$thumb_url = $urls['thumb'] ? $urls['thumb'] : $urls['full'];
+				?>
+				<div class="voting-image-item" data-image-id="<?php echo esc_attr( $image->id ); ?>">
+					<div class="image-wrapper">
+						<?php if ( '' !== $image_url ) : ?>
+							<?php
+							// translators: %d: image random number.
+							$alt = sprintf( __( 'Image %d', 'photo-competition-manager' ), $image->random_number );
+							?>
+							<?php if ( $link_to_full_image ) : ?>
+								<a href="<?php echo esc_url( $image_url ); ?>" target="_blank" rel="noopener noreferrer" class="image-link">
+									<img src="<?php echo esc_url( $thumb_url ); ?>" alt="<?php echo esc_attr( $alt ); ?>" loading="lazy" />
+								</a>
+							<?php else : ?>
+								<img src="<?php echo esc_url( $thumb_url ); ?>" alt="<?php echo esc_attr( $alt ); ?>" loading="lazy" />
+							<?php endif; ?>
+						<?php else : ?>
+							<div class="image-unavailable"><?php esc_html_e( 'Image unavailable', 'photo-competition-manager' ); ?></div>
+						<?php endif; ?>
+						<div class="image-number">#<?php echo esc_html( $image->random_number ); ?></div>
+					</div>
+					<?php
+					$this->render_vote_selector_control(
+						'votes[' . $image->id . ']',
+						$control_id_prefix . $image->id,
+						$voting_config['score_matrix'],
+						$voting_ui_type,
+						(string) ( $scores[ $image->id ] ?? '' )
+					);
+					?>
+				</div>
+			<?php endforeach; ?>
 		</div>
 		<?php
 	}
@@ -871,32 +1040,19 @@ class Voting_Shortcode {
 	/**
 	 * Render voting interface for password-based voting.
 	 *
-	 * @param object           $competition Competition object.
-	 * @param string           $message     Message to display.
-	 * @param array            $settings    Competition settings.
-	 * @param array            $form        The form as the voter filled it in or this device remembers it: name, password, category and scores.
-	 * @param Named_Voter|null $voter       The voter, if their name and password check out.
+	 * @param object $competition   Competition object.
+	 * @param string $message       Message to display.
+	 * @param array  $settings      Competition settings.
+	 * @param array  $form          The form as the voter filled it in or this device remembers it: name, password, category and scores.
+	 * @param string $category_slug The category to vote in, or '' when there's none left.
 	 * @return void
 	 */
-	private function render_password_voting_interface( object $competition, string $message, array $settings, array $form, ?Named_Voter $voter ): void {
+	private function render_password_voting_interface( object $competition, string $message, array $settings, array $form, string $category_slug ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
-		$categories    = Competition_Settings::get_categories( $settings );
 
-		// Filter to only show categories where voting is open.
-		$open_categories   = $this->workflow->categories_accepting_votes( $competition );
-		$voting_categories = array_filter(
-			$categories,
-			function ( $cat ) use ( $open_categories ) {
-				return in_array( $cat['slug'], $open_categories, true );
-			}
-		);
-
-		// Get score matrix and image click setting.
-		$score_matrix        = $voting_config['score_matrix'];
-		$voting_password     = $voting_config['password'] ?? '';
-		$password_enabled    = '' !== $voting_password;
-		$click_image_to_zoom = $voting_config['click_image_to_zoom'] ?? false;
-		$voting_ui_type      = Competition_Settings::get_voting_ui_type( $settings );
+		$score_matrix     = $voting_config['score_matrix'];
+		$voting_password  = $voting_config['password'] ?? '';
+		$password_enabled = '' !== $voting_password;
 
 		?>
 		<div class="photo-comp-voting">
@@ -906,61 +1062,42 @@ class Voting_Shortcode {
 				<?php echo wp_kses_post( $message ); ?>
 			<?php endif; ?>
 
-			<?php if ( empty( $voting_categories ) ) : ?>
-				<p class="notice"><?php esc_html_e( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ); ?></p>
+			<?php if ( '' === $category_slug ) : ?>
 				<p>
 					<button type="button" class="button photo-comp-redirect-btn" data-redirect-url="<?php echo esc_url( get_permalink() ); ?>">
 						<?php esc_html_e( 'Check If Voting Is Open', 'photo-competition-manager' ); ?>
 					</button>
 				</p>
+		</div>
 				<?php return; ?>
 			<?php endif; ?>
 
-			<!-- Voting form -->
-			<div class="password-voting-section">
-				<?php foreach ( $voting_categories as $category_data ) : ?>
+			<?php
+			$images         = $this->workflow->in_run( $competition, $category_slug );
+			$category_votes = $form['category'] === $category_slug ? $form['scores'] : array();
+			?>
+
+			<h3><?php echo esc_html( Competition_Settings::category_labels( $settings )[ $category_slug ] ); ?></h3>
+
+			<!-- Voting instructions -->
+			<div class="voting-instructions">
+				<p>
 					<?php
-					$category_slug = $category_data['slug'];
-					$images        = $this->workflow->in_run( $competition, $category_slug );
-
-					if ( empty( $images ) ) {
-						continue;
-					}
-
-					if ( $voter && $this->ballots->has_cast( $competition, $category_slug, $voter ) ) {
-						echo '<div class="voting-category-section voting-category-complete">';
-						echo '<h3>' . esc_html( $category_data['label'] ) . '</h3>';
-						echo wp_kses_post( $this->already_voted_notice( $voter::already_cast_message() ) );
-						echo '<p><button type="button" class="button photo-comp-redirect-btn" data-redirect-url="' . esc_url( get_permalink() ) . '">' . esc_html__( 'Check If Voting Is Open', 'photo-competition-manager' ) . '</button></p>';
-						echo '</div>';
-						continue;
-					}
-
-					$category_votes = $form['category'] === $category_slug ? $form['scores'] : array();
+					echo esc_html(
+						sprintf(
+							/* translators: %d: number of scoring options */
+							_n(
+								'Assign points to each image using the controls below. You have %d score option available.',
+								'Assign points to each image using the controls below. You have %d score options available.',
+								count( $score_matrix ),
+								'photo-competition-manager'
+							),
+							count( $score_matrix )
+						)
+					);
 					?>
-
-					<div class="voting-category-section">
-						<h3><?php echo esc_html( $category_data['label'] ); ?></h3>
-
-						<!-- Voting instructions -->
-						<div class="voting-instructions">
-							<p>
-					<?php
-						echo esc_html(
-							sprintf(
-								/* translators: %d: number of scoring options */
-								_n(
-									'Assign points to each image using the controls below. You have %d score option available.',
-									'Assign points to each image using the controls below. You have %d score options available.',
-									count( $score_matrix ),
-									'photo-competition-manager'
-								),
-								count( $score_matrix )
-							)
-						);
-					?>
-							</p>
-							<p>
+				</p>
+				<p>
 					<?php
 					$score_labels = array_map( 'number_format_i18n', $score_matrix );
 					echo esc_html(
@@ -975,99 +1112,54 @@ class Voting_Shortcode {
 				<p>
 					<?php esc_html_e( 'You can assign the same score to multiple images.', 'photo-competition-manager' ); ?>
 				</p>
+				<?php $this->render_gallery_instructions( $competition ); ?>
 				<p><strong><?php esc_html_e( 'You must vote for all images to submit your votes.', 'photo-competition-manager' ); ?></strong></p>
 			</div>
 
-						<!-- Voting form -->
-						<form method="post" class="voting-form">
-							<?php wp_nonce_field( 'photo_competition_vote', 'photo_competition_vote_nonce' ); ?>
-							<input type="hidden" name="category" value="<?php echo esc_attr( $category_slug ); ?>" />
+			<!-- Voting form -->
+			<form method="post" class="voting-form<?php echo $this->is_gallery( $competition ) ? ' voting-gallery' : ''; ?>">
+				<?php wp_nonce_field( 'photo_competition_vote', 'photo_competition_vote_nonce' ); ?>
+				<input type="hidden" name="category" value="<?php echo esc_attr( $category_slug ); ?>" />
 
-							<p>
-								<label for="voter_name_<?php echo esc_attr( $category_slug ); ?>">
-									<?php esc_html_e( 'Your Name:', 'photo-competition-manager' ); ?>
-									<span class="required">*</span>
-								</label>
-								<input
-									type="text"
-									id="voter_name_<?php echo esc_attr( $category_slug ); ?>"
-									name="voter_name"
-									value="<?php echo esc_attr( $form['name'] ); ?>"
-									required
-								/>
-							</p>
+				<p>
+					<label for="voter_name">
+						<?php esc_html_e( 'Your Name:', 'photo-competition-manager' ); ?>
+						<span class="required">*</span>
+					</label>
+					<input
+						type="text"
+						id="voter_name"
+						name="voter_name"
+						value="<?php echo esc_attr( $form['name'] ); ?>"
+						required
+					/>
+				</p>
 
-							<?php if ( $password_enabled ) : ?>
-								<p>
-									<label for="voting_password_<?php echo esc_attr( $category_slug ); ?>">
-										<?php esc_html_e( 'Voting Password:', 'photo-competition-manager' ); ?>
-										<span class="required">*</span>
-									</label>
-									<input
-										type="text"
-										id="voting_password_<?php echo esc_attr( $category_slug ); ?>"
-										name="voting_password"
-										value="<?php echo esc_attr( $form['password'] ); ?>"
-										required
-									/>
-									<small><?php esc_html_e( 'Password is not case-sensitive', 'photo-competition-manager' ); ?></small>
-								</p>
-							<?php endif; ?>
+				<?php if ( $password_enabled ) : ?>
+					<p>
+						<label for="voting_password">
+							<?php esc_html_e( 'Voting Password:', 'photo-competition-manager' ); ?>
+							<span class="required">*</span>
+						</label>
+						<input
+							type="text"
+							id="voting_password"
+							name="voting_password"
+							value="<?php echo esc_attr( $form['password'] ); ?>"
+							required
+						/>
+						<small><?php esc_html_e( 'Password is not case-sensitive', 'photo-competition-manager' ); ?></small>
+					</p>
+				<?php endif; ?>
 
-							<div class="images-grid">
-								<?php foreach ( $images as $image ) : ?>
-									<?php
-									$urls      = $this->entries->public_urls( $competition, $image );
-									$image_url = $urls['full'];
-									$thumb_url = $urls['thumb'] ? $urls['thumb'] : $urls['full'];
-									?>
-									<div class="voting-image-item" data-image-id="<?php echo esc_attr( $image->id ); ?>">
-										<div class="image-wrapper">
-											<?php if ( '' !== $image_url ) : ?>
-												<?php
-												// translators: %d: image random number.
-												$alt = sprintf( __( 'Image %d', 'photo-competition-manager' ), $image->random_number );
-												?>
-												<?php if ( $click_image_to_zoom ) : ?>
-													<a href="<?php echo esc_url( $image_url ); ?>" target="_blank" rel="noopener noreferrer" class="image-link">
-														<img src="<?php echo esc_url( $thumb_url ); ?>" alt="<?php echo esc_attr( $alt ); ?>" loading="lazy" />
-													</a>
-												<?php else : ?>
-													<img src="<?php echo esc_url( $thumb_url ); ?>" alt="<?php echo esc_attr( $alt ); ?>" loading="lazy" />
-												<?php endif; ?>
-											<?php else : ?>
-												<div class="image-unavailable"><?php esc_html_e( 'Image unavailable', 'photo-competition-manager' ); ?></div>
-											<?php endif; ?>
-											<div class="image-number">#<?php echo esc_html( $image->random_number ); ?></div>
-										</div>
-									<?php
-									$selected_score = (string) ( $category_votes[ $image->id ] ?? '' );
-									$field_name     = 'votes[' . $image->id . ']';
-									$control_id     = 'vote_' . $category_slug . '_' . $image->id;
-									$this->render_vote_selector_control(
-										$field_name,
-										$control_id,
-										$score_matrix,
-										$voting_ui_type,
-										$selected_score
-									);
-									?>
-							</div>
-						<?php endforeach; ?>
-					</div>
+				<?php $this->render_images_grid( $competition, $images, $category_votes, 'vote_', $settings ); ?>
 
-							<div class="voting-submit">
-								<button type="submit" name="photo_competition_vote" class="button button-primary button-large">
-									<?php esc_html_e( 'Submit Votes', 'photo-competition-manager' ); ?>
-								</button>
-							</div>
-						</form>
-
-						<hr />
-					</div>
-				<?php endforeach; ?>
-
-			</div>
+				<div class="voting-submit">
+					<button type="submit" name="photo_competition_vote" class="button button-primary button-large">
+						<?php esc_html_e( 'Submit Votes', 'photo-competition-manager' ); ?>
+					</button>
+				</div>
+			</form>
 		</div>
 		<?php
 	}

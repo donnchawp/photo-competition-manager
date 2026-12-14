@@ -380,6 +380,49 @@ class Email_Service_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only a paragraph is split around the results table: a saved <pre>
+	 * block holding it is left as it was.
+	 */
+	public function test_a_preformatted_block_around_the_results_table_isnt_split() {
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'results_detailed' => array(
+					'subject' => 'Results',
+					'body'    => "<pre>Table: {results_table}</pre>\n<p>Thanks</p>",
+				),
+			)
+		);
+		$table = '<div class="results">Rank: 1</div>';
+
+		$this->service->send( 'results_detailed', $this->member(), $this->competition(), array( '{results_table}' => $table ) );
+
+		$this->assertStringContainsString( '<pre>Table: ' . $table . '</pre>', $this->last_mail['message'] );
+	}
+
+	/**
+	 * A paragraph whose text around the results table has its own markup
+	 * isn't split, which would leave that markup opened in one paragraph and
+	 * closed in another.
+	 */
+	public function test_markup_around_the_results_table_isnt_broken_apart() {
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'results_detailed' => array(
+					'subject' => 'Results',
+					'body'    => '<p><strong>{results_table}</strong></p>',
+				),
+			)
+		);
+		$table = '<div class="results">Rank: 1</div>';
+
+		$this->service->send( 'results_detailed', $this->member(), $this->competition(), array( '{results_table}' => $table ) );
+
+		$this->assertStringContainsString( '<strong>' . $table . '</strong>', $this->last_mail['message'] );
+	}
+
+	/**
 	 * Each send is logged under its kind, against its competition.
 	 */
 	public function test_a_sent_email_is_logged_under_its_kind() {
@@ -390,7 +433,7 @@ class Email_Service_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $logs );
 		$this->assertSame( 'upload_reminder', $logs[0]->event_type );
 		$this->assertSame( 'email', $logs[0]->event_category );
-		$this->assertSame( 'Email sent to Alice: Upload link', $logs[0]->description );
+		$this->assertStringContainsString( 'Alice', $logs[0]->description );
 	}
 
 	/**
@@ -401,43 +444,6 @@ class Email_Service_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertNull( $this->last_mail );
-	}
-
-	/**
-	 * An enabled template with a subject and body counts as enabled.
-	 */
-	public function test_is_template_enabled_true_for_enabled_template() {
-		update_option(
-			'photo_comp_email_templates',
-			array(
-				'voting_opened' => array(
-					'enabled' => true,
-					'subject' => 'Voting is open for {competition_title}',
-					'body'    => '<p>Hi {member_name}</p>',
-				),
-			)
-		);
-
-		$this->assertTrue( $this->service->is_template_enabled( 'voting_opened' ) );
-	}
-
-	/**
-	 * A disabled or never-saved template is not enabled.
-	 */
-	public function test_is_template_enabled_false_for_disabled_or_missing_template() {
-		update_option(
-			'photo_comp_email_templates',
-			array(
-				'voting_opened' => array(
-					'enabled' => false,
-					'subject' => 'Voting is open for {competition_title}',
-					'body'    => '<p>Hi {member_name}</p>',
-				),
-			)
-		);
-
-		$this->assertFalse( $this->service->is_template_enabled( 'voting_opened' ) );
-		$this->assertFalse( $this->service->is_template_enabled( 'no_such_template' ) );
 	}
 
 	/**

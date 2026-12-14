@@ -9,19 +9,24 @@ namespace PhotoCompetitionManager\Frontend;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Service\Announcements;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Registration;
+use PhotoCompetitionManager\Service\Unsubscribe_Link;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Support\Link_Request_Form;
 
 use function PhotoCompetitionManager\Support\format_site_date;
+use function PhotoCompetitionManager\Support\utc_time;
 
 /**
  * Shortcode [competition_registration]. Lists every competition open for
- * registration, each with its own form. The emailed link brings the person
- * back here to confirm, with a button: mail scanners open links, so only a
- * POST confirms. The rules are Registration's.
+ * registration, each with a form asking only for an email address. The
+ * emailed link brings the person back here to finish signing up: a member
+ * checks their name, a new address gives a name and grade. Mail scanners
+ * open links, so only a POST enters anyone. The rules are Registration's.
  *
  * @since 0.6.0
  */
@@ -30,7 +35,7 @@ class Registration_Shortcode {
 	const SHORTCODE = 'competition_registration';
 
 	/**
-	 * The confirm button's name, and its nonce action.
+	 * The emailed link's page's button name, and its nonce action.
 	 */
 	const CONFIRM = 'photo_comp_registration_confirm';
 
@@ -138,19 +143,18 @@ class Registration_Shortcode {
 	private function register_from_post( string $email, string $page_url ): string {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Link_Request_Form::handle() checked the nonce.
 		$competition_id = isset( $_POST['competition_id'] ) ? absint( $_POST['competition_id'] ) : 0;
-		$name           = isset( $_POST['registration_name'] ) && is_string( $_POST['registration_name'] ) ? sanitize_text_field( wp_unslash( $_POST['registration_name'] ) ) : '';
-		$grade          = isset( $_POST['registration_grade'] ) && is_string( $_POST['registration_grade'] ) ? sanitize_title( wp_unslash( $_POST['registration_grade'] ) ) : '';
+		$opt_out        = ! empty( $_POST['stop_announcements'] );
 		$honeypot       = isset( $_POST[ self::HONEYPOT ] ) && is_string( $_POST[ self::HONEYPOT ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ self::HONEYPOT ] ) ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
-		$sent = '<p class="success">' . esc_html__( "Thanks. Check your email: we've sent a link to confirm your registration. You aren't registered until you use it, and it works for 7 days.", 'photo-competition-manager' ) . '</p>';
+		$sent = '<p class="success">' . esc_html__( "Check your email. We've sent you a link to finish signing up.", 'photo-competition-manager' ) . '</p>';
 
 		// A bot filled in the field people can't see: tell it what a person is told.
 		if ( '' !== $honeypot ) {
 			return $sent;
 		}
 
-		$result = $this->registration()->request( $competition_id, $name, $email, $grade, $page_url );
+		$result = $this->registration()->request( $competition_id, $email, $page_url, $opt_out );
 		if ( true === $result ) {
 			return $sent;
 		}
@@ -161,7 +165,7 @@ class Registration_Shortcode {
 	}
 
 	/**
-	 * Show the confirm button for a link, why confirming wouldn't enter anyone, or the outcome once it's pressed.
+	 * Show the form to finish signing up from a link, why it wouldn't enter anyone, or the outcome once it's submitted.
 	 *
 	 * @param string $key Key from the link.
 	 * @return bool False when the page should list the competitions too: the link isn't valid, or it was refused.
@@ -170,53 +174,113 @@ class Registration_Shortcode {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- This is the nonce check.
 		$pressed = isset( $_POST[ self::CONFIRM ] );
 		$nonce   = isset( $_POST['photo_comp_registration_nonce'] ) && is_string( $_POST['photo_comp_registration_nonce'] ) ? sanitize_key( wp_unslash( $_POST['photo_comp_registration_nonce'] ) ) : '';
+		$posted  = array(
+			'name'  => isset( $_POST['registration_name'] ) && is_string( $_POST['registration_name'] ) ? sanitize_text_field( wp_unslash( $_POST['registration_name'] ) ) : '',
+			'grade' => isset( $_POST['registration_grade'] ) && is_string( $_POST['registration_grade'] ) ? sanitize_title( wp_unslash( $_POST['registration_grade'] ) ) : '',
+		);
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
+		$error = '';
 		if ( $pressed && false !== wp_verify_nonce( $nonce, self::CONFIRM ) ) {
-			$outcome = $this->registration()->confirm( $key );
-			$this->render_outcome( $outcome );
-
-			return $this->ends_here( $outcome );
+			$outcome = $this->registration()->confirm( $key, $posted['name'], $posted['grade'] );
+			if ( 'invalid_input' !== $outcome['status'] ) {
+				$this->render_outcome( $outcome );
+				return $this->ends_here( $outcome );
+			}
+			$error = $outcome['message'];
+		} elseif ( $pressed ) {
+			$error = __( 'This form has expired. Please press the button again.', 'photo-competition-manager' );
 		}
 
 		$registration = $this->registration()->pending( $key );
 		if ( ! $registration ) {
-			echo '<p class="notice">' . esc_html__( 'This link has expired or has already been used. Register again below to get a new one.', 'photo-competition-manager' ) . '</p>';
+			echo '<p class="notice">' . esc_html__( 'This link has expired or has already been used. Sign up again below to get a new one.', 'photo-competition-manager' ) . '</p>';
 			return false;
 		}
 
-		// Shown in place of the button, and the link isn't used up, so it works once an admin fixes the reason.
+		// Shown in place of the form, and the link isn't used up, so it works once an admin fixes the reason.
 		$blocked = $this->registration()->wont_enter( $registration );
 		if ( null !== $blocked ) {
 			$this->render_outcome( $blocked );
+			if ( 'already_entrant' === $blocked['status'] && $registration->stop_announcements ) {
+				$this->render_stop_link( $registration->member );
+			}
 			return $this->ends_here( $blocked );
 		}
 
-		if ( $pressed ) {
-			echo '<p class="error">' . esc_html__( 'This form has expired. Please press Confirm again.', 'photo-competition-manager' ) . '</p>';
+		if ( '' !== $error ) {
+			echo '<p class="error">' . esc_html( $error ) . '</p>';
 		}
 
-		echo '<form method="post" class="photo-comp-registration-confirm">';
-		wp_nonce_field( self::CONFIRM, 'photo_comp_registration_nonce' );
-		echo '<p>' . esc_html(
-			sprintf(
-				/* translators: 1: Competition title, 2: Name typed into the registration form, 3: Email address */
-				__( 'Confirm your registration for %1$s as %2$s (%3$s).', 'photo-competition-manager' ),
-				( new Competition_Labels() )->title_for_everyone( $registration->competition ),
-				$registration->name,
-				$registration->email
-			)
-		) . '</p>';
-		echo '<p><button type="submit" name="' . esc_attr( self::CONFIRM ) . '" value="1" class="button">' . esc_html__( 'Confirm', 'photo-competition-manager' ) . '</button></p>';
-		echo '</form>';
+		$this->render_finish_form( $registration, $pressed ? $posted : null );
 
 		return true;
 	}
 
 	/**
+	 * The form on the emailed link's page. A member checks their name and
+	 * sees their grade, which only an admin changes; a new address gives a
+	 * name and grade.
+	 *
+	 * @param object                                  $registration Registration row from pending().
+	 * @param array{name: string, grade: string}|null $posted       What was submitted, to fill back in, or null.
+	 * @return void
+	 */
+	private function render_finish_form( object $registration, ?array $posted ): void {
+		$competition = $registration->competition;
+		$member      = $registration->member;
+		$labels      = new Competition_Labels();
+		$title       = $labels->title_for_everyone( $competition );
+		$interclub   = Competition_Settings::is_interclub( $competition );
+		// A registration made before the email was asked for first holds a name and grade.
+		$name  = null !== $posted ? $posted['name'] : ( $member ? (string) $member->name : (string) $registration->name );
+		$grade = null !== $posted ? $posted['grade'] : (string) $registration->grade;
+		/* translators: %s: Competition title */
+		$button = $member ? sprintf( __( 'Sign me up for %s', 'photo-competition-manager' ), $title ) : __( 'Sign up', 'photo-competition-manager' );
+		?>
+		<form method="post" class="photo-comp-form photo-comp-registration-confirm">
+			<?php wp_nonce_field( self::CONFIRM, 'photo_comp_registration_nonce' ); ?>
+			<p>
+				<?php
+				/* translators: 1: Competition title, 2: Email address */
+				echo esc_html( sprintf( __( 'Finish signing up for %1$s with %2$s.', 'photo-competition-manager' ), $title, $registration->email ) );
+				?>
+			</p>
+			<p>
+				<label for="photo-comp-registration-name"><?php echo $interclub ? esc_html__( "Club's name", 'photo-competition-manager' ) : esc_html__( 'Your name', 'photo-competition-manager' ); ?></label>
+				<input type="text" id="photo-comp-registration-name" name="registration_name" maxlength="<?php echo esc_attr( (string) Members_Repository::NAME_MAX_LENGTH ); ?>" value="<?php echo esc_attr( $name ); ?>" required />
+			</p>
+			<?php if ( $member ) : ?>
+				<p class="photo-comp-registration-grade">
+					<?php
+					/* translators: %s: Grade name */
+					echo esc_html( sprintf( __( 'Grade: %s', 'photo-competition-manager' ), $labels->grade_label( $competition, (string) $member->grade ) ) );
+					?>
+					<br />
+					<?php esc_html_e( 'If your grade is wrong, ask the competition organiser to change it.', 'photo-competition-manager' ); ?>
+				</p>
+			<?php else : ?>
+				<p>
+					<label for="photo-comp-registration-grade"><?php esc_html_e( 'Grade', 'photo-competition-manager' ); ?></label>
+					<select id="photo-comp-registration-grade" name="registration_grade" required>
+						<option value=""><?php esc_html_e( 'Choose a grade', 'photo-competition-manager' ); ?></option>
+						<?php foreach ( $this->registration()->grade_choices( $competition ) as $slug => $label ) : ?>
+							<option value="<?php echo esc_attr( $slug ); ?>"<?php selected( $grade, $slug ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</p>
+			<?php endif; ?>
+			<p>
+				<button type="submit" name="<?php echo esc_attr( self::CONFIRM ); ?>" value="1" class="button"><?php echo esc_html( $button ); ?></button>
+			</p>
+		</form>
+		<?php
+	}
+
+	/**
 	 * Whether the page stops at an outcome. After a refusal or a dead link
 	 * it lists the competitions too, since the reason often says to
-	 * register again.
+	 * sign up again.
 	 *
 	 * @param array{status: string, message: string} $outcome Outcome.
 	 * @return bool
@@ -237,6 +301,23 @@ class Registration_Shortcode {
 			'already_entrant' => 'notice',
 		);
 		echo '<p class="' . esc_attr( $classes[ $outcome['status'] ] ?? 'error' ) . '">' . esc_html( $outcome['message'] ) . '</p>';
+	}
+
+	/**
+	 * The link to stop announcements, for an entrant who ticked the opt-out
+	 * box. They have nothing to finish, so the tick isn't applied, and opening
+	 * the emailed link must not change anything.
+	 *
+	 * @param object $member Member row.
+	 * @return void
+	 */
+	private function render_stop_link( object $member ): void {
+		if ( ( new Announcements() )->stopped( $member ) ) {
+			return;
+		}
+
+		echo '<p>' . esc_html__( 'You asked not to be emailed about future competitions. Use this link to stop those emails:', 'photo-competition-manager' )
+			. ' <a href="' . esc_url( ( new Unsubscribe_Link() )->url( $member ) ) . '">' . esc_html__( 'Stop emails about future competitions', 'photo-competition-manager' ) . '</a></p>';
 	}
 
 	/**
@@ -265,11 +346,18 @@ class Registration_Shortcode {
 			?>
 			<section class="photo-comp-registration-competition">
 				<h3><?php echo esc_html( $labels->title_for_everyone( $competition ) ); ?></h3>
-				<?php if ( ! empty( $competition->open_date ) ) : ?>
+				<?php if ( ! empty( $competition->open_date ) && $competition->open_date > utc_time() ) : ?>
 					<p class="photo-comp-registration-dates">
 						<?php
 						/* translators: %s: Date uploads open */
-						echo esc_html( sprintf( __( 'Opens %s', 'photo-competition-manager' ), format_site_date( $competition->open_date ) ) );
+						echo esc_html( sprintf( __( 'Uploads open on %s', 'photo-competition-manager' ), format_site_date( $competition->open_date ) ) );
+						?>
+					</p>
+				<?php elseif ( ! empty( $competition->close_date ) ) : ?>
+					<p class="photo-comp-registration-dates">
+						<?php
+						/* translators: %s: Date uploads close */
+						echo esc_html( sprintf( __( 'Uploads are open and close on %s', 'photo-competition-manager' ), format_site_date( $competition->close_date ) ) );
 						?>
 					</p>
 				<?php endif; ?>
@@ -281,35 +369,29 @@ class Registration_Shortcode {
 						?>
 					</p>
 				<?php endif; ?>
-				<form method="post" class="photo-comp-registration-form">
+				<form method="post" class="photo-comp-form photo-comp-registration-form">
 					<?php $this->form->nonce_field(); ?>
 					<input type="hidden" name="competition_id" value="<?php echo esc_attr( (string) $id ); ?>" />
-					<p>
-						<label for="photo-comp-registration-name-<?php echo esc_attr( (string) $id ); ?>"><?php echo $interclub ? esc_html__( "Club's name", 'photo-competition-manager' ) : esc_html__( 'Your name', 'photo-competition-manager' ); ?></label>
-						<input type="text" id="photo-comp-registration-name-<?php echo esc_attr( (string) $id ); ?>" name="registration_name" maxlength="191" value="<?php echo esc_attr( $value( 'registration_name' ) ); ?>" required />
-					</p>
 					<?php if ( $interclub ) : ?>
-						<p class="photo-comp-registration-club-email"><?php esc_html_e( "Use an address only the club uses. An address you already use to enter competitions yourself can't also be your club's.", 'photo-competition-manager' ); ?></p>
+						<p class="notice photo-comp-registration-club-email"><?php esc_html_e( "Use an address only the club uses. An address you already use to enter competitions yourself can't also be your club's.", 'photo-competition-manager' ); ?></p>
 					<?php endif; ?>
 					<p>
 						<label for="photo-comp-registration-email-<?php echo esc_attr( (string) $id ); ?>"><?php echo $interclub ? esc_html__( "Club's email address", 'photo-competition-manager' ) : esc_html__( 'Your email address', 'photo-competition-manager' ); ?></label>
-						<input type="email" id="photo-comp-registration-email-<?php echo esc_attr( (string) $id ); ?>" name="member_email" value="<?php echo esc_attr( $value( 'member_email' ) ); ?>" required />
+						<input type="email" id="photo-comp-registration-email-<?php echo esc_attr( (string) $id ); ?>" name="member_email" value="<?php echo esc_attr( $value( 'member_email' ) ); ?>" aria-describedby="photo-comp-registration-email-help-<?php echo esc_attr( (string) $id ); ?>" required />
+						<small id="photo-comp-registration-email-help-<?php echo esc_attr( (string) $id ); ?>"><?php echo esc_html( Announcements::sign_up_notice() ); ?></small>
 					</p>
 					<p>
-						<label for="photo-comp-registration-grade-<?php echo esc_attr( (string) $id ); ?>"><?php esc_html_e( 'Grade', 'photo-competition-manager' ); ?></label>
-						<select id="photo-comp-registration-grade-<?php echo esc_attr( (string) $id ); ?>" name="registration_grade" required>
-							<option value=""><?php esc_html_e( 'Choose a grade', 'photo-competition-manager' ); ?></option>
-							<?php foreach ( $this->registration()->grade_choices( $competition ) as $slug => $label ) : ?>
-								<option value="<?php echo esc_attr( $slug ); ?>"<?php selected( $value( 'registration_grade' ), $slug ); ?>><?php echo esc_html( $label ); ?></option>
-							<?php endforeach; ?>
-						</select>
+						<label class="photo-comp-checkbox">
+							<input type="checkbox" name="stop_announcements" value="1"<?php checked( '' !== $value( 'stop_announcements' ) ); ?> />
+							<span><?php esc_html_e( "Don't email me about future competitions", 'photo-competition-manager' ); ?></span>
+						</label>
 					</p>
 					<p class="photo-comp-registration-hp" aria-hidden="true" style="position: absolute; left: -9999px;">
 						<label for="photo-comp-registration-hp-<?php echo esc_attr( (string) $id ); ?>"><?php esc_html_e( 'Leave this empty', 'photo-competition-manager' ); ?></label>
 						<input type="text" id="photo-comp-registration-hp-<?php echo esc_attr( (string) $id ); ?>" name="<?php echo esc_attr( self::HONEYPOT ); ?>" value="" tabindex="-1" autocomplete="off" />
 					</p>
 					<p>
-						<button type="submit" name="photo_comp_register" value="1" class="button"><?php esc_html_e( 'Register', 'photo-competition-manager' ); ?></button>
+						<button type="submit" name="photo_comp_register" value="1" class="button"><?php esc_html_e( 'Sign up', 'photo-competition-manager' ); ?></button>
 					</p>
 				</form>
 			</section>

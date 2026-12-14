@@ -1,5 +1,8 @@
 /**
  * Frontend styles for Photo Competitions Manager plugin.
+ *
+ * A box with a light background sets its text colour too. Otherwise it takes
+ * the theme's, which on a dark theme is light text on a light box.
  */
 
 .photo-comp-upload {
@@ -9,6 +12,7 @@
 	background: #f9f9f9;
 	border: 1px solid #ddd;
 	border-radius: 4px;
+	color: #333;
 }
 
 .photo-comp-upload h2 {
@@ -23,23 +27,29 @@
 	padding-bottom: 0.5em;
 }
 
-.competition-upload-form p {
+.competition-upload-form p,
+.photo-comp-form p {
 	margin-bottom: 1.5em;
 }
 
-.competition-upload-form label {
+.competition-upload-form label,
+.photo-comp-form label {
 	display: block;
 	font-weight: 600;
 	margin-bottom: 0.5em;
 	color: #333;
 }
 
-.competition-upload-form .required {
+.competition-upload-form .required,
+.photo-comp-form .required {
 	color: #d63638;
 }
 
 .competition-upload-form input[type="email"],
-.competition-upload-form select {
+.competition-upload-form select,
+.photo-comp-form input[type="email"],
+.photo-comp-form input[type="text"],
+.photo-comp-form select {
 	width: 100%;
 	max-width: 500px;
 	padding: 0.5em;
@@ -53,14 +63,16 @@
 	margin-top: 0.5em;
 }
 
-.competition-upload-form small {
+.competition-upload-form small,
+.photo-comp-form small {
 	display: block;
 	margin-top: 0.5em;
 	color: #666;
 	font-size: 0.9em;
 }
 
-.competition-upload-form .button {
+.competition-upload-form .button,
+.photo-comp-form .button {
 	padding: 0.75em 1.5em;
 	background: #2271b1;
 	color: #fff;
@@ -71,8 +83,125 @@
 	transition: background 0.2s;
 }
 
-.competition-upload-form .button:hover {
+.competition-upload-form .button:hover,
+.photo-comp-form .button:hover {
 	background: #135e96;
+}
+
+/*
+ * The public forms that take an email address or finish signing up share the
+ * image upload form's look above, with fields and buttons big enough to tap.
+ */
+.photo-comp-form input[type="email"],
+.photo-comp-form input[type="text"],
+.photo-comp-form select,
+.photo-comp-form .button {
+	box-sizing: border-box;
+	min-height: 44px;
+}
+
+.photo-comp-form input[type="email"],
+.photo-comp-form input[type="text"],
+.photo-comp-form select {
+	background: #fff;
+	border-color: #757575;
+	color: #333;
+}
+
+.photo-comp-form input:focus-visible,
+.photo-comp-form select:focus-visible,
+.photo-comp-form .button:focus-visible {
+	outline: 2px solid #135e96;
+	outline-offset: 2px;
+}
+
+.photo-comp-form .required {
+	color: #b32d2e;
+}
+
+/* A checkbox sits beside its text, and the whole line can be tapped. */
+.photo-comp-form .photo-comp-checkbox {
+	display: flex;
+	align-items: center;
+	gap: 0.6em;
+	min-height: 44px;
+	margin-bottom: 0;
+	font-weight: 400;
+	cursor: pointer;
+}
+
+.photo-comp-form .photo-comp-checkbox input[type="checkbox"] {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+}
+
+/* A long email address wraps instead of sticking out of its box on a phone. */
+.photo-comp-form {
+	overflow-wrap: anywhere;
+}
+
+.photo-comp-form p:first-of-type {
+	margin-top: 0;
+}
+
+.photo-comp-form p:last-child {
+	margin-bottom: 0;
+}
+
+/* Sign-up page: a box for each competition, and one for the form the emailed link opens. The unsubscribe page is one box. */
+.photo-comp-registration-competition,
+.photo-comp-registration-confirm,
+.photo-comp-member-link-form,
+.photo-comp-unsubscribe {
+	box-sizing: border-box;
+	margin: 0 0 2em;
+	padding: 2em;
+	background: #f9f9f9;
+	border: 1px solid #ddd;
+	border-radius: 4px;
+	color: #333;
+}
+
+.photo-comp-registration-competition h3 {
+	margin: 0 0 0.4em;
+	color: #333;
+	font-size: 1.5em;
+	font-weight: 600;
+}
+
+.photo-comp-registration-dates,
+.photo-comp-registration-fee {
+	margin: 0 0 0.25em;
+	font-weight: 600;
+}
+
+.photo-comp-registration-competition form {
+	margin-top: 1.5em;
+}
+
+@media (max-width: 768px) {
+	.photo-comp-registration-competition,
+	.photo-comp-registration-confirm,
+	.photo-comp-member-link-form,
+	.photo-comp-unsubscribe {
+		padding: 1.25em;
+	}
+}
+
+/* The unsubscribe page has no theme around it. */
+.photo-comp-unsubscribe-page {
+	max-width: 600px;
+	margin: 2em auto;
+	padding: 0 1em;
+	font-family: system-ui, sans-serif;
+	line-height: 1.5;
+}
+
+.photo-comp-unsubscribe h1 {
+	font-size: 1.5em;
+	overflow-wrap: anywhere;
 }
 
 .member-info {
@@ -183,6 +312,7 @@
 	background: #f9f9f9;
 	border: 1px solid #ddd;
 	border-radius: 4px;
+	color: #333;
 }
 
 @media (max-width: 768px) {
@@ -235,6 +365,13 @@
 	background: #fff8e5;
 	border-left: 4px solid #dba617;
 	color: #8a6d3b;
+}
+
+/* Themes colour links for their own background, which may not show up on this one. */
+.photo-comp-voting .notice a,
+.photo-comp-voting .notice a:hover {
+	color: inherit;
+	text-decoration: underline;
 }
 
 /* Category Selector */
@@ -539,6 +676,7 @@
 	background: #f9f9f9;
 	border: 1px solid #ddd;
 	border-radius: 4px;
+	color: #333;
 	box-sizing: border-box;
 }
 
@@ -617,7 +755,8 @@
 	border-bottom: 1px solid #ddd;
 }
 
-.results-table th {
+/* "table" keeps this ahead of a theme's own table headings. */
+.results-table table th {
 	background: #f5f5f5;
 	font-weight: 600;
 	color: #333;
@@ -675,6 +814,11 @@
 	font-size: 1.1em;
 	color: #00a32a;
 	text-align: center;
+}
+
+.results-table .photo-comp-award {
+	display: inline-block;
+	font-size: 0.75em;
 }
 
 /* Top 3 Podium */
@@ -857,7 +1001,10 @@
 	}
 
 	.competition-upload-form input[type="email"],
-	.competition-upload-form select {
+	.competition-upload-form select,
+	.photo-comp-form input[type="email"],
+	.photo-comp-form input[type="text"],
+	.photo-comp-form select {
 		max-width: 100%;
 	}
 
@@ -1098,6 +1245,7 @@
 	padding: 1em;
 	background: #f6f7f7;
 	border-radius: 4px;
+	color: #333;
 }
 
 .photo-comp-visibility-choice {

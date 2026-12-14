@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Admin\Traits\Form_Rendering;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Service\Announcements;
 use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Competition_Entry;
@@ -117,7 +118,7 @@ class Members_Controller {
 
 		wp_enqueue_script(
 			'photo-comp-members-admin',
-			PHOTO_COMPETITION_MANAGER_URL . 'assets/build/admin/members-admin.js',
+			PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-members.js',
 			array(),
 			PHOTO_COMPETITION_MANAGER_VERSION,
 			true
@@ -158,21 +159,18 @@ class Members_Controller {
 			$action = sanitize_key( wp_unslash( $_GET['action'] ) );
 		}
 
-		// Per-member "Send Voting Link", for a member whose link didn't arrive.
+		// Per-member "Send Voting Links", for a member whose link didn't arrive.
 		if ( 'send_member_voting_link' === $action ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below.
 			$member_id = isset( $_GET['member'] ) ? absint( wp_unslash( $_GET['member'] ) ) : 0;
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below.
 			$competition_id = isset( $_GET['competition'] ) ? absint( wp_unslash( $_GET['competition'] ) ) : 0;
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified below.
-			$category = isset( $_GET['category'] ) ? sanitize_text_field( wp_unslash( $_GET['category'] ) ) : '';
-
-			check_admin_referer( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id . '_' . $category );
+			check_admin_referer( 'photo_competition_send_member_voting_link_' . $member_id . '_' . $competition_id );
 
 			$competition = $this->competitions->find( $competition_id );
 			$member      = $this->members->find( $member_id );
 			$result      = $competition && $member
-				? ( new Voting_Link_Service( $this->competitions, $this->members ) )->send_from_admin( $competition, $member, $category )
+				? ( new Voting_Link_Service( $this->competitions, $this->members ) )->send_from_admin( $competition, $member, $this->workflow->categories_accepting_votes( $competition ) )
 				: new \WP_Error( 'invalid_params', __( 'Invalid member or competition.', 'photo-competition-manager' ) );
 
 			if ( is_wp_error( $result ) ) {
@@ -360,13 +358,21 @@ class Members_Controller {
 			if ( Competition_Archive::settings()['enabled'] ) {
 				$this->members->set_images_public( $member_id, isset( $_POST['member_images_public'] ) );
 			}
-
-			add_settings_error(
-				'photo_competition_members',
-				'member_updated',
-				__( 'Member updated successfully.', 'photo-competition-manager' ),
-				'updated'
-			);
+			if ( ! ( new Announcements() )->set( $this->members->find( $member_id ), isset( $_POST['member_announcements_on'] ) ) ) {
+				add_settings_error(
+					'photo_competition_members',
+					'announcements_not_saved',
+					__( "The member's newsletter choice couldn't be saved. Their other details were saved. Please try again.", 'photo-competition-manager' ),
+					'error'
+				);
+			} else {
+				add_settings_error(
+					'photo_competition_members',
+					'member_updated',
+					__( 'Member updated successfully.', 'photo-competition-manager' ),
+					'updated'
+				);
+			}
 
 			$this->redirect_with_settings_errors( $this->members_url() );
 		}
@@ -687,12 +693,18 @@ class Members_Controller {
 			$type_filter = '';
 		}
 
-		$all_members = $this->members->all( 10000, false );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading filter input for list table.
+		$only_stopped = isset( $_GET['announcements'] ) && 'stopped' === $_GET['announcements'];
+
+		// The edit form doesn't show the list.
+		$all_members   = 'edit' === $member_action ? array() : $this->members->all( 10000, false );
+		$announcements = new Announcements();
+		$announcements->prime( $all_members );
 
 		// Apply filters.
 		$members = array_filter(
 			$all_members,
-			function ( $member ) use ( $search, $status_filter, $grade_filter, $type_filter ) {
+			function ( $member ) use ( $search, $status_filter, $grade_filter, $type_filter, $only_stopped, $announcements ) {
 				// Search filter (name or email).
 				if ( ! empty( $search ) ) {
 					$search_lower = strtolower( $search );
@@ -726,6 +738,11 @@ class Members_Controller {
 					}
 				}
 
+				// Announcements filter.
+				if ( $only_stopped && ! $announcements->stopped( $member ) ) {
+					return false;
+				}
+
 				return true;
 			}
 		);
@@ -754,10 +771,10 @@ class Members_Controller {
 		if ( 'edit' !== $member_action ) {
 			// Display filter form.
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			echo $this->render_filters( $search, $status_filter, $grade_filter, $grade_options, $type_options, $type_filter );
+			echo $this->render_filters( $search, $status_filter, $grade_filter, $grade_options, $type_options, $type_filter, $only_stopped );
 
 			if ( empty( $members ) ) {
-				$has_filters = ! empty( $search ) || ! empty( $status_filter ) || ! empty( $grade_filter ) || '' !== $type_filter;
+				$has_filters = ! empty( $search ) || ! empty( $status_filter ) || ! empty( $grade_filter ) || '' !== $type_filter || $only_stopped;
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 				echo $this->render_template( 'admin/members/empty-state.php', array( 'has_filters' => $has_filters ) );
 			} else {
@@ -862,9 +879,10 @@ class Members_Controller {
 	 * @param  array<string,string> $grade_options Grade slug => label options.
 	 * @param  array<int,string>    $type_options  Type ID => name; empty unless the club has several types.
 	 * @param  string               $type_filter   Current type filter: a type ID, "none" or "".
+	 * @param  bool                 $only_stopped  Whether only members who stopped announcements are listed.
 	 * @return string
 	 */
-	private function render_filters( string $search, string $status_filter, string $grade_filter, array $grade_options, array $type_options, string $type_filter ): string {
+	private function render_filters( string $search, string $status_filter, string $grade_filter, array $grade_options, array $type_options, string $type_filter, bool $only_stopped ): string {
 		return $this->render_template(
 			'admin/members/filters.php',
 			array(
@@ -874,6 +892,7 @@ class Members_Controller {
 				'grade_options' => $grade_options,
 				'type_options'  => $type_options,
 				'type_filter'   => $type_filter,
+				'only_stopped'  => $only_stopped,
 			)
 		);
 	}
@@ -895,13 +914,14 @@ class Members_Controller {
 		// Only members who may enter get an upload link to copy or send.
 		$may_enter = $active_competition ? ( new Competition_Entry( $this->competitions, $this->members ) )->eligible_member_ids( $active_competition ) : array();
 
-		// While the current competition's category takes votes by emailed links, a member
-		// can be sent a new link. The voting page serves only the current competition.
+		// While the current competition's categories take votes by emailed links, a member
+		// can be sent new links. The voting page serves only the current competition.
 		$current         = $this->competitions->find_current_active();
-		$voting_category = $current ? ( $this->workflow->categories_accepting_votes( $current )[0] ?? '' ) : '';
-		$voting_link_ids = $voting_category ? array_flip( wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $current, $voting_category ), 'id' ) ) : array();
+		$open            = $current ? $this->workflow->categories_accepting_votes( $current ) : array();
+		$voting_link_ids = $open ? array_flip( wp_list_pluck( ( new Voting_Link_Service( $this->competitions, $this->members ) )->members_to_send( $current, $open ), 'id' ) ) : array();
 
-		$rows = array();
+		$announcements = new Announcements();
+		$rows          = array();
 
 		foreach ( $members as $member ) {
 			$voting_link_url = '';
@@ -913,11 +933,10 @@ class Members_Controller {
 							'action'      => 'send_member_voting_link',
 							'member'      => (int) $member->id,
 							'competition' => (int) $current->id,
-							'category'    => $voting_category,
 						),
 						admin_url( 'admin.php' )
 					),
-					'photo_competition_send_member_voting_link_' . (int) $member->id . '_' . (int) $current->id . '_' . $voting_category
+					'photo_competition_send_member_voting_link_' . (int) $member->id . '_' . (int) $current->id
 				);
 			}
 
@@ -981,6 +1000,7 @@ class Members_Controller {
 				'upload_url'      => $upload_url,
 				'voting_link_url' => $voting_link_url,
 				'type_label'      => $type_options[ (int) $member->type_id ] ?? '',
+				'stopped'         => $announcements->stopped( $member ),
 			);
 		}
 
@@ -1088,13 +1108,15 @@ class Members_Controller {
 		return $this->render_template(
 			'admin/members/edit-form.php',
 			array(
-				'member'        => $member,
-				'grade_options' => Competition_Settings::grade_labels(),
-				'grade_notes'   => $this->grade_mapping_notes(),
-				'members_url'   => $this->members_url(),
-				'type_options'  => $type_options,
-				'member_type'   => null === $member->type_id ? null : (int) $member->type_id,
-				'archive_on'    => Competition_Archive::settings()['enabled'],
+				'member'         => $member,
+				'grade_options'  => Competition_Settings::grade_labels(),
+				'grade_notes'    => $this->grade_mapping_notes(),
+				'members_url'    => $this->members_url(),
+				'type_options'   => $type_options,
+				'member_type'    => null === $member->type_id ? null : (int) $member->type_id,
+				'archive_on'     => Competition_Archive::settings()['enabled'],
+				'stopped'        => ( new Announcements() )->stopped( $member ),
+				'newsletter_url' => Announcements_Controller::url(),
 			)
 		);
 	}

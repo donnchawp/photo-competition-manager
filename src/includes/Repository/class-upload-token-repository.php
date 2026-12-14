@@ -173,28 +173,6 @@ class Upload_Token_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Clean up expired tokens.
-	 *
-	 * @return int|false Number of deleted rows or false on failure.
-	 */
-	public function cleanup_expired() {
-		global $wpdb;
-
-		if ( ! $this->table_exists() ) {
-			return false;
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		return $wpdb->query(
-			$wpdb->prepare(
-				'DELETE FROM %i WHERE expires_at < %s',
-				$this->table(),
-				utc_time()
-			)
-		);
-	}
-
-	/**
 	 * Check if member has a recent unused token for competition.
 	 *
 	 * @param int $member_id      Member ID.

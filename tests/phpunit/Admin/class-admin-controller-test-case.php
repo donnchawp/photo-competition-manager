@@ -25,6 +25,20 @@ use function PhotoCompetitionManager\Support\utc_time;
 abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 
 	/**
+	 * The page count_matching() last parsed.
+	 *
+	 * @var string|null
+	 */
+	private $parsed_html = null;
+
+	/**
+	 * XPath over $parsed_html.
+	 *
+	 * @var \DOMXPath|null
+	 */
+	private $parsed_xpath = null;
+
+	/**
 	 * Administrator user ID with the plugin capability.
 	 *
 	 * @var int
@@ -80,26 +94,53 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Set request variables across GET, POST, and REQUEST.
+	 * Set query arguments, as a link or a form's action URL sends them.
 	 *
-	 * @param array<string, mixed> $vars Variables to set.
+	 * Values are slashed, as WordPress slashes every request.
+	 *
+	 * @param array<string, mixed> $vars Query arguments.
 	 */
-	protected function set_request( array $vars ): void {
-		foreach ( $vars as $key => $value ) {
-			$_GET[ $key ]     = $value;
-			$_POST[ $key ]    = $value;
-			$_REQUEST[ $key ] = $value;
+	protected function set_query( array $vars ): void {
+		foreach ( wp_slash( $vars ) as $key => $value ) {
+			$_GET[ $key ] = $value;
 		}
+		// As PHP builds it: posted fields win over query arguments.
+		$_REQUEST = array_merge( $_GET, $_POST );
 	}
 
 	/**
-	 * Seed a valid nonce for an action into the request.
+	 * Set posted fields, as a form's body sends them.
+	 *
+	 * Values are slashed, as WordPress slashes every request.
+	 *
+	 * @param array<string, mixed> $vars Posted fields.
+	 */
+	protected function set_post( array $vars ): void {
+		foreach ( wp_slash( $vars ) as $key => $value ) {
+			$_POST[ $key ] = $value;
+		}
+		// As PHP builds it: posted fields win over query arguments.
+		$_REQUEST = array_merge( $_GET, $_POST );
+	}
+
+	/**
+	 * Seed a valid nonce into the query, as wp_nonce_url() does.
 	 *
 	 * @param string $action Nonce action.
 	 * @param string $field  Nonce field name.
 	 */
-	protected function set_nonce( string $action, string $field = '_wpnonce' ): void {
-		$this->set_request( array( $field => wp_create_nonce( $action ) ) );
+	protected function set_query_nonce( string $action, string $field = '_wpnonce' ): void {
+		$this->set_query( array( $field => wp_create_nonce( $action ) ) );
+	}
+
+	/**
+	 * Seed a valid nonce into the posted fields, as wp_nonce_field() does.
+	 *
+	 * @param string $action Nonce action.
+	 * @param string $field  Nonce field name.
+	 */
+	protected function set_post_nonce( string $action, string $field = '_wpnonce' ): void {
+		$this->set_post( array( $field => wp_create_nonce( $action ) ) );
 	}
 
 	/**
@@ -162,6 +203,29 @@ abstract class Admin_Controller_Test_Case extends WP_UnitTestCase {
 	 */
 	protected function settings_error_codes( string $group ): array {
 		return wp_list_pluck( get_settings_errors( $group ), 'code' );
+	}
+
+	/**
+	 * How many elements in some HTML match an XPath query, so a test can ask
+	 * for a field or a link without matching the markup around it.
+	 *
+	 * @param string $html  Markup.
+	 * @param string $xpath XPath query.
+	 * @return int
+	 */
+	protected function count_matching( string $html, string $xpath ): int {
+		// Tests ask several questions of one page, so parse each page once.
+		if ( $html !== $this->parsed_html ) {
+			$document = new \DOMDocument();
+			$previous = libxml_use_internal_errors( true );
+			$document->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
+			libxml_clear_errors();
+			libxml_use_internal_errors( $previous );
+			$this->parsed_html  = $html;
+			$this->parsed_xpath = new \DOMXPath( $document );
+		}
+
+		return $this->parsed_xpath->query( $xpath )->length;
 	}
 
 	/**

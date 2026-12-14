@@ -45,6 +45,8 @@ Inside the card: a 5-step workflow for the selected category.
 
 **Another category has voting open:** When switching to a category that is not the one with active voting, the workflow card renders normally (not greyed out) but step 2 (Open Voting) shows as non-actionable with the message "Close voting in [other category] first". The admin can still view completed steps and upcoming steps for context.
 
+A competition that lets several categories take votes at once (0.7.0) has no category tabs. Its members vote from home, so there's no slideshow for the room before or during voting, and the page shows one list of steps for the whole competition: **Open Voting** opens every category with entries not yet voted on; **Close Voting** lists each category, with the voting dot on those taking votes, and closes them all; **Critique** has a Start Critique and a Done button for each category, used in any order. Categories without entries are named as left out. Reset applies to every category, with the choice to clear all votes. Once every category is critiqued, the All Categories Complete card shows as usual.
+
 **Single category:** When only one category has images, skip the `nav-tab-wrapper` entirely. Render the category label and image count as a heading inside the postbox instead.
 
 #### 3. Quick Actions

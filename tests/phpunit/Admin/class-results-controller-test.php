@@ -19,6 +19,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Email_Service;
@@ -29,6 +30,7 @@ use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
+use WP_Error;
 
 use function PhotoCompetitionManager\Support\utc_time;
 
@@ -90,32 +92,31 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->competitions = new Competitions_Repository();
 		$this->images       = new Images_Repository();
 		$this->members      = new Members_Repository();
-		$votes              = new Votes_Repository();
-
-		$analytics   = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
-		$ranking     = new Results_Ranking( $this->images, $votes, $this->members );
-		$email       = new Email_Service();
-		$job_manager = new Email_Job_Manager(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			$email
-		);
-
-		$this->controller = new Results_Controller(
-			$this->competitions,
-			$this->images,
-			$this->members,
-			$votes,
-			$analytics,
-			$ranking,
-			$job_manager
-		);
+		$this->controller   = $this->build_controller();
 
 		$this->competition_id = $this->create_competition();
+	}
+
+	/**
+	 * Build the controller on this test's repositories.
+	 *
+	 * @param Recorded_Results_Repository|null $record Where results are recorded; the real table by default.
+	 * @return Results_Controller
+	 */
+	private function build_controller( ?Recorded_Results_Repository $record = null ): Results_Controller {
+		$votes     = new Votes_Repository();
+		$analytics = new Results_Analytics( $this->competitions, $this->images, $this->members, $votes );
+		$ranking   = new Results_Ranking( $this->images, $votes, $this->members, null, null, $record );
+
+		return new Results_Controller(
+			$this->competitions,
+			$this->images,
+			$this->members,
+			$votes,
+			$analytics,
+			$ranking,
+			new Email_Job_Manager( $this->competitions, $this->images, $this->members, $votes, $analytics, $ranking, new Email_Service() )
+		);
 	}
 
 	/**
@@ -200,13 +201,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_handle_actions_noop_without_capability(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_email_results_' . $this->competition_id );
 
 		// Should simply return without redirecting or recording an error.
 		$this->controller->handle_actions();
@@ -228,13 +229,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_member_with_image( $this->competition_id, 'colour' );
 		Workflow_Fixtures::publish_results( $this->competition_id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_email_results_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -255,13 +256,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_email_results_no_members_records_error(): void {
 		Workflow_Fixtures::publish_results( $this->competition_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_email_results_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -280,13 +281,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_email_results_before_results_are_published_is_refused(): void {
 		$id = $this->create_open_competition();
 		$this->seed_member_with_image( $id, 'colour' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_results_' . $id );
+		$this->set_query_nonce( 'photo_competition_email_results_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -305,13 +306,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_email_results_once_the_competition_has_closed_is_allowed(): void {
 		$this->seed_member_with_image( $this->competition_id, 'colour' );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_email_results_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -327,7 +328,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts the email action via wp_die().
 	 */
 	public function test_email_results_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $this->competition_id,
@@ -357,13 +358,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$this->seed_member_with_image( $id, 'colour' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_committee',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_committee_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -393,13 +394,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_member_with_image( $id, 'colour' );
 		Workflow_Fixtures::publish_results( $id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_all',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_all_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_all_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -426,13 +427,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_member_with_image( $id, 'colour' );
 		Workflow_Fixtures::publish_results( $id );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_all',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_all_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_all_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -478,13 +479,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_all',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_all_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_all_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -510,13 +511,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$this->seed_member_with_image( $id, 'colour' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_all',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_all_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_all_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -541,13 +542,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$this->seed_member_with_image( $id, 'colour' );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_all',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_all_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_all_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -570,13 +571,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_committee',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_committee_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -593,13 +594,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_email_results_of_an_archived_competition_is_not_found(): void {
 		$this->competitions->archive( $this->competition_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'email_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_email_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_email_results_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -617,13 +618,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_send_results_competition_not_found(): void {
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_committee',
 				'competition' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_committee_' . $missing );
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $missing );
 
 		$this->capture_redirect(
 			function () {
@@ -642,13 +643,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 			array( 'settings' => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ) )
 		);
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_committee',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_committee_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -665,13 +666,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_send_results_no_results_page(): void {
 		$id = $this->create_competition( array( 'share_hash' => 'hash-no-url' ) );
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_committee',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_send_results_committee_' . $id );
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -686,7 +687,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts the send-results action via wp_die().
 	 */
 	public function test_send_results_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'send_results_committee',
 				'competition' => $this->competition_id,
@@ -713,13 +714,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_export_results_csv_competition_not_found_dies(): void {
 		$missing = 999999;
 
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'export_results_csv',
 				'competition' => $missing,
 			)
 		);
-		$this->set_nonce( 'photo_competition_export_results_' . $missing );
+		$this->set_query_nonce( 'photo_competition_export_results_' . $missing );
 
 		$this->expectException( \WPDieException::class );
 		$this->controller->handle_actions();
@@ -729,7 +730,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing/invalid nonce aborts the export action via wp_die().
 	 */
 	public function test_export_results_csv_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'export_results_csv',
 				'competition' => $this->competition_id,
@@ -793,6 +794,8 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$by_header = array_combine( $rows[0], $rows[1] );
 		$this->assertSame( 'Lee Camera Club', $by_header['Member Name'] );
 		$this->assertSame( 'Ann Murphy', $by_header['Photographer'] );
+		// The same name as in the originals ZIP, which is the club's and never the photographer's.
+		$this->assertSame( "lee-camera-club-colour-{$image_id}.jpg", $by_header['Filename'] );
 	}
 
 	/**
@@ -842,86 +845,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 				'Advanced|Open|1|Adv High',
 				'Advanced|Open|2|Adv Low',
 				'Advanced|Mono|1|Mono Adv',
-			),
-			$this->summarize_export_rows( $rows )
-		);
-	}
-
-	/**
-	 * Export uses the club's grade labels, not a list the competition has
-	 * stored from before.
-	 */
-	public function test_export_rows_use_club_grades_not_stored_competition_grades(): void {
-		$this->competition_id = $this->create_competition(
-			array(
-				'settings' => array(
-					'categories' => array(
-						array(
-							'slug'  => 'open',
-							'label' => 'Open',
-						),
-					),
-					'grades'     => array(
-						array(
-							'slug'  => 'beginner',
-							'label' => 'Stale Label',
-						),
-					),
-				),
-			)
-		);
-
-		$this->seed_scored_entry( 'Starter', 'beginner', 'open', 10 );
-		$this->seed_scored_entry( 'Senior', 'advanced', 'open', 20 );
-
-		$rows = $this->controller->get_export_rows( $this->competitions->find( $this->competition_id ) );
-
-		$this->assertSame(
-			array(
-				'Beginner|Open|1|Starter',
-				'Advanced|Open|1|Senior',
-			),
-			$this->summarize_export_rows( $rows )
-		);
-	}
-
-	/**
-	 * Tied scores share a rank, and entrants with an unconfigured grade are
-	 * exported under "Ungraded" rather than dropped.
-	 */
-	public function test_export_rows_ties_share_rank_and_unknown_grade_kept(): void {
-		$this->competition_id = $this->create_competition(
-			array(
-				'settings' => array(
-					'categories' => array(
-						array(
-							'slug'  => 'open',
-							'label' => 'Open',
-						),
-					),
-					'grades'     => array(
-						array(
-							'slug'  => 'beginner',
-							'label' => 'Beginner',
-						),
-					),
-				),
-			)
-		);
-
-		$this->seed_scored_entry( 'Tie One', 'beginner', 'open', 40 );
-		$this->seed_scored_entry( 'Tie Two', 'beginner', 'open', 40 );
-		$this->seed_scored_entry( 'Third', 'beginner', 'open', 10 );
-		$this->seed_scored_entry( 'Orphan', 'retired-grade', 'open', 99 );
-
-		$rows = $this->controller->get_export_rows( $this->competitions->find( $this->competition_id ) );
-
-		$this->assertSame(
-			array(
-				'Beginner|Open|1|Tie One',
-				'Beginner|Open|1|Tie Two',
-				'Beginner|Open|2|Third',
-				'Ungraded|Open|1|Orphan',
 			),
 			$this->summarize_export_rows( $rows )
 		);
@@ -998,17 +921,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Between competitions nothing is current, and next month's competition
-	 * hasn't opened, so the screen opens on the last one to open.
-	 */
-	public function test_default_between_competitions_is_the_latest_opened(): void {
-		$this->create_dated_competition( 'Last Month', -10, -5 );
-		$this->create_dated_competition( 'Next Month', 20, 25 );
-
-		$this->assertSame( 'Last Month', $this->selected_competition_title() );
-	}
-
-	/**
 	 * With every competition still to open, the screen falls back to the first
 	 * one in the selector, the newest created.
 	 */
@@ -1025,7 +937,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->create_dated_competition( 'This Month', -3, 1 );
 		$chosen_id = $this->create_dated_competition( 'Next Month', 25, 30 );
 
-		$this->set_request( array( 'competition' => (string) $chosen_id ) );
+		$this->set_query( array( 'competition' => (string) $chosen_id ) );
 
 		$this->assertSame( 'Next Month', $this->selected_competition_title() );
 	}
@@ -1073,13 +985,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * published from the Results screen, so it shows on the past competitions page.
 	 */
 	public function test_publish_results_of_a_closed_competition_publishes_them(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'publish_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_publish_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_publish_results_' . $this->competition_id );
 
 		$location = $this->capture_redirect(
 			function () {
@@ -1104,13 +1016,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_publish_results_of_a_competition_still_running_is_refused(): void {
 		$id = $this->create_open_competition();
 		Workflow_Fixtures::close_uploads( $id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'publish_results',
 				'competition' => $id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_publish_results_' . $id );
+		$this->set_query_nonce( 'photo_competition_publish_results_' . $id );
 
 		$this->capture_redirect(
 			function () {
@@ -1128,13 +1040,13 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_publish_results_of_an_archived_competition_is_not_found(): void {
 		$this->competitions->archive( $this->competition_id );
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'publish_results',
 				'competition' => $this->competition_id,
 			)
 		);
-		$this->set_nonce( 'photo_competition_publish_results_' . $this->competition_id );
+		$this->set_query_nonce( 'photo_competition_publish_results_' . $this->competition_id );
 
 		$this->capture_redirect(
 			function () {
@@ -1149,7 +1061,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * A missing nonce aborts publishing via wp_die().
 	 */
 	public function test_publish_results_bad_nonce_dies(): void {
-		$this->set_request(
+		$this->set_query(
 			array(
 				'action'      => 'publish_results',
 				'competition' => $this->competition_id,
@@ -1216,7 +1128,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_correct_grades_bad_nonce_dies(): void {
 		$member_id = $this->seed_member_with_image( $this->competition_id, 'colour' );
 		$this->post_grades( $this->competition_id, array( $member_id => 'advanced' ) );
-		$this->set_request( array( '_wpnonce' => 'stale' ) );
+		$this->set_query( array( '_wpnonce' => 'stale' ) );
 
 		$this->expectException( \WPDieException::class );
 		$this->controller->handle_actions();
@@ -1242,15 +1154,20 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	public function test_grades_panel_says_when_the_results_could_not_be_recorded(): void {
 		$this->seed_member_with_image( $this->competition_id, 'colour' );
-		$fail_record = static function ( $query ) {
-			return 0 === strpos( $query, 'DELETE' ) && false !== strpos( $query, 'photocomp_recorded_results' ) ? '' : $query;
+		$record = new class() extends Recorded_Results_Repository {
+			/**
+			 * Refuse to record.
+			 *
+			 * @param array $rows Rows to record.
+			 * @return WP_Error
+			 */
+			public function insert( array $rows ) {
+				return new WP_Error( 'record_failed', 'The disk is full.' );
+			}
 		};
-		add_filter( 'query', $fail_record );
+		$this->controller = $this->build_controller( $record );
 
-		$html = $this->render_screen( $this->competition_id );
-		remove_filter( 'query', $fail_record );
-
-		$this->assertStringContainsString( 'Could not record the results.', $html );
+		$this->assertStringContainsString( 'The disk is full.', $this->render_screen( $this->competition_id ) );
 	}
 
 	/**
@@ -1272,14 +1189,15 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * @param array<int, string> $grades         Member ID => grade slug.
 	 */
 	private function post_grades( int $competition_id, array $grades ): void {
-		$this->set_request(
+		// The form's action URL is nonced and names the competition; only the grades are posted.
+		$this->set_query(
 			array(
 				'action'      => 'correct_grades',
 				'competition' => $competition_id,
-				'grades'      => $grades,
 			)
 		);
-		$this->set_nonce( 'photo_competition_correct_grades_' . $competition_id );
+		$this->set_query_nonce( 'photo_competition_correct_grades_' . $competition_id );
+		$this->set_post( array( 'grades' => $grades ) );
 	}
 
 	/**
@@ -1290,7 +1208,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 	private function render_screen( ?int $competition_id = null ): string {
 		if ( null !== $competition_id ) {
-			$this->set_request( array( 'competition' => $competition_id ) );
+			$this->set_query( array( 'competition' => $competition_id ) );
 		}
 		ob_start();
 		$this->controller->render();

@@ -8,14 +8,16 @@
 namespace PhotoCompetitionManager\Tests\Frontend;
 
 use PhotoCompetitionManager\Frontend\Image_Permalink;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Service\Entries;
-use PhotoCompetitionManager\Support\Image_Processor;
 use WP_UnitTestCase;
 
 class Image_Permalink_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	/**
 	 * @var int
@@ -26,13 +28,6 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private $entry_id;
-
-	/**
-	 * Files written by a test.
-	 *
-	 * @var string[]
-	 */
-	private $written_files = array();
 
 	public function setUp(): void {
 		parent::setUp();
@@ -55,7 +50,7 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->entry_id = (int) ( new Images_Repository() )->create(
+		$this->entry_id = ( new Images_Repository() )->create(
 			array(
 				'competition_id' => $this->competition_id,
 				'member_id'      => 1,
@@ -63,21 +58,14 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 				'filename'       => 'jane-murphy-colour.jpg',
 			)
 		);
+		$this->assertIsInt( $this->entry_id, 'The entry was not created.' );
 
-		$folder = wp_upload_dir()['basedir'] . '/competitions/permalink-comp/colour';
-		wp_mkdir_p( $folder );
-		foreach ( array( 'jane-murphy-colour.jpg', Image_Processor::get_thumbnail_filename( 'jane-murphy-colour.jpg' ) ) as $filename ) {
-			$this->written_files[] = $folder . '/' . $filename;
-			file_put_contents( $folder . '/' . $filename, 'img' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		}
+		$this->write_entry_files( $this->entry_id );
 	}
 
 	public function tearDown(): void {
+		$this->remove_entry_files();
 		parent::tearDown();
-
-		foreach ( $this->written_files as $file ) {
-			wp_delete_file( $file );
-		}
 	}
 
 	public function test_public_urls_use_entry_id_not_filename(): void {
@@ -105,26 +93,8 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'v', $thumb );
 	}
 
-	public function test_the_query_form_is_served_through_the_registered_query_vars(): void {
-		$vars = ( new Image_Permalink() )->add_query_vars( array() );
-
-		$this->assertContains( Image_Permalink::QUERY_VAR, $vars );
-		$this->assertContains( Image_Permalink::SIZE_QUERY_VAR, $vars );
-	}
-
-	/**
-	 * The rule is added on every init, so a flush after the upgrade step keeps it in the stored rules.
-	 */
-	public function test_the_rewrite_rule_is_registered_on_init_and_the_template_redirect_serves(): void {
-		$permalink = new Image_Permalink();
-		$permalink->register();
-
-		$this->assertNotFalse( has_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) ) );
-		$this->assertNotFalse( has_action( 'template_redirect', array( $permalink, 'maybe_serve' ) ) );
-	}
-
 	public function test_public_urls_are_empty_when_the_file_is_missing(): void {
-		wp_delete_file( $this->written_files[1] );
+		wp_delete_file( $this->entry_path( $this->entry_id, true ) );
 
 		$urls = ( new Entries() )->public_urls( ( new Competitions_Repository() )->find( $this->competition_id ), ( new Images_Repository() )->find( $this->entry_id ) );
 
@@ -135,33 +105,44 @@ class Image_Permalink_Test extends WP_UnitTestCase {
 	public function test_resolve_finds_the_full_image_and_the_thumbnail(): void {
 		$permalink = new Image_Permalink();
 
-		$this->assertSame( $this->written_files[0], $permalink->resolve( $this->entry_id, '' ) );
-		$this->assertSame( $this->written_files[1], $permalink->resolve( $this->entry_id, 'thumb' ) );
+		$this->assertSame( $this->entry_path( $this->entry_id ), $permalink->resolve( $this->entry_id, '' ) );
+		$this->assertSame( $this->entry_path( $this->entry_id, true ), $permalink->resolve( $this->entry_id, 'thumb' ) );
 	}
 
-	public function test_serve_404s_unknown_entry(): void {
+	/**
+	 * These three cover what resolve() refuses, which serve() then 404s.
+	 *
+	 * Accepted gap: the status_header( 404 ) in serve() isn't tested, because
+	 * serve() exits. A missing 404 would show a broken image, not leak one.
+	 */
+	public function test_an_unknown_entry_has_no_file_to_serve(): void {
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id + 1000, '' ) );
 	}
 
-	public function test_serve_404s_deleted_competition(): void {
+	public function test_an_entry_in_a_deleted_competition_has_no_file_to_serve(): void {
 		$this->assertTrue( ( new Competitions_Repository() )->archive( $this->competition_id ) );
 
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id, '' ) );
 	}
 
-	public function test_serve_404s_missing_file(): void {
-		wp_delete_file( $this->written_files[0] );
+	public function test_an_entry_whose_file_is_missing_has_no_file_to_serve(): void {
+		wp_delete_file( $this->entry_path( $this->entry_id ) );
 
 		$this->assertNull( ( new Image_Permalink() )->resolve( $this->entry_id, '' ) );
 	}
 
-	public function test_the_rewrite_rule_maps_the_permalink_to_query_vars(): void {
+	public function test_the_permalink_is_routed_to_the_entry_and_size(): void {
+		// The plugin the test suite loaded has hooked it already.
+		remove_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) );
+		( new Image_Permalink() )->register();
 		Image_Permalink::add_rewrite_rule();
-		global $wp_rewrite;
-		$extra = $wp_rewrite->extra_rules_top;
-		$rule  = '^photocomp-image/([0-9]+)(?:/(thumb))?/?$';
-		$this->assertArrayHasKey( $rule, $extra );
-		$this->assertSame( 1, preg_match( '#' . $rule . '#', 'photocomp-image/12/thumb/', $m ) );
-		$this->assertSame( array( '12', 'thumb' ), array_slice( $m, 1 ) );
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$this->assertNotFalse( has_action( 'init', array( Image_Permalink::class, 'add_rewrite_rule' ) ), 'register() must add the rule on init, or the next flush drops it.' );
+
+		$this->go_to( home_url( '/photocomp-image/12/thumb/' ) );
+
+		$this->assertSame( '12', get_query_var( Image_Permalink::QUERY_VAR ) );
+		$this->assertSame( 'thumb', get_query_var( Image_Permalink::SIZE_QUERY_VAR ) );
 	}
 }

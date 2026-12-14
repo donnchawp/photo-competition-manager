@@ -10,26 +10,18 @@ namespace PhotoCompetitionManager\API;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Service\Competition_Archive;
-use PhotoCompetitionManager\Service\Member_Page_Link;
 use PhotoCompetitionManager\Service\Member_Visibility;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
-use WP_REST_Server;
 
 /**
  * POST photo-comp/v1/member-visibility saves one choice: all of a member's
- * images (entry 0) or one of them. The member's page key authorises it, as it
- * does the page; there's no login.
+ * images (entry 0) or one of them.
  *
  * @since 0.5.0
  */
-class Member_Visibility_API {
-
-	/**
-	 * REST namespace.
-	 */
-	const REST_NAMESPACE = 'photo-comp/v1';
+class Member_Visibility_API extends Member_Choice_API {
 
 	/**
 	 * Route, under the namespace.
@@ -37,47 +29,23 @@ class Member_Visibility_API {
 	const ROUTE = '/member-visibility';
 
 	/**
-	 * The route's URL, for the member page.
+	 * Which images, and whether they're shown.
 	 *
-	 * @since 0.5.0
+	 * @since 0.7.0
 	 *
-	 * @return string
+	 * @return array<string, array<string, mixed>>
 	 */
-	public static function url(): string {
-		return rest_url( self::REST_NAMESPACE . self::ROUTE );
-	}
-
-	/**
-	 * Register the route.
-	 *
-	 * @since 0.5.0
-	 *
-	 * @return void
-	 */
-	public function register_routes(): void {
-		register_rest_route(
-			self::REST_NAMESPACE,
-			self::ROUTE,
-			array(
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => array( $this, 'save' ),
-				'permission_callback' => array( $this, 'can_save' ),
-				'args'                => array(
-					'key'   => array(
-						'type'     => 'string',
-						'required' => true,
-					),
-					'entry' => array(
-						'type'     => 'integer',
-						'required' => true,
-						'minimum'  => 0,
-					),
-					'shown' => array(
-						'type'     => 'boolean',
-						'required' => true,
-					),
-				),
-			)
+	protected function choice_args(): array {
+		return array(
+			'entry' => array(
+				'type'     => 'integer',
+				'required' => true,
+				'minimum'  => 0,
+			),
+			'shown' => array(
+				'type'     => 'boolean',
+				'required' => true,
+			),
 		);
 	}
 
@@ -90,14 +58,7 @@ class Member_Visibility_API {
 	 * @return true|WP_Error
 	 */
 	public function can_save( WP_REST_Request $request ) {
-		$member = Competition_Archive::settings()['enabled'] ? ( new Member_Page_Link() )->member( (string) $request->get_param( 'key' ) ) : null;
-		if ( $member ) {
-			// Passed on to save(), as the upload API passes its token record.
-			$request->set_param( '_member', $member );
-			return true;
-		}
-
-		return new WP_Error( 'invalid_member_key', __( "This link has expired or isn't valid.", 'photo-competition-manager' ), array( 'status' => 403 ) );
+		return Competition_Archive::settings()['enabled'] ? parent::can_save( $request ) : $this->refusal();
 	}
 
 	/**

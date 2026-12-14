@@ -1,0 +1,147 @@
+/**
+ * The voting gallery's full-screen view.
+ */
+
+html:has(.voting-gallery-view[open]) {
+	overflow: hidden;
+}
+
+.voting-gallery-view {
+	box-sizing: border-box;
+	width: 100vw;
+	max-width: none;
+	height: 100vh;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: 0.5rem;
+	border: 0;
+	background: #111;
+	color: #fff;
+
+	&[open] {
+		display: grid;
+		grid-template-areas:
+			"title count close"
+			"stage stage stage"
+			"previous score next";
+		grid-template-columns: 1fr auto 1fr;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		gap: 0.5rem;
+		align-items: center;
+	}
+
+	&:focus {
+		outline: none;
+	}
+
+	button {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding: 0;
+		border: 1px solid #666;
+		border-radius: 4px;
+		background: #222;
+		color: #fff;
+		font-size: 1.75rem;
+		line-height: 1;
+		cursor: pointer;
+
+		&:hover {
+			background: #444;
+		}
+
+		&:focus-visible {
+			outline: 3px solid #72aee6;
+			outline-offset: 2px;
+		}
+
+		&[aria-disabled="true"] {
+			opacity: 0.35;
+			cursor: default;
+		}
+	}
+
+	.vote-selector {
+		margin: 0;
+	}
+
+	.vote-selector .vote-label {
+		color: #fff;
+	}
+
+	// The label around a score's number has a light background, whatever colour the theme's text is.
+	.vote-option label {
+		color: #333;
+	}
+
+	// So has the dropdown, and a theme may make it take the view's white text.
+	.vote-selector select {
+		color: #333;
+	}
+
+	// Solid, so the picked score can't be confused with the ring around the one that has the keyboard's focus.
+	.vote-selector-buttons .vote-option input[type="radio"]:checked + label {
+		border-color: #2271b1;
+		background: #2271b1;
+		color: #fff;
+	}
+
+	input[type="radio"]:focus-visible + label {
+		outline: 3px solid #72aee6;
+	}
+}
+
+.voting-gallery-title {
+	grid-area: title;
+	margin: 0;
+	font-size: 1.125rem;
+	text-align: start;
+	white-space: nowrap;
+}
+
+.voting-gallery-count {
+	grid-area: count;
+	margin: 0;
+}
+
+.voting-gallery-close {
+	grid-area: close;
+	justify-self: end;
+}
+
+.voting-gallery-stage {
+	grid-area: stage;
+	height: 100%;
+	// A sideways swipe moves between images, so the browser mustn't also take it as going back a page and lose the scores.
+	touch-action: pan-y pinch-zoom;
+
+	&.is-zoomed {
+		touch-action: auto;
+	}
+}
+
+// Themes often size every image in a post, e.g. `.entry-content img { max-width: 100%; height: auto }`,
+// which would make a tall image run off the screen.
+.voting-gallery-image {
+	display: block;
+	width: 100% !important;
+	max-width: none !important;
+	height: 100% !important;
+	max-height: none !important;
+	object-fit: contain !important;
+}
+
+.voting-gallery-previous {
+	grid-area: previous;
+	justify-self: start;
+}
+
+.voting-gallery-score {
+	grid-area: score;
+}
+
+.voting-gallery-next {
+	grid-area: next;
+	justify-self: end;
+}

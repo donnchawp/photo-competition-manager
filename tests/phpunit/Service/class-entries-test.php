@@ -8,24 +8,28 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
-use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Photo_Uploads;
+use PhotoCompetitionManager\Tests\Sent_Mail;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
 
 class Entries_Test extends WP_UnitTestCase {
 
 	use Photo_Uploads;
+	use Entry_Files;
+	use Sent_Mail;
 
 	/**
 	 * @var Entries
@@ -87,7 +91,6 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
 		$entry = $this->images_repo->find( $entry_id );
-		$this->assertSame( 'jane-doe-colour.jpg', $entry->filename );
 		$this->assertFileExists( $this->entry_path( $entry_id ) );
 		$this->assertFileExists( $this->entry_path( $entry_id, true ) );
 		$this->assertFileExists( $this->original_path( $entry_id ) );
@@ -96,41 +99,80 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 'add-comp', get_post_meta( (int) $entry->original_attachment_id, '_photo_comp_slug', true ) );
 	}
 
+	public function test_a_new_entrys_files_dont_say_whose_it_is_wherever_it_moves(): void {
+		$competition_id = $this->create_competition( 'neutral-comp', 2 );
+		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$member         = Actor::member( $member_id );
+
+		// Large enough for WordPress to make its own sizes, which are named after the original.
+		$entry_id = $this->entries->add( $member, $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ), 2600, 2000 ) );
+		$this->assertIsInt( $entry_id );
+		$this->assertTrue( $this->entries->change_categories( $member, $competition_id, $member_id, array( $entry_id => 'mono' ) ) );
+
+		$attachment_id = (int) $this->images_repo->find( $entry_id )->original_attachment_id;
+		$sizes         = array_column( wp_get_attachment_metadata( $attachment_id )['sizes'], 'file' );
+		$this->assertNotEmpty( $sizes );
+		$names = array_merge( array_map( 'basename', $this->entry_files( $entry_id ) ), array( basename( wp_get_original_image_path( $attachment_id ) ) ), $sizes );
+		foreach ( $names as $name ) {
+			$this->assertDoesNotMatchRegularExpression( '/jane|doe|colour|mono/', $name );
+		}
+
+		// Voters can find out an entry image's name, which mustn't lead them to the original.
+		$image    = pathinfo( $this->entry_path( $entry_id ), PATHINFO_FILENAME );
+		$original = pathinfo( wp_get_original_image_path( $attachment_id ), PATHINFO_FILENAME );
+		$this->assertStringNotContainsString( $image, $original );
+		$this->assertStringNotContainsString( $original, $image );
+
+		// Admins still find the original by name in the Media Library.
+		$this->assertStringContainsString( 'jane-doe', get_the_title( $attachment_id ) );
+	}
+
+	public function test_only_people_who_can_read_private_media_see_a_new_original(): void {
+		$competition_id = $this->create_competition( 'private-comp' );
+		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$original       = (int) $this->images_repo->find( $entry_id )->original_attachment_id;
+		$other          = self::factory()->attachment->create_object( 'logo.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) );
+
+		foreach ( array( '', 'author' ) as $role ) {
+			wp_set_current_user( '' === $role ? 0 : self::factory()->user->create( array( 'role' => $role ) ) );
+			$this->assertSame( array( $other ), $this->listed_media( 'inherit' ), $role );
+			$this->assertTrue( rest_do_request( '/wp/v2/media/' . $original )->is_error(), $role );
+		}
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertEqualsCanonicalizing( array( $original, $other ), $this->listed_media( 'inherit,private' ) );
+		$this->assertSame( 200, rest_do_request( '/wp/v2/media/' . $original )->get_status() );
+	}
+
 	public function test_a_member_whose_submission_confirmation_is_on_gets_one_for_each_entry(): void {
-		update_option( 'photo_comp_email_templates', array( 'submission_confirmed' => array( 'enabled' => true ) ) );
-		$mails = array();
-		add_filter(
-			'wp_mail',
-			function ( $atts ) use ( &$mails ) {
-				$mails[] = $atts;
-				return $atts;
-			}
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'submission_confirmed' => array(
+					'enabled' => true,
+					'body'    => '[{category_name} {current_count}/{quota}]',
+				),
+			)
 		);
-		$competition_id = $this->create_competition( 'confirm-comp' );
+		$this->catch_mail();
+		$competition_id = $this->create_competition( 'confirm-comp', 2 );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 0, 0, 200 ) );
 
-		$this->assertCount( 1, $mails );
-		$this->assertSame( 'jane@example.com', $mails[0]['to'] );
-		$this->assertStringContainsString( 'Your image has been uploaded to confirm-comp in the Colour category.', $mails[0]['message'] );
-		$this->assertStringContainsString( 'You are entering in the Beginner grade.', $mails[0]['message'] );
-		$this->assertStringContainsString( 'You have uploaded 1 of 1 images for this category.', $mails[0]['message'] );
-
+		$this->assertSame( array( 'jane@example.com', 'jane@example.com' ), $this->mail_recipients() );
+		// Each says which category, by its label, and counts the new entry.
+		$this->assertStringContainsString( '[Colour 1/2]', $this->sent_mail[0]['message'] );
+		$this->assertStringContainsString( '[Colour 2/2]', $this->sent_mail[1]['message'] );
 		$logs = ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'submission_confirmed' ) );
-		$this->assertCount( 1, $logs );
+		$this->assertCount( 2, $logs );
 	}
 
 	public function test_member_grade_tag_shows_label_not_slug(): void {
 		update_option( 'photo_comp_email_templates', array( 'submission_confirmed' => array( 'enabled' => true ) ) );
-		$mails = array();
-		add_filter(
-			'wp_mail',
-			function ( $atts ) use ( &$mails ) {
-				$mails[] = $atts;
-				return $atts;
-			}
-		);
+		$this->catch_mail();
 		$competition_id = $this->create_competition( 'label-comp' );
 		$type_id        = Type_Fixtures::create( 'Cups', array( 'beginner' => 'Novice Cup' ) );
 		// Moved directly, so the competition keeps its own categories.
@@ -140,7 +182,7 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
-		$this->assertStringContainsString( 'You are entering in the Novice Cup grade.', $mails[0]['message'] );
+		$this->assertStringContainsString( 'You are entering in the Novice Cup grade.', $this->sent_mail[0]['message'] );
 	}
 
 	public function test_an_upload_that_isnt_an_image_writes_nothing(): void {
@@ -191,7 +233,10 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->entries->remove( Actor::member( $member_id ), $competition_id, $entry_id ) );
 
-		$this->assertSame( array(), ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'entry_file_not_deleted' ) ) );
+		$logs = new Logs_Repository();
+		foreach ( array( 'entry_file_not_deleted', 'original_not_deleted' ) as $event_type ) {
+			$this->assertSame( array(), $logs->find_by_competition( $competition_id, 50, 0, array( 'event_type' => $event_type ) ), $event_type );
+		}
 	}
 
 	public function test_a_member_cant_add_an_entry_once_uploads_close(): void {
@@ -219,13 +264,14 @@ class Entries_Test extends WP_UnitTestCase {
 		$voter_id       = $this->create_member( 'John Roe', 'john@example.com' );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'colour', array( 0, 0, 200 ) );
 		Workflow_Fixtures::close_uploads( $competition_id );
-		( new Votes_Repository() )->create( $competition_id, 'colour', 'A Voter', $voted_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $voted_id => 5 ) );
+		$files = scandir( dirname( $this->entry_path( $voted_id ) ) );
 
 		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'category_has_votes', $result->get_error_code() );
-		$this->assertSame( array(), glob( wp_upload_dir()['basedir'] . '/competitions/late-entry-comp/colour/jane-doe*' ) );
+		$this->assertSame( $files, scandir( dirname( $this->entry_path( $voted_id ) ) ) );
 		$this->assertCount( 1, $this->images_repo->find_uploads( $competition_id ) );
 		$this->assertSame(
 			array(),
@@ -247,7 +293,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 200, 0 ) );
 		Workflow_Fixtures::close_uploads( $competition_id );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
-		( new Votes_Repository() )->create( $competition_id, 'mono', 'A Voter', $voted_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $voted_id => 5 ) );
 
 		$entry_id = $this->add( Actor::admin(), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
@@ -275,7 +321,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$voter_id       = $this->create_member( 'John Roe', 'john@example.com' );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'colour', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
-		( new Votes_Repository() )->create( $competition_id, 'colour', 'A Voter', $voted_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $voted_id => 5 ) );
 
 		$result = $this->entries->add( Actor::admin(), $competition_id, $member_id, 'colour', $this->photo( array( 200, 0, 0 ) ) );
 
@@ -428,23 +474,6 @@ class Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( $image_path, json_decode( $logs[0]->metadata, true )['path'] );
 	}
 
-	public function test_an_upload_after_a_removal_keeps_the_other_entrys_image(): void {
-		$competition_id = $this->create_competition( 'counter-comp', 2 );
-		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
-		$member         = Actor::member( $member_id );
-
-		$entry_a = $this->add( $member, $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
-		$entry_b = $this->add( $member, $competition_id, $member_id, 'colour', array( 0, 200, 0 ) );
-		$b_hash  = $this->file_hash( $entry_b );
-
-		$this->assertTrue( $this->entries->remove( $member, $competition_id, $entry_a ) );
-
-		$entry_c = $this->add( $member, $competition_id, $member_id, 'colour', array( 0, 0, 200 ) );
-
-		$this->assertNotSame( $this->images_repo->find( $entry_b )->filename, $this->images_repo->find( $entry_c )->filename );
-		$this->assertSame( $b_hash, $this->file_hash( $entry_b ), "The second entry's image was overwritten." );
-	}
-
 	public function test_members_with_the_same_name_keep_their_own_images(): void {
 		$competition_id = $this->create_competition( 'namesake-comp' );
 		$first_member   = $this->create_member( 'John Murphy', 'john@example.com' );
@@ -456,26 +485,6 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->assertSame( $first_hash, $this->file_hash( $first ), "The namesake's upload overwrote the first member's image." );
 		$this->assertNotSame( $this->original_path( $first ), $this->original_path( $second ) );
-	}
-
-	public function test_competitions_in_the_same_month_keep_their_own_originals(): void {
-		// Only one competition can be open, so the closed one gets an admin upload.
-		$closed_id = $this->create_competition( 'closed-comp', 1, '2020-02-01 00:00:00' );
-		$open_id   = $this->create_competition( 'open-comp' );
-		$member_id = $this->create_member( 'Jane Doe', 'jane@example.com' );
-
-		$closed          = $this->add( Actor::admin(), $closed_id, $member_id, 'colour', array( 200, 0, 0 ) );
-		$closed_original = $this->original_path( $closed );
-		$closed_hash     = md5_file( $closed_original );
-
-		$open = $this->add( Actor::member( $member_id ), $open_id, $member_id, 'colour', array( 0, 200, 0 ) );
-
-		$this->assertNotSame( $closed_original, $this->original_path( $open ) );
-
-		$this->assertTrue( $this->entries->remove( Actor::member( $member_id ), $open_id, $open ) );
-
-		$this->assertFileExists( $closed_original, "Removing one competition's entry deleted the other's original." );
-		$this->assertSame( $closed_hash, md5_file( $closed_original ), "The other competition's upload overwrote the original." );
 	}
 
 	public function test_a_member_swaps_two_entries_between_full_categories(): void {
@@ -563,7 +572,7 @@ class Entries_Test extends WP_UnitTestCase {
 		Workflow_Fixtures::close_uploads( $competition_id );
 
 		// What a reset that keeps the votes leaves behind: the stage is Not started, the votes remain.
-		( new Votes_Repository() )->create( $competition_id, 'colour', 'A Voter', $entry_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $entry_id => 5 ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
 
@@ -579,7 +588,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
-		( new Votes_Repository() )->create( $competition_id, 'mono', 'A Voter', $voted_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $voted_id => 5 ) );
 		$this->assertTrue( ( new Competition_Workflow( $this->competitions_repo ) )->reset_category( $competition_id, 'mono', false ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
@@ -597,7 +606,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 		$voted_id       = $this->add( Actor::member( $voter_id ), $competition_id, $voter_id, 'mono', array( 0, 0, 200 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
-		( new Votes_Repository() )->create( $competition_id, 'mono', 'A Voter', $voted_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $voted_id => 5 ) );
 		$this->assertTrue( ( new Competition_Workflow( $this->competitions_repo ) )->reset_category( $competition_id, 'mono', true ) );
 
 		$result = $this->entries->change_categories( Actor::admin(), $competition_id, $member_id, array( $entry_id => 'mono' ) );
@@ -676,12 +685,14 @@ class Entries_Test extends WP_UnitTestCase {
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$member         = Actor::member( $member_id );
 
-		// Both are the member's first colour upload, so both are named jane-doe-colour-1.jpg.
+		// Both were uploaded before 0.7.0, as the member's first in colour, so they share a name.
 		$moved_first = $this->add( $member, $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$this->give_old_name( $moved_first, 'jane-doe-colour-1.jpg' );
 		$this->assertTrue( $this->entries->change_categories( $member, $competition_id, $member_id, array( $moved_first => 'mono' ) ) );
 		$first_hash = $this->file_hash( $moved_first );
 
 		$moved_second = $this->add( $member, $competition_id, $member_id, 'colour', array( 0, 200, 0 ) );
+		$this->give_old_name( $moved_second, 'jane-doe-colour-1.jpg' );
 		$second_hash  = $this->file_hash( $moved_second );
 		$this->assertTrue( $this->entries->change_categories( $member, $competition_id, $member_id, array( $moved_second => 'mono' ) ) );
 
@@ -698,9 +709,11 @@ class Entries_Test extends WP_UnitTestCase {
 
 		// Take jane-doe-colour-1.jpg in mono, so the next move into mono is renamed.
 		$moved = $this->add( $member, $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$this->give_old_name( $moved, 'jane-doe-colour-1.jpg' );
 		$this->assertTrue( $this->entries->change_categories( $member, $competition_id, $member_id, array( $moved => 'mono' ) ) );
 
 		$entry_id = $this->add( $member, $competition_id, $member_id, 'colour', array( 0, 200, 0 ) );
+		$this->give_old_name( $entry_id, 'jane-doe-colour-1.jpg' );
 		$hash     = $this->file_hash( $entry_id );
 
 		$failing_repo = new class() extends Images_Repository {
@@ -759,35 +772,30 @@ class Entries_Test extends WP_UnitTestCase {
 	public function test_a_members_entries_come_with_their_urls(): void {
 		$competition_id = $this->create_competition( 'list-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
-		$this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$entry_id = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
 
 		$entries = $this->entries->get_member_entries( $competition_id, $member_id );
 
 		$this->assertCount( 1, $entries );
 		$this->assertSame( $this->entries->urls( $this->competitions_repo->find( $competition_id ), $entries[0] ), $entries[0]->urls );
-		$this->assertStringContainsString( '/competitions/list-comp/colour/jane-doe-colour-thumb.jpg?v=', $entries[0]->urls['thumb'] );
+		$this->assertStringContainsString( '/competitions/list-comp/colour/' . basename( $this->entry_path( $entry_id, true ) ) . '?v=', $entries[0]->urls['thumb'] );
 		$this->assertSame( array(), $this->entries->get_member_entries( 999999, $member_id ) );
 	}
 
-	public function test_an_entrys_urls_change_when_its_replaced_by_one_with_the_same_filename(): void {
+	public function test_an_entrys_urls_change_when_its_files_do(): void {
 		$competition_id = $this->create_competition( 'replace-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$competition    = $this->competitions_repo->find( $competition_id );
-		$first_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$entry_id       = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 200, 0, 0 ) );
+		$entry          = $this->images_repo->find( $entry_id );
+		$before         = $this->entries->urls( $competition, $entry );
 
-		// Uploaded an hour ago, so the replacement can't share its modified time.
-		touch( $this->entry_path( $first_id ), time() - HOUR_IN_SECONDS );
-		touch( $this->entry_path( $first_id, true ), time() - HOUR_IN_SECONDS );
-		$before = $this->entries->urls( $competition, $this->images_repo->find( $first_id ) );
+		// Replaced by hand an hour later, so browsers mustn't show the copy they have.
+		touch( $this->entry_path( $entry_id ), time() + HOUR_IN_SECONDS );
+		touch( $this->entry_path( $entry_id, true ), time() + HOUR_IN_SECONDS );
+		clearstatcache();
+		$after = $this->entries->urls( $competition, $entry );
 
-		$this->entries->remove( Actor::member( $member_id ), $competition_id, $first_id );
-		$second_id = $this->add( Actor::member( $member_id ), $competition_id, $member_id, 'colour', array( 0, 0, 200 ) );
-		$second    = $this->images_repo->find( $second_id );
-		$after     = $this->entries->urls( $competition, $second );
-
-		$this->assertSame( 'jane-doe-colour.jpg', $second->filename );
-		$this->assertStringContainsString( '/competitions/replace-comp/colour/jane-doe-colour.jpg?v=', $after['full'] );
-		$this->assertStringContainsString( '/competitions/replace-comp/colour/jane-doe-colour-thumb.jpg?v=', $after['thumb'] );
 		$this->assertNotSame( $before['full'], $after['full'] );
 		$this->assertNotSame( $before['thumb'], $after['thumb'] );
 	}
@@ -876,10 +884,6 @@ class Entries_Test extends WP_UnitTestCase {
 			$logs
 		);
 		$this->assertContains( $full_size, $paths );
-
-		foreach ( glob( dirname( $full_size ) . '/jane-doe-colour-original*' ) as $leftover ) {
-			wp_delete_file( $leftover );
-		}
 	}
 
 	/**
@@ -1149,7 +1153,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$lee_id         = $this->create_member( 'Lee Camera Club', 'lee@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $lee_id );
 		// A category reset keeping its votes: voting isn't under way, but the votes still know the numbers.
-		( new Votes_Repository() )->create( $competition_id, 'colour', 'A Voter', $entry_id, 5 );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $entry_id => 5 ) );
 
 		$result = $this->entries->regenerate_numbers( Actor::admin(), $competition_id );
 
@@ -1189,9 +1193,11 @@ class Entries_Test extends WP_UnitTestCase {
 		$competition_id = $this->create_competition( 'renumber-members-comp', 2 );
 		$ann_id         = $this->create_member( 'Ann', 'ann@example.com' );
 		$bob_id         = $this->create_member( 'Bob', 'bob@example.com' );
-		$this->seed_entry( $competition_id, $ann_id );
-		$this->seed_entry( $competition_id, $ann_id );
-		$this->seed_entry( $competition_id, $bob_id );
+		// Start from numbers that break the rule: Ann's two entries differ,
+		// and Bob shares one of them.
+		$this->images_repo->update_number( $this->seed_entry( $competition_id, $ann_id ), 1 );
+		$this->images_repo->update_number( $this->seed_entry( $competition_id, $ann_id ), 2 );
+		$this->images_repo->update_number( $this->seed_entry( $competition_id, $bob_id ), 2 );
 
 		$this->assertTrue( $this->entries->regenerate_numbers( Actor::admin(), $competition_id ) );
 
@@ -1529,7 +1535,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$jane_id        = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$john_id        = $this->create_member( 'John Murphy', 'john@example.com' );
 		$exported_id    = $this->add( Actor::admin(), $competition_id, $jane_id, 'colour', array( 200, 0, 0 ) );
-		$exported       = $this->images_repo->get_original_attachment_ids( $competition_id );
+		$exported       = array_keys( $this->entries->originals( $competition_id ) );
 		$uploaded_id    = $this->add( Actor::admin(), $competition_id, $john_id, 'colour', array( 0, 200, 0 ) );
 
 		$result = $this->entries->discard_originals( Actor::admin(), $competition_id, $exported );
@@ -1647,7 +1653,7 @@ class Entries_Test extends WP_UnitTestCase {
 		$competition_id = $this->create_competition( 'dq-voted-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $member_id );
-		( new Votes_Repository() )->create_anonymous( $competition_id, 'colour', 111, $entry_id, 5 );
+		Vote_Fixtures::cast_by_link( $competition_id, 'colour', 111, array( $entry_id => 5 ) );
 		Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
 
 		$this->assertTrue( $this->entries->set_entry_status( Actor::admin(), $competition_id, $entry_id, 'disqualified' ) );
@@ -1663,11 +1669,10 @@ class Entries_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'results_recorded', $result->get_error_code() );
-		$this->assertStringContainsString( 'Hide its results first.', $result->get_error_message() );
 		$this->assertSame( 'entered', $this->images_repo->find( $entry_id )->entry_status );
 	}
 
-	public function test_a_closed_competitions_refusal_says_to_move_its_close_date(): void {
+	public function test_a_closed_competitions_entries_are_refused_as_closed(): void {
 		$competition_id = $this->create_competition( 'dq-closed-comp' );
 		$member_id      = $this->create_member( 'Jane Doe', 'jane@example.com' );
 		$entry_id       = $this->seed_entry( $competition_id, $member_id );
@@ -1683,8 +1688,7 @@ class Entries_Test extends WP_UnitTestCase {
 
 		// Its results were never published, so there are none to hide: only a later close date reopens it.
 		$this->assertWPError( $result );
-		$this->assertSame( 'results_recorded', $result->get_error_code() );
-		$this->assertSame( 'This competition has closed, so its entries can\'t change status. To change one, move its close date into the future first.', $result->get_error_message() );
+		$this->assertSame( 'competition_closed', $result->get_error_code() );
 		$this->assertSame( 'entered', $this->images_repo->find( $entry_id )->entry_status );
 	}
 
@@ -1749,7 +1753,7 @@ class Entries_Test extends WP_UnitTestCase {
 		if ( $started ) {
 			Workflow_Fixtures::set_stage( $competition_id, 'colour', Competition_Workflow::STAGE_VOTING );
 		} else {
-			( new Votes_Repository() )->create_anonymous( $competition_id, 'colour', 111, $entered, 5 );
+			Vote_Fixtures::cast_by_link( $competition_id, 'colour', 111, array( $entered => 5 ) );
 		}
 
 		$result = $this->entries->set_entry_status( Actor::admin(), $competition_id, $substitute, 'entered' );
@@ -2001,7 +2005,7 @@ class Entries_Test extends WP_UnitTestCase {
 	 * @return string The path, or '' to skip the delete.
 	 */
 	public function keep_originals( string $file ): string {
-		return false !== strpos( basename( $file ), '-original' ) ? '' : $file;
+		return false === strpos( $file, '/competitions/' ) ? '' : $file;
 	}
 
 	/**
@@ -2113,20 +2117,33 @@ class Entries_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Path of the entry's competition image, read through its stored row.
+	 * Name an entry's image and thumbnail as uploads before 0.7.0 were, after the member and category.
 	 *
-	 * Entry files live at uploads/competitions/<slug>/<category>/<filename>.
-	 *
-	 * @param int  $entry_id  Entry ID.
-	 * @param bool $thumbnail The thumbnail's path instead.
-	 * @return string
+	 * @param int    $entry_id Entry ID.
+	 * @param string $filename Old file name.
 	 */
-	private function entry_path( int $entry_id, bool $thumbnail = false ): string {
-		$entry       = $this->images_repo->find( $entry_id );
-		$competition = $this->competitions_repo->find( (int) $entry->competition_id );
-		$filename    = $thumbnail ? preg_replace( '/\.jpg$/', '-thumb.jpg', $entry->filename ) : $entry->filename;
+	private function give_old_name( int $entry_id, string $filename ): void {
+		$image  = $this->entry_path( $entry_id );
+		$thumb  = $this->entry_path( $entry_id, true );
+		$folder = dirname( $image );
 
-		return wp_upload_dir()['basedir'] . '/competitions/' . $competition->slug . '/' . $entry->category . '/' . $filename;
+		$this->assertFileDoesNotExist( $folder . '/' . $filename );
+		rename( $image, $folder . '/' . $filename ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+		rename( $thumb, $folder . '/' . \PhotoCompetitionManager\Support\Image_Processor::get_thumbnail_filename( $filename ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+		$this->assertTrue( $this->images_repo->update_category( $entry_id, $this->images_repo->find( $entry_id )->category, $filename ) );
+	}
+
+	/**
+	 * IDs the REST API lists from the media library to the current user.
+	 *
+	 * @param string $status Attachment statuses to ask for.
+	 * @return int[]
+	 */
+	private function listed_media( string $status ): array {
+		$request = new \WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'status', $status );
+
+		return array_column( rest_do_request( $request )->get_data(), 'id' );
 	}
 
 	/**

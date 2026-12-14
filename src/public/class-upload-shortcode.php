@@ -559,7 +559,7 @@ class Upload_Shortcode {
 				<div class="token-request-section">
 					<p><?php esc_html_e( 'To upload images, please enter your registered email address. We will send you a secure upload link.', 'photo-competition-manager' ); ?></p>
 
-					<form method="post" class="competition-token-request-form">
+					<form method="post" class="photo-comp-form competition-token-request-form">
 						<?php $this->link_form()->nonce_field(); ?>
 
 						<p>

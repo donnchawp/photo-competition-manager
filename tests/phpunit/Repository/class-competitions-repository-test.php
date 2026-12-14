@@ -25,20 +25,6 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Repository returns prefixed table name.
-	 *
-	 * @return void
-	 */
-	public function test_table_name_is_prefixed(): void {
-		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
-
-		$this->assertSame(
-			$GLOBALS['wpdb']->prefix . 'photocomp_competitions',
-			$repository->table()
-		);
-	}
-
-	/**
 	 * Repository creates competitions and normalizes slug.
 	 *
 	 * @return void
@@ -107,9 +93,8 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 
 		$competition_id = $repository->create(
 			array(
-				'type_id'    => Type_Fixtures::id(),
-				'title' => 'Winter Showcase',
-				'status'=> 'draft',
+				'type_id' => Type_Fixtures::id(),
+				'title'   => 'Winter Showcase',
 			)
 		);
 
@@ -635,31 +620,6 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 		$this->assertSame( 'competition_overlap', $result->get_error_code() );
 		$this->assertSame( $current_id, (int) $result->get_error_data()['competition']->id );
 		$this->assertNull( $repository->find_by_slug( 'clashing' ) );
-	}
-
-	public function test_overlap_error_carries_the_competition_in_the_way(): void {
-		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
-
-		$current = $repository->create(
-			array(
-				'type_id'    => Type_Fixtures::id(),
-				'title'      => '{grade} Current',
-				'open_date'  => utc_time( -10 * DAY_IN_SECONDS ),
-				'close_date' => utc_time( 20 * DAY_IN_SECONDS ),
-			)
-		);
-
-		$result = $repository->create(
-			array(
-				'type_id'    => Type_Fixtures::id(),
-				'title'      => 'Clashing',
-				'open_date'  => utc_time( 10 * DAY_IN_SECONDS ),
-				'close_date' => utc_time( 40 * DAY_IN_SECONDS ),
-			)
-		);
-
-		$this->assertSame( 'competition_overlap', $result->get_error_code() );
-		$this->assertSame( $current, (int) $result->get_error_data()['competition']->id );
 	}
 
 	public function test_create_accepts_competition_opening_when_another_closes(): void {

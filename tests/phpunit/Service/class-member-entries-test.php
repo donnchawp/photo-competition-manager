@@ -11,6 +11,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Member_Entries;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -22,6 +23,8 @@ use WP_UnitTestCase;
  * where results are published.
  */
 class Member_Entries_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	/**
 	 * @var Competitions_Repository
@@ -37,6 +40,14 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private $bob;
+
+	public function tearDown(): void {
+		try {
+			$this->remove_entry_files();
+		} finally {
+			parent::tearDown();
+		}
+	}
 
 	public function setUp(): void {
 		parent::setUp();
@@ -170,13 +181,19 @@ class Member_Entries_Test extends WP_UnitTestCase {
 	public function test_entries_in_an_archived_competition_are_listed_without_their_image(): void {
 		$archived = $this->competition( 'archived', '2026-01-01 00:00:00' );
 		$entry    = Entry_Fixtures::insert_entry( $archived, 'colour', $this->ann, array( 9 ) );
+		$this->write_entry_files( $entry );
 		Workflow_Fixtures::publish_results( $archived );
 		$this->competitions->archive( $archived );
+		// A live entry with its files written the same way shows its thumbnail.
+		$live       = $this->competition( 'live', '2026-02-01 00:00:00' );
+		$live_entry = Entry_Fixtures::insert_entry( $live, 'colour', $this->ann, array( 8 ) );
+		$this->write_entry_files( $live_entry );
+		Workflow_Fixtures::publish_results( $live );
 
-		$entries = $this->entries( $this->ann );
+		$entries = array_combine( $this->listed( $this->ann ), $this->entries( $this->ann ) );
 
-		$this->assertSame( array( $entry ), $this->listed( $this->ann ) );
-		$this->assertSame( 1, $entries[0]->position );
-		$this->assertSame( '', $entries[0]->thumb );
+		$this->assertSame( 1, $entries[ $entry ]->position );
+		$this->assertSame( '', $entries[ $entry ]->thumb );
+		$this->assertNotSame( '', $entries[ $live_entry ]->thumb );
 	}
 }

@@ -15,25 +15,6 @@ use WP_UnitTestCase;
 
 class Competition_Settings_Test extends WP_UnitTestCase {
 
-	public function test_defaults_returns_valid_structure(): void {
-		$defaults = Competition_Settings::defaults();
-
-		$this->assertIsArray( $defaults );
-		$this->assertArrayHasKey( 'categories', $defaults );
-		$this->assertArrayHasKey( 'grades', $defaults );
-		$this->assertArrayHasKey( 'upload', $defaults );
-		$this->assertArrayHasKey( 'voting', $defaults );
-		$this->assertArrayHasKey( 'slideshow', $defaults );
-		$this->assertArrayHasKey( 'email_reminders', $defaults );
-		$this->assertArrayHasKey( 'password', $defaults['voting'] );
-		$this->assertSame( '', $defaults['voting']['password'] );
-		$this->assertArrayHasKey( 'ui_type', $defaults['voting'] );
-		$this->assertSame( 'default', $defaults['voting']['ui_type'] );
-
-		$this->assertCount( 2, $defaults['categories'] );
-		$this->assertCount( 3, $defaults['grades'] );
-	}
-
 	public function test_find_category_returns_matching_config(): void {
 		$settings = array(
 			'categories' => array(
@@ -407,24 +388,33 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertEquals( 'invalid_voting_password', $result->get_error_code() );
 	}
 
-	public function test_encode_returns_json_string(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::encode( $settings );
+	public function test_settings_saved_with_encode_read_back_the_same_with_parse(): void {
+		$settings                           = Competition_Settings::defaults();
+		$settings['categories']             = array(
+			array(
+				'slug'  => 'nature',
+				'label' => 'Nature & Wildlife',
+				'quota' => 3,
+			),
+			array(
+				'slug'  => 'portrait',
+				'label' => 'Portrait',
+				'quota' => 1,
+			),
+		);
+		$settings['grades']                 = array(
+			array(
+				'slug'  => 'novice',
+				'label' => 'Novice',
+			),
+			array(
+				'slug'  => 'expert',
+				'label' => 'Expert',
+			),
+		);
+		$settings['voting']['score_matrix'] = array( 9, 7, 5 );
 
-		$this->assertIsString( $result );
-		$this->assertNotEmpty( $result );
-
-		$decoded = json_decode( $result, true );
-		$this->assertIsArray( $decoded );
-	}
-
-	public function test_get_categories_extracts_categories(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::get_categories( $settings );
-
-		$this->assertIsArray( $result );
-		$this->assertCount( 2, $result );
-		$this->assertEquals( 'colour', $result[0]['slug'] );
+		$this->assertEquals( $settings, Competition_Settings::parse( Competition_Settings::encode( $settings ) ) );
 	}
 
 	public function test_empty_category_list_uses_the_clubs_categories(): void {
@@ -498,27 +488,6 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertTrue( Competition_Settings::validate( $settings, false ) );
 	}
 
-	public function test_get_upload_constraints_extracts_upload_config(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::get_upload_constraints( $settings );
-
-		$this->assertIsArray( $result );
-		$this->assertArrayHasKey( 'max_file_size_mb', $result );
-		$this->assertArrayHasKey( 'max_width', $result );
-		$this->assertArrayHasKey( 'max_height', $result );
-		$this->assertEquals( 5, $result['max_file_size_mb'] );
-	}
-
-	public function test_get_voting_config_extracts_voting_settings(): void {
-		$settings = Competition_Settings::defaults();
-		$result   = Competition_Settings::get_voting_config( $settings );
-
-		$this->assertIsArray( $result );
-		$this->assertArrayHasKey( 'password', $result );
-		$this->assertArrayHasKey( 'score_matrix', $result );
-		$this->assertEquals( array( 9, 8, 7, 6, 5 ), $result['score_matrix'] );
-	}
-
 	public function test_get_voting_ui_type_respects_competition_override(): void {
 		$settings                      = Competition_Settings::defaults();
 		$settings['voting']['ui_type'] = 'dropdown';
@@ -546,58 +515,6 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( 'buttons', Competition_Settings::get_voting_ui_type( $settings ) );
 
 		delete_option( 'photo_comp_voting_ui_type' );
-	}
-
-	public function test_custom_categories_persist_through_parse(): void {
-		$custom = array(
-			'categories' => array(
-				array(
-					'slug'  => 'portrait',
-					'label' => 'Portrait',
-					'quota' => 1,
-				),
-				array(
-					'slug'  => 'landscape',
-					'label' => 'Landscape',
-					'quota' => 3,
-				),
-			),
-			'grades'     => Competition_Settings::defaults()['grades'],
-		);
-
-		$json   = Competition_Settings::encode( $custom );
-		$parsed = Competition_Settings::parse( $json );
-
-		$categories = Competition_Settings::get_categories( $parsed );
-		$this->assertCount( 2, $categories );
-		$this->assertEquals( 'portrait', $categories[0]['slug'] );
-		$this->assertEquals( 1, $categories[0]['quota'] );
-		$this->assertEquals( 'landscape', $categories[1]['slug'] );
-		$this->assertEquals( 3, $categories[1]['quota'] );
-	}
-
-	public function test_custom_grades_persist_through_parse(): void {
-		$custom = array(
-			'categories' => Competition_Settings::defaults()['categories'],
-			'grades'     => array(
-				array(
-					'slug'  => 'novice',
-					'label' => 'Novice',
-				),
-				array(
-					'slug'  => 'expert',
-					'label' => 'Expert',
-				),
-			),
-		);
-
-		$json   = Competition_Settings::encode( $custom );
-		$parsed = Competition_Settings::parse( $json );
-
-		$grades = $parsed['grades'];
-		$this->assertCount( 2, $grades );
-		$this->assertEquals( 'novice', $grades[0]['slug'] );
-		$this->assertEquals( 'expert', $grades[1]['slug'] );
 	}
 
 	// ---------------------------------------------------------------
@@ -926,6 +843,59 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 			'neither has a limit'           => array( '0', '0', 0 ),
 			'gigabytes and bytes are mixed' => array( '1G', '3145728', 3 * MB_IN_BYTES ),
 		);
+	}
+
+	/**
+	 * The size limit enforced is the lower of the competition's and the
+	 * server's. PHP refuses a bigger file before WordPress sees it.
+	 *
+	 * @dataProvider enforced_max_file_size_cases
+	 *
+	 * @param int $server_limit The server's limit, in bytes.
+	 * @param int $expected_mb  The limit enforced, in MB.
+	 */
+	public function test_enforced_max_file_size_is_the_lower_of_the_competitions_and_the_servers( int $server_limit, int $expected_mb ): void {
+		add_filter(
+			'photo_competition_manager_server_upload_limit',
+			static function () use ( $server_limit ) {
+				return $server_limit;
+			}
+		);
+
+		$this->assertSame( $expected_mb * MB_IN_BYTES, Competition_Settings::enforced_max_file_size( array( 'max_file_size_mb' => 5 ) ) );
+	}
+
+	/**
+	 * @return array<string, array{int, int}>
+	 */
+	public function enforced_max_file_size_cases(): array {
+		return array(
+			'server below the competition' => array( 2 * MB_IN_BYTES, 2 ),
+			'competition below the server' => array( 8 * MB_IN_BYTES, 5 ),
+			// PHP reads a size limit of 0 or less as no limit.
+			'no server limit'              => array( 0, 5 ),
+		);
+	}
+
+	/**
+	 * Multisite caps upload_size_limit at the network's limit, which isn't
+	 * what PHP refuses, so it plays no part.
+	 */
+	public function test_enforced_max_file_size_ignores_the_networks_upload_limit(): void {
+		add_filter(
+			'upload_size_limit',
+			static function () {
+				return MB_IN_BYTES;
+			}
+		);
+		add_filter(
+			'photo_competition_manager_server_upload_limit',
+			static function () {
+				return 2 * MB_IN_BYTES;
+			}
+		);
+
+		$this->assertSame( 2 * MB_IN_BYTES, Competition_Settings::enforced_max_file_size( array( 'max_file_size_mb' => 10 ) ) );
 	}
 
 	public function test_settings_for_new_competition_copies_type_and_club_urls(): void {

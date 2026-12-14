@@ -13,11 +13,14 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use WP_UnitTestCase;
 use WPDieException;
 
 class Slideshow_Shortcode_Test extends WP_UnitTestCase {
+
+	use Entry_Files;
 
 	/**
 	 * @var Slideshow_Shortcode
@@ -82,6 +85,7 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 		$_REQUEST = array();
 		parent::tearDown();
 
+		$this->remove_entry_files();
 		foreach ( $this->written_files as $file ) {
 			wp_delete_file( $file );
 		}
@@ -183,6 +187,147 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<span class="total-images">2</span>', $html );
 	}
 
+	public function test_score_slides_follow_the_run_order_grade_by_grade_in_each_category(): void {
+		$low      = $this->add_scored_entry( 'colour', 'Low', 'beginner', array( 5 ) );
+		$high     = $this->add_scored_entry( 'colour', 'High', 'beginner', array( 9, 8 ) );
+		$advanced = $this->add_scored_entry( 'colour', 'Pro', 'advanced', array( 9, 8 ) );
+		$unscored = $this->add_scored_entry( 'mono', 'Unscored', 'beginner', array() );
+		$this->finish_voting(
+			array(
+				'colour' => array( $advanced => 1, $low => 2, $high => 3 ),
+				'mono'   => array( $unscored => 1 ),
+			)
+		);
+
+		$response = $this->fetch_score_slides();
+
+		$this->assertTrue( $response['success'] );
+		$this->assertSame(
+			array(
+				array( $low, 5, 'Colour', 'Beginner' ),
+				array( $high, 17, 'Colour', 'Beginner' ),
+				array( $advanced, 17, 'Colour', 'Advanced' ),
+				array( $unscored, 0, 'Mono', 'Beginner' ),
+			),
+			array_map(
+				fn( $slide ) => array( (int) $slide['id'], $slide['score'], $slide['category'], $slide['grade'] ),
+				$response['data']['images']
+			)
+		);
+	}
+
+	public function test_score_slides_never_name_the_member_outside_an_interclub_competition(): void {
+		$entry = $this->add_scored_entry( 'colour', 'Jane Murphy', 'beginner', array( 9 ) );
+		$this->finish_voting( array( 'colour' => array( $entry => 1 ) ) );
+
+		$response = $this->fetch_score_slides();
+
+		$this->assertSame( 9, $response['data']['images'][0]['score'] );
+		$this->assertStringNotContainsString( 'Jane Murphy', wp_json_encode( $response ) );
+	}
+
+	public function test_score_slides_name_an_interclub_entrys_club_and_never_its_photographer(): void {
+		$entry = $this->add_scored_entry( 'colour', 'Lee Camera Club', 'beginner', array( 9 ) );
+		( new Images_Repository() )->update_photographer( $entry, 'Jane Murphy' );
+		$this->finish_voting( array( 'colour' => array( $entry => 1 ) ), array( 'interclub' => array( 'enabled' => true ) ) );
+
+		$response = $this->fetch_score_slides();
+
+		$this->assertSame( 'Lee Camera Club', $response['data']['images'][0]['author'] );
+		$this->assertStringNotContainsString( 'Jane Murphy', wp_json_encode( $response ) );
+	}
+
+	public function test_score_slides_are_refused_while_a_category_takes_votes(): void {
+		$done   = $this->add_scored_entry( 'colour', 'Jane', 'beginner', array( 9 ) );
+		$voting = $this->add_scored_entry( 'mono', 'John', 'beginner', array( 8 ) );
+		$this->finish_voting(
+			array(
+				'colour' => array( $done => 1 ),
+				'mono'   => array( $voting => 1 ),
+			),
+			array(),
+			array( 'mono' => Competition_Workflow::STAGE_VOTING )
+		);
+
+		$response = $this->fetch_score_slides();
+
+		$this->assertFalse( $response['success'] );
+		$this->assertArrayNotHasKey( 'images', $response['data'] );
+	}
+
+	public function test_score_slides_are_refused_to_someone_who_cannot_manage_competitions(): void {
+		$entry = $this->add_scored_entry( 'colour', 'Jane', 'beginner', array( 9 ) );
+		$this->finish_voting( array( 'colour' => array( $entry => 1 ) ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$response = $this->fetch_score_slides();
+
+		$this->assertFalse( $response['success'] );
+		$this->assertArrayNotHasKey( 'images', $response['data'] );
+	}
+
+	/**
+	 * Add an entry with a file and votes.
+	 *
+	 * @param string $category Category slug.
+	 * @param string $name     Member or club name.
+	 * @param string $grade    Grade slug.
+	 * @param int[]  $scores   Votes.
+	 * @return int Entry ID.
+	 */
+	private function add_scored_entry( string $category, string $name, string $grade, array $scores ): int {
+		$entry_id = Entry_Fixtures::insert_scored_entry( $this->competition_id, $category, $name, $grade, $scores );
+		$this->write_entry_files( $entry_id );
+
+		return $entry_id;
+	}
+
+	/**
+	 * Finalise the entries in a chosen order and finish every category.
+	 *
+	 * @param array<string, array<int, int>> $run      Category slug => entry ID => run position.
+	 * @param array<string, mixed>           $settings Competition settings besides its categories.
+	 * @param array<string, string>          $stages   Category slug => stage, for any that isn't done.
+	 */
+	private function finish_voting( array $run, array $settings = array(), array $stages = array() ): void {
+		$competitions = new Competitions_Repository();
+		$competitions->update(
+			$this->competition_id,
+			array(
+				'settings' => $settings + array(
+					'categories' => array(
+						array( 'slug' => 'colour', 'label' => 'Colour', 'quota' => 1 ),
+						array( 'slug' => 'mono', 'label' => 'Mono', 'quota' => 1 ),
+					),
+				),
+			)
+		);
+		$competitions->save_workflow(
+			$this->competition_id,
+			array(
+				'uploads_closed' => true,
+				'finalised'      => true,
+				'run'            => $run,
+				'stages'         => $stages + array_fill_keys( array_keys( $run ), Competition_Workflow::STAGE_DONE ),
+			)
+		);
+	}
+
+	/**
+	 * Ask for the score slideshow's slides as Voting Controls does.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function fetch_score_slides(): array {
+		return $this->call_ajax(
+			'handle_get_score_slides',
+			array(
+				'nonce'          => wp_create_nonce( 'photo_comp_admin_slideshow' ),
+				'competition_id' => (string) $this->competition_id,
+			)
+		);
+	}
+
 	/**
 	 * Add a colour entry with no files.
 	 *
@@ -211,12 +356,26 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function fetch_images( string $posted_slug ): array {
-		$_POST    = array(
-			'nonce'            => wp_create_nonce( 'photo_comp_admin_slideshow' ),
-			'competition_id'   => (string) $this->competition_id,
-			'competition_slug' => $posted_slug,
-			'category'         => 'colour',
+		return $this->call_ajax(
+			'handle_get_images',
+			array(
+				'nonce'            => wp_create_nonce( 'photo_comp_admin_slideshow' ),
+				'competition_id'   => (string) $this->competition_id,
+				'competition_slug' => $posted_slug,
+				'category'         => 'colour',
+			)
 		);
+	}
+
+	/**
+	 * Post to one of the slideshow's AJAX handlers and decode its JSON.
+	 *
+	 * @param string                $handler Method name.
+	 * @param array<string, string> $posted  Posted values.
+	 * @return array<string, mixed>
+	 */
+	private function call_ajax( string $handler, array $posted ): array {
+		$_POST    = $posted;
 		$_REQUEST = $_POST;
 
 		add_filter( 'wp_doing_ajax', '__return_true' );
@@ -224,7 +383,7 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 
 		ob_start();
 		try {
-			$this->shortcode->handle_get_images();
+			$this->shortcode->$handler();
 		} catch ( WPDieException $e ) {
 			unset( $e );
 		}

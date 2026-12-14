@@ -11,11 +11,14 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Members_Repository;
 
+use function PhotoCompetitionManager\Support\sign_for_site;
+
 /**
  * A member page link carries a key of the member's ID, when it expires, and a
- * signature over both made with the site's salts. Nothing is stored: the key
- * can't be guessed or edited without the salts, and it stops working after
- * seven days or when the member is deleted.
+ * signature over both and the site's ID made with the site's salts. Nothing is
+ * stored: the key can't be guessed or edited without the salts, it only works
+ * on the site that sent it (sites on a network share the salts), and it stops
+ * working after seven days or when the member is deleted.
  *
  * @since 0.5.0
  */
@@ -25,6 +28,11 @@ class Member_Page_Link {
 	 * Query argument the key travels in.
 	 */
 	const QUERY_ARG = 'member_key';
+
+	/**
+	 * What a key is signed for, so no other link's key opens this one.
+	 */
+	const PURPOSE = 'photocomp-member-page';
 
 	/**
 	 * How long a link works.
@@ -82,7 +90,7 @@ class Member_Page_Link {
 	public function url( object $member, string $page_url ): string {
 		$payload = (int) $member->id . '.' . ( ( $this->clock )() + self::LIFETIME );
 
-		return add_query_arg( self::QUERY_ARG, $payload . '.' . $this->sign( $payload ), $page_url );
+		return add_query_arg( self::QUERY_ARG, $payload . '.' . sign_for_site( self::PURPOSE, $payload ), $page_url );
 	}
 
 	/**
@@ -100,7 +108,7 @@ class Member_Page_Link {
 
 		list( , $member_id, $expires, $signature ) = $parts;
 
-		if ( ! hash_equals( $this->sign( $member_id . '.' . $expires ), $signature ) || (int) $expires <= ( $this->clock )() ) {
+		if ( ! hash_equals( sign_for_site( self::PURPOSE, $member_id . '.' . $expires ), $signature ) || (int) $expires <= ( $this->clock )() ) {
 			return null;
 		}
 
@@ -144,15 +152,5 @@ class Member_Page_Link {
 		$recipient->email = $email;
 
 		$this->email->send( 'member_page_link', $recipient, null, array( '{member_page_link}' => $this->url( $member, $page_url ) ) );
-	}
-
-	/**
-	 * Sign a key's payload.
-	 *
-	 * @param string $payload Member ID and expiry.
-	 * @return string
-	 */
-	private function sign( string $payload ): string {
-		return hash_hmac( 'sha256', 'photocomp-member-page|' . $payload, wp_salt( 'auth' ) );
 	}
 }

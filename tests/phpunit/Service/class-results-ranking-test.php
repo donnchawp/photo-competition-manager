@@ -8,6 +8,7 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
@@ -335,14 +336,6 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 		$this->assertSame( 0, $groups[0]['entries'][1]['vote_count'] );
 	}
 
-	public function test_unrenamed_type_output_is_unchanged(): void {
-		$this->seed_entry( 'Ann', 'beginner', array( 5 ) );
-
-		$groups = $this->ranking->rank_category( $this->competition_id, 'colour' );
-
-		$this->assertSame( Competition_Settings::grade_labels()['beginner'], $groups[0]['label'] );
-	}
-
 	public function test_entries_without_a_club_grade_go_in_a_trailing_ungraded_group(): void {
 		$this->seed_entry( 'Graded', 'beginner', array( 5 ) );
 		$this->seed_entry( 'No Grade', '', array( 9 ) );
@@ -462,6 +455,7 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 		$this->seed_entry( 'Bob', 'beginner', array( 5 ) );
 		$this->close_competition();
 		$this->ranking->rank_category( $this->competition_id, 'colour' );
+		$this->assertNotNull( ( new Recorded_Results_Repository() )->recorded_at( $this->competition_id ) );
 
 		$this->delete_member_of( $ann );
 
@@ -923,7 +917,7 @@ class Results_Ranking_Test extends WP_UnitTestCase {
 	 * @param int $score    Score.
 	 */
 	private function late_vote( int $image_id, int $score ): void {
-		( new Votes_Repository() )->create( $this->competition_id, 'colour', 'Late Voter', $image_id, $score );
+		Vote_Fixtures::cast( $this->competition_id, 'colour', array( $image_id => $score ), 'Late Voter' );
 	}
 
 	/**

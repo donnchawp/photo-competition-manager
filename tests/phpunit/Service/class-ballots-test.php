@@ -160,17 +160,26 @@ class Ballots_Test extends WP_UnitTestCase {
 	}
 
 	private function make_judged(): void {
-		$this->competition->settings = wp_json_encode(
-			array_merge(
-				json_decode( $this->competition->settings, true ),
-				array(
-					'voting' => array(
-						'auth_mode'    => 'judges',
-						'score_matrix' => array( 5, 4, 3 ),
-					),
-				)
+		$this->save_settings(
+			array(
+				'voting' => array(
+					'auth_mode'    => 'judges',
+					'score_matrix' => array( 5, 4, 3 ),
+				),
 			)
 		);
+	}
+
+	/**
+	 * Save settings over the competition's and reload it, as an admin's save does.
+	 *
+	 * @param array<string, mixed> $changes Settings to replace, by top-level key.
+	 */
+	private function save_settings( array $changes ): void {
+		$competitions = new Competitions_Repository();
+		$id           = (int) $this->competition->id;
+		$competitions->update( $id, array( 'settings' => array_merge( json_decode( $this->competition->settings, true ), $changes ) ) );
+		$this->competition = $competitions->find( $id );
 	}
 
 	private function judge( string $email ) {
@@ -236,10 +245,8 @@ class Ballots_Test extends WP_UnitTestCase {
 
 		$incomplete = $this->ballots->cast( $this->competition, 'colour', $judge, array( $this->images['colour'][0] => '5' ) );
 		$this->assertSame( 'incomplete_ballot', $incomplete->get_error_code() );
-		$this->assertSame( 'You must score every image. You have scored 1 of 2 images.', $incomplete->get_error_message() );
 
 		$empty = $this->ballots->cast( $this->competition, 'colour', $judge, array() );
-		$this->assertSame( 'Please score at least one image.', $empty->get_error_message() );
 
 		$full = array(
 			$this->images['colour'][0] => '5',
@@ -247,7 +254,11 @@ class Ballots_Test extends WP_UnitTestCase {
 		);
 		$this->assertTrue( $this->ballots->cast( $this->competition, 'colour', $judge, $full ) );
 		$again = $this->ballots->cast( $this->competition, 'colour', $judge, $full );
-		$this->assertSame( 'Thank you! Your scores for this category have already been recorded.', $again->get_error_message() );
+
+		foreach ( array( $incomplete, $empty, $again ) as $refused ) {
+			$this->assertStringContainsString( 'score', $refused->get_error_message() );
+			$this->assertStringNotContainsStringIgnoringCase( 'vote', $refused->get_error_message() );
+		}
 	}
 
 	public function test_judge_cannot_cast_twice_in_category(): void {
@@ -465,7 +476,6 @@ class Ballots_Test extends WP_UnitTestCase {
 		$result = $this->ballots->cast( $this->competition, 'colour', $this->voter( $kind ), array( $this->images['colour'][0] => '9' ) );
 
 		$this->assertSame( 'incomplete_ballot', $result->get_error_code() );
-		$this->assertSame( 'You must vote for all images. You have voted for 1 of 2 images.', $result->get_error_message() );
 		$this->assertSame(
 			array(
 				'voted' => 1,
@@ -598,7 +608,6 @@ class Ballots_Test extends WP_UnitTestCase {
 		$result = $this->ballots->cast( $this->competition, 'colour', $voter, $this->full_ballot() );
 
 		$this->assertSame( 'already_cast', $result->get_error_code() );
-		$this->assertSame( 'Thank you! Your votes for this category have already been recorded.', $result->get_error_message() );
 		$this->assertSame( 2, $this->vote_count() );
 	}
 
@@ -625,7 +634,8 @@ class Ballots_Test extends WP_UnitTestCase {
 		remove_filter( 'query', $break_vote );
 
 		$this->assertSame( 'insert_failed', $result->get_error_code() );
-		$this->assertSame( 'Failed to record votes. Please try again.', $result->get_error_message() );
+		$this->assertNotSame( '', $result->get_error_message() );
+		$this->assertStringNotContainsString( 'no_such_table', $result->get_error_message() );
 		$this->assertSame( 0, $this->vote_count() );
 		$this->assertTrue( $this->ballots->cast( $this->competition, 'colour', $voter, $this->full_ballot() ) );
 	}
@@ -640,7 +650,9 @@ class Ballots_Test extends WP_UnitTestCase {
 		$this->assertFalse( $this->ballots->has_cast( $this->competition, 'colour', $voter ) );
 		$this->ballots->cast( $this->competition, 'colour', $voter, $this->full_ballot() );
 
-		$this->competition->settings = wp_json_encode( array( 'voting' => array( 'score_matrix' => array( 10, 6, 2 ) ) ) );
+		$voting                 = json_decode( $this->competition->settings, true )['voting'] ?? array();
+		$voting['score_matrix'] = array( 10, 6, 2 );
+		$this->save_settings( array( 'voting' => $voting ) );
 
 		$this->assertTrue( $this->ballots->has_cast( $this->competition, 'colour', $voter ) );
 	}

@@ -8,7 +8,11 @@
  * admin/shared/upload-constraint-fields.php markup. $data['auth_mode']
  * (string): 'password', 'token' or 'judges'. $data['scored_by_locked']
  * (bool): whether votes exist, so who scores can't move between members and
- * judges. $data['password_value'] (string):
+ * judges. $data['several'] (bool): several categories take votes at once.
+ * $data['several_locked'] (bool): whether a category has started voting, so
+ * that can't change. $data['give_awards'] (bool): whether the judges give
+ * awards. $data['award_list_html'] (string): pre-rendered
+ * admin/shared/award-list.php markup. $data['password_value'] (string):
  * plaintext password to prefill, or '' when unset/legacy-hashed.
  * $data['is_legacy_hash'] (bool): whether a legacy phpass-style password
  * hash is stored. $data['click_to_zoom'] (bool). $data['voting_ui_type']
@@ -63,6 +67,21 @@ if ( $data['scored_by_locked'] ) {
 echo '</p>';
 
 echo '<p>';
+echo '<label for="voting_several_categories">';
+echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . disabled( $data['several_locked'], true, false ) . ' />';
+if ( $data['several_locked'] && $data['several'] ) {
+	// A disabled checkbox isn't sent, so send the value it can't change from.
+	echo '<input type="hidden" name="voting_several_categories" value="1" />';
+}
+echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-competition-manager' );
+echo '</label><br />';
+echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, voting opens in every category at once, and members are sent one email covering them all.', 'photo-competition-manager' ) . '</span>';
+if ( $data['several_locked'] ) {
+	echo '<br /><span class="description">' . esc_html__( 'Voting has started, so this can\'t change until the competition is reset.', 'photo-competition-manager' ) . '</span>';
+}
+echo '</p>';
+
+echo '<p>';
 echo '<label for="voting_password">' . esc_html__( 'Voting password', 'photo-competition-manager' ) . '</label><br />';
 
 echo '<input type="text" id="voting_password" name="voting_password" value="' . esc_attr( $data['password_value'] ) . '" class="regular-text" />';
@@ -83,7 +102,7 @@ echo '<label for="click_image_to_zoom">';
 echo '<input type="checkbox" id="click_image_to_zoom" name="click_image_to_zoom" value="1"' . checked( $data['click_to_zoom'], true, false ) . ' />';
 echo ' ' . esc_html__( 'Click image to zoom on voting form', 'photo-competition-manager' );
 echo '</label><br />';
-echo '<span class="description">' . esc_html__( 'When enabled, images in the voting form can be clicked to open full-size in a new tab. When disabled, images are not clickable to prevent accidental navigation. Recommended: off for touch devices.', 'photo-competition-manager' ) . '</span>';
+echo '<span class="description">' . esc_html__( 'When enabled, images in the voting form can be clicked to open full-size in a new tab. When disabled, images are not clickable to prevent accidental navigation. Recommended: off for touch devices.', 'photo-competition-manager' ) . ' ' . esc_html__( 'Judges, and members when several categories take votes at once, can always open images full screen on the voting page, whatever this is set to.', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
 
 echo '<p>';
@@ -100,6 +119,16 @@ echo '<label for="score_matrix">' . esc_html__( 'Score Matrix (comma-separated)'
 echo '<input type="text" id="score_matrix" name="score_matrix" value="' . esc_attr( $data['score_matrix_text'] ) . '" class="regular-text" />';
 echo '<span class="description">' . esc_html__( 'E.g., 9, 8, 7, 6, 5', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
+
+echo '<p>';
+echo '<label for="give_awards">';
+echo '<input type="checkbox" id="give_awards" name="give_awards" value="1"' . checked( $data['give_awards'], true, false ) . ' />';
+echo ' ' . esc_html__( 'Give awards', 'photo-competition-manager' );
+echo '</label><br />';
+echo '<span class="description">' . esc_html__( 'After scoring, the judges pick the winner of each award in each category and grade, and you enter their picks on the Awards page. Results can\'t be published until every award is given.', 'photo-competition-manager' ) . '</span>';
+echo '</p>';
+
+echo $data['award_list_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 echo '<h3>' . esc_html__( 'Slideshow', 'photo-competition-manager' ) . '</h3>';
 

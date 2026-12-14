@@ -2,7 +2,9 @@
  * Sends an email job batch by batch while its progress notice is on screen.
  *
  * Each request sends one batch and returns the updated notice, which replaces
- * the old one. Sending stops when the returned notice is no longer running.
+ * the old one. Sending stops when the returned notice is no longer running. A
+ * page that leaves things out while sending has a data-photo-comp-reload-when-sent
+ * element, and is reloaded then.
  *
  * @package PhotoCompetitionManager
  */
@@ -39,6 +41,8 @@
 					setTimeout( function () {
 						sendNextBatch( next );
 					}, BATCH_PAUSE_MS );
+				} else if ( document.querySelector( '[data-photo-comp-reload-when-sent]' ) ) {
+					window.location.reload();
 				} else if ( window.jQuery ) {
 					// Adds the dismiss button to the finished notice.
 					window.jQuery( document ).trigger( 'wp-updates-notice-added' );

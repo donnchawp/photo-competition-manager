@@ -14,6 +14,11 @@ defined( 'ABSPATH' ) || exit;
 				<img src="" alt="" class="slideshow-current-image" />
 				<div class="slideshow-image-info">
 					<span class="image-number"></span>
+					<div class="slideshow-score-info" style="display: none;">
+						<div class="slide-category"></div>
+						<div><?php esc_html_e( 'Total score', 'photo-competition-manager' ); ?> <span class="slide-score"></span></div>
+						<div class="slide-author"></div>
+					</div>
 				</div>
 			</div>
 			<div class="slideshow-progress">

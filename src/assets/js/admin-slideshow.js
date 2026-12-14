@@ -11,7 +11,8 @@
 		constructor() {
 			this.$display = $('#photo-comp-slideshow-modal');
 			this.$image = this.$display.find('.slideshow-current-image');
-			this.$imageInfo = this.$display.find('.slideshow-image-info');
+			this.$imageNumber = this.$display.find('.image-number');
+			this.$scoreInfo = this.$display.find('.slideshow-score-info');
 			this.$progressBar = this.$display.find('.progress-bar');
 			this.$pauseBtn = this.$display.find('.slideshow-pause');
 			this.$resumeBtn = this.$display.find('.slideshow-resume');
@@ -26,6 +27,10 @@
 			this.interval = null;
 			this.progressInterval = null;
 			this.startTime = 0;
+			this.duration = 0; // Milliseconds each image shows for; 0 waits for a key.
+			this.loops = false; // Whether the first image follows the last.
+			this.isLoading = false; // Whether a slideshow has been asked for and hasn't started yet.
+			this.showing = 0; // Goes up with each image shown, so one that loads too late is ignored.
 
 			// Image pre-caching
 			this.imageCache = new Map();
@@ -35,31 +40,16 @@
 			this.initQuickActions();
 		}
 
-		getDisplayDuration() {
-			// If override was set by the start handler, use it.
-			if (this.overrideDuration !== undefined && this.overrideDuration !== null) {
-				const duration = this.overrideDuration;
-				this.overrideDuration = null;
-				return duration;
-			}
+		/**
+		 * Milliseconds each image shows for, from the duration input a start
+		 * button names, or the one beside it.
+		 */
+		durationFor($btn) {
+			const $input = $btn.data('duration-input')
+				? $($btn.data('duration-input'))
+				: $btn.closest('.photo-comp-step').find('.photo-comp-step-duration');
 
-			// Read from the active step's input, or completion panel.
-			const $activeStep = $('.photo-comp-step.step-active');
-			let duration = 10;
-
-			if ($activeStep.length) {
-				const $input = $activeStep.find('.photo-comp-step-duration');
-				if ($input.length) {
-					duration = parseInt($input.val(), 10) || 0;
-				}
-			} else {
-				const $focusedInput = $(document.activeElement).closest('.complete-category-item, .complete-slideshow-section').find('.photo-comp-step-duration');
-				if ($focusedInput.length) {
-					duration = parseInt($focusedInput.val(), 10) || 0;
-				}
-			}
-
-			return duration * 1000;
+			return parseInt($input.val(), 10) * 1000 || 0;
 		}
 
 		createMeterRenderer(type) {
@@ -133,6 +123,7 @@
 				const competitionId = $btn.data('competition-id');
 				const categorySlug = $btn.data('category');
 				const nextStep = $btn.data('next-step');
+				const label = $btn.html();
 
 				$btn.prop('disabled', true).text('Saving...');
 
@@ -151,12 +142,12 @@
 							window.location.reload();
 						} else {
 							alert(response.data.message || 'Could not save progress — try again.');
-							$btn.prop('disabled', false).html('Continue &rarr;');
+							$btn.prop('disabled', false).html(label);
 						}
 					},
 					error: function() {
 						alert('Could not save progress — try again.');
-						$btn.prop('disabled', false).html('Continue &rarr;');
+						$btn.prop('disabled', false).html(label);
 					}
 				});
 			});
@@ -164,18 +155,24 @@
 			// Start slideshow buttons
 			$(document).on('click', '.photo-competition-manager-start-slideshow', function() {
 				const $btn = $(this);
-				const competitionId = $btn.data('competition-id');
-				const category = $btn.data('category');
-				const categoryLabel = $btn.data('category-label');
 
-				// Before starting the slideshow, find and set the duration from the triggering step
-				const $step = $(this).closest('.photo-comp-step, .complete-category-item, .complete-slideshow-section');
-				const $durationInput = $step.find('.photo-comp-step-duration');
-				if ($durationInput.length) {
-					self.overrideDuration = parseInt($durationInput.val(), 10) * 1000 || 0;
+				self.loadSlideshow($btn, {
+					action: 'photo_comp_get_slideshow_images',
+					category: $btn.data('category')
+				}, false);
+			});
+
+			// Every category's images with their scores, over and over until stopped.
+			$(document).on('click', '.photo-comp-show-scores', function() {
+				self.loadSlideshow($(this), { action: 'photo_comp_get_score_slides' }, true);
+			});
+
+			// Browsers keep the Escape that leaves full screen to themselves, so
+			// leaving it stops a slideshow that would otherwise never end.
+			$(document).on('fullscreenchange webkitfullscreenchange', function() {
+				if (self.isRunning && self.loops && !self.isFullscreen()) {
+					self.stop();
 				}
-
-				self.loadSlideshow(competitionId, category, categoryLabel);
 			});
 
 			// Control buttons
@@ -198,7 +195,7 @@
 					case 'Spacebar':
 						e.preventDefault();
 						// If duration is 0 (manual mode), space advances to next image
-						if (self.getDisplayDuration() === 0) {
+						if (self.duration === 0) {
 							self.nextImage();
 						} else if (self.isPaused) {
 							self.resume();
@@ -297,28 +294,43 @@
 			});
 		}
 
-		loadSlideshow(competitionId, category, categoryLabel) {
+		/**
+		 * Fetch the slides a start button asks for, and play them.
+		 *
+		 * @param {jQuery}  $btn    The button pressed.
+		 * @param {Object}  request The AJAX action, and anything it needs besides the competition.
+		 * @param {boolean} loops   Whether to start again after the last image.
+		 */
+		loadSlideshow($btn, request, loops) {
 			const self = this;
+			const duration = this.durationFor($btn);
 
-			// Load images via AJAX
+			// A double click, or Enter while the button still has the focus.
+			if (this.isLoading || this.isRunning) {
+				return;
+			}
+			this.isLoading = true;
+
 			$.ajax({
 				url: photoCompetitionManagerSlideshow.ajaxUrl,
 				type: 'POST',
-				data: {
-					action: 'photo_comp_get_slideshow_images',
+				data: Object.assign({
 					nonce: photoCompetitionManagerSlideshow.nonce,
-					competition_id: competitionId,
-					category: category
-				},
+					competition_id: $btn.data('competition-id')
+				}, request),
 				success: function(response) {
 					if (response.success && response.data.images && response.data.images.length > 0) {
 						self.images = response.data.images;
+						self.duration = duration;
+						self.loops = loops;
 						self.start();
 					} else {
-						alert('No images found for this category.');
+						self.isLoading = false;
+						alert((response.data && response.data.message) || 'No images found for this category.');
 					}
 				},
 				error: function() {
+					self.isLoading = false;
 					alert('Failed to load slideshow images.');
 				}
 			});
@@ -329,6 +341,7 @@
 
 			// Pre-load the first image before starting
 			this.preloadImage(this.images[0].url).then(() => {
+				this.isLoading = false;
 				this.isRunning = true;
 				this.isPaused = false;
 				this.currentIndex = 0;
@@ -347,6 +360,7 @@
 			}).catch((error) => {
 				console.error('Failed to load first image:', error);
 				// Start anyway
+				this.isLoading = false;
 				this.isRunning = true;
 				this.isPaused = false;
 				this.currentIndex = 0;
@@ -384,6 +398,7 @@
 		stop() {
 			this.isRunning = false;
 			this.isPaused = false;
+			this.showing++;
 			this.stopAutoAdvance();
 
 			// Hide display
@@ -406,15 +421,19 @@
 
 			this.currentIndex = index;
 			const image = this.images[index];
+			const showing = ++this.showing;
+
+			// The last image's time is up, however long this one takes to load
+			this.stopAutoAdvance();
 
 			// Always wait for image to load before displaying and starting timer
 			this.preloadImage(image.url).then(() => {
-				// Image is loaded, now display it
-				this.$image.attr('src', image.url);
-				this.$image.attr('alt', 'Image #' + image.random_number);
+				if (showing !== this.showing) {
+					return;
+				}
 
-				// Update info
-				this.$imageInfo.find('.image-number').text('#' + image.random_number);
+				// Image is loaded, now display it
+				this.displaySlide(image);
 
 				// Reset progress bar
 				if (this.meterRenderer) this.meterRenderer.reset();
@@ -430,10 +449,12 @@
 				this.precacheNextImage(index);
 			}).catch((error) => {
 				console.error('Failed to load image:', error);
+				if (showing !== this.showing) {
+					return;
+				}
+
 				// Still try to display even if load failed
-				this.$image.attr('src', image.url);
-				this.$image.attr('alt', 'Image #' + image.random_number);
-				this.$imageInfo.find('.image-number').text('#' + image.random_number);
+				this.displaySlide(image);
 				if (this.meterRenderer) this.meterRenderer.reset();
 				this.startTime = Date.now();
 
@@ -448,8 +469,34 @@
 			});
 		}
 
+		/**
+		 * Put an image on screen with its number, or with its score when it has one.
+		 */
+		displaySlide(image) {
+			const hasScore = image.score !== undefined;
+
+			this.$image.attr('src', image.url);
+			this.$image.attr('alt', 'Image #' + image.random_number);
+
+			this.$imageNumber.toggle(!hasScore).text('#' + image.random_number);
+			this.$scoreInfo.toggle(hasScore);
+
+			if (hasScore) {
+				this.$scoreInfo.find('.slide-category').text(image.category + ' – ' + image.grade);
+				this.$scoreInfo.find('.slide-score').text(image.score);
+				this.$scoreInfo.find('.slide-author').text(image.author || '');
+			}
+		}
+
+		/**
+		 * The index of the image after this one: past the end after the last, unless the slideshow loops.
+		 */
+		indexAfter(index) {
+			return this.loops ? (index + 1) % this.images.length : index + 1;
+		}
+
 		nextImage() {
-			const nextIndex = this.currentIndex + 1;
+			const nextIndex = this.indexAfter(this.currentIndex);
 
 			// Check if we've reached the end
 			if (nextIndex >= this.images.length) {
@@ -462,17 +509,26 @@
 			this.showImage(nextIndex, true);
 		}
 
+		/**
+		 * The index of the image before this one: the first stays put, unless the slideshow loops.
+		 */
+		indexBefore(index) {
+			if (index > 0) {
+				return index - 1;
+			}
+			return this.loops ? this.images.length - 1 : 0;
+		}
+
 		previousImage() {
-			const prevIndex = this.currentIndex === 0 ? 0 : this.currentIndex - 1;
 			// Pass true to restart auto-advance after image loads
-			this.showImage(prevIndex, true);
+			this.showImage(this.indexBefore(this.currentIndex), true);
 		}
 
 		startAutoAdvance() {
 			this.stopAutoAdvance();
 
 			const self = this;
-			const duration = this.getDisplayDuration();
+			const duration = this.duration;
 
 			// If duration is 0, manual mode - no auto-advance
 			if (duration === 0) {
@@ -542,7 +598,7 @@
 
 		precacheNextImage(currentIndex) {
 			// Pre-cache only the next image
-			const nextIndex = currentIndex + 1;
+			const nextIndex = this.indexAfter(currentIndex);
 			if (nextIndex < this.images.length) {
 				const nextUrl = this.images[nextIndex].url;
 				// Only pre-load if not already cached
@@ -568,14 +624,16 @@
 			}
 		}
 
-		exitFullscreen() {
-			// Check if we're actually in fullscreen before trying to exit
-			const isFullscreen = document.fullscreenElement ||
+		isFullscreen() {
+			return Boolean(document.fullscreenElement ||
 				document.webkitFullscreenElement ||
 				document.mozFullScreenElement ||
-				document.msFullscreenElement;
+				document.msFullscreenElement);
+		}
 
-			if (!isFullscreen) {
+		exitFullscreen() {
+			// Check if we're actually in fullscreen before trying to exit
+			if (!this.isFullscreen()) {
 				return; // Already exited, nothing to do
 			}
 

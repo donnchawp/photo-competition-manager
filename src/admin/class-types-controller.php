@@ -71,6 +71,7 @@ class Types_Controller {
 		}
 
 		$this->enqueue_category_grade_script();
+		$this->enqueue_award_list_script();
 	}
 
 	/**

@@ -114,6 +114,36 @@ function format_site_date( ?string $utc_datetime ): string {
 }
 
 /**
+ * The site name as typed. WordPress saves it HTML-escaped, so it's decoded
+ * here: a plain-text email subject can use it as it is, and HTML escapes it
+ * like any other text.
+ *
+ * @since 0.7.0
+ *
+ * @return string
+ */
+function site_name(): string {
+	return wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+}
+
+/**
+ * Sign the payload of a link's key, with the site's salts. The signature is
+ * only good for one purpose, and only on this site: sites on a network share
+ * the salts, so the site's ID is signed too.
+ *
+ * Changing this stops every link already sent from working.
+ *
+ * @since 0.7.0
+ *
+ * @param string $purpose What the link is for, e.g. 'photocomp-unsubscribe'.
+ * @param string $payload What the key carries.
+ * @return string
+ */
+function sign_for_site( string $purpose, string $payload ): string {
+	return hash_hmac( 'sha256', $purpose . '|' . get_current_blog_id() . '|' . $payload, wp_salt( 'auth' ) );
+}
+
+/**
  * Render a template partial under src/templates/ to a string.
  *
  * The partial receives a single variable, $data (array), in scope and is

@@ -71,6 +71,7 @@ trait Email_Job_Notice {
 			array(
 				'status'          => $job['status'],
 				'sending_label'   => $label['sending'],
+				'leave_label'     => $label['leave'] ?? __( 'Keep this page open until sending finishes. If you leave, a notice on any admin page lets you carry on from where it stopped.', 'photo-competition-manager' ),
 				'sent_label'      => $label['sent'],
 				'skipped_label'   => $label['skipped'] ?? null,
 				'processed_count' => $processed,

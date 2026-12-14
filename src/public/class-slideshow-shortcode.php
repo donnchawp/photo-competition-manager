@@ -11,9 +11,12 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
+use PhotoCompetitionManager\Service\Results_Ranking;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
 /**
@@ -55,6 +58,13 @@ class Slideshow_Shortcode {
 	private $workflow;
 
 	/**
+	 * Results ranking, which gives the score slideshow each entry's total.
+	 *
+	 * @var Results_Ranking
+	 */
+	private $ranking;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Competitions_Repository|null $competitions_repo Competitions repository.
@@ -70,6 +80,7 @@ class Slideshow_Shortcode {
 		$this->images_repo       = $images_repo ? $images_repo : new Images_Repository();
 		$this->entries           = $entries ? $entries : new Entries( $this->competitions_repo, $this->images_repo );
 		$this->workflow          = new Competition_Workflow( $this->competitions_repo, $this->images_repo );
+		$this->ranking           = new Results_Ranking( $this->images_repo, new Votes_Repository(), new Members_Repository(), $this->competitions_repo, $this->workflow );
 	}
 
 	/**
@@ -80,6 +91,7 @@ class Slideshow_Shortcode {
 	public function register(): void {
 		add_shortcode( 'competition_slideshow', array( $this, 'render' ) );
 		add_action( 'wp_ajax_photo_comp_get_slideshow_images', array( $this, 'handle_get_images' ) );
+		add_action( 'wp_ajax_photo_comp_get_score_slides', array( $this, 'handle_get_score_slides' ) );
 		add_action( 'wp_ajax_photo_comp_slideshow_start', array( $this, 'handle_slideshow_start' ) );
 		add_action( 'wp_ajax_photo_comp_slideshow_stop', array( $this, 'handle_slideshow_stop' ) );
 	}
@@ -227,20 +239,11 @@ class Slideshow_Shortcode {
 	public function handle_get_images(): void {
 		check_ajax_referer( 'photo_comp_admin_slideshow', 'nonce' );
 
-		if ( ! current_user_can( 'manage_photo_competitions' ) ) {
-			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'photo-competition-manager' ) ) );
-		}
+		$competition = $this->managed_competition( isset( $_POST['competition_id'] ) ? absint( $_POST['competition_id'] ) : 0 );
+		$category    = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
 
-		$competition_id = isset( $_POST['competition_id'] ) ? absint( $_POST['competition_id'] ) : 0;
-		$category       = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
-
-		if ( ! $competition_id || ! $category ) {
+		if ( ! $category ) {
 			wp_send_json_error( array( 'message' => __( 'Invalid request.', 'photo-competition-manager' ) ) );
-		}
-
-		$competition = $this->competitions_repo->find( $competition_id );
-		if ( ! $competition ) {
-			wp_send_json_error( array( 'message' => __( 'Competition not found.', 'photo-competition-manager' ) ) );
 		}
 
 		$images = $this->workflow->in_run( $competition, $category );
@@ -251,6 +254,102 @@ class Slideshow_Shortcode {
 		}
 
 		wp_send_json_success( array( 'images' => $image_data ) );
+	}
+
+	/**
+	 * Handle AJAX request for the score slideshow's slides, refused until
+	 * voting has closed in every category.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return void
+	 */
+	public function handle_get_score_slides(): void {
+		check_ajax_referer( 'photo_comp_admin_slideshow', 'nonce' );
+
+		$competition = $this->managed_competition( isset( $_POST['competition_id'] ) ? absint( $_POST['competition_id'] ) : 0 );
+
+		$allowed = $this->workflow->can_show_scores( $competition );
+		if ( is_wp_error( $allowed ) ) {
+			wp_send_json_error( array( 'message' => $allowed->get_error_message() ) );
+		}
+
+		$slides = $this->score_slides( $competition );
+		if ( empty( $slides ) ) {
+			wp_send_json_error( array( 'message' => __( 'No images found for this competition.', 'photo-competition-manager' ) ) );
+		}
+
+		wp_send_json_success( array( 'images' => $slides ) );
+	}
+
+	/**
+	 * The competition an AJAX request names. Ends the request with an error
+	 * when the user can't manage competitions, or it doesn't exist. The
+	 * caller checks the nonce first.
+	 *
+	 * @param int $competition_id Competition ID from the request.
+	 * @return object Competition record.
+	 */
+	private function managed_competition( int $competition_id ): object {
+		if ( ! current_user_can( 'manage_photo_competitions' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'photo-competition-manager' ) ) );
+		}
+
+		$competition = $this->competitions_repo->find( $competition_id );
+		if ( ! $competition ) {
+			wp_send_json_error( array( 'message' => __( 'Competition not found.', 'photo-competition-manager' ) ) );
+		}
+
+		return $competition;
+	}
+
+	/**
+	 * Every category's slides with their total scores: category by category,
+	 * grade by grade as on the results page, and in run order within a grade.
+	 *
+	 * Ungraded entries are left out, as they are of the results page. In an
+	 * interclub competition each slide names the image's club, never its
+	 * photographer. In any other competition nobody is named.
+	 *
+	 * @param object $competition Competition record.
+	 * @return array<int, array{id: int, url: string, random_number: int, position: int, score: int, category: string, grade: string, author?: string}>
+	 */
+	private function score_slides( object $competition ): array {
+		$settings  = Competition_Settings::parse( $competition->settings );
+		$interclub = $settings['interclub']['enabled'];
+		$labels    = new Competition_Labels();
+		$slides    = array();
+
+		foreach ( Competition_Settings::get_categories( $settings ) as $category ) {
+			$in_run = array_column( $this->slides( $competition, $this->workflow->in_run( $competition, $category['slug'] ) ), null, 'id' );
+
+			foreach ( $this->ranking->rank_category( (int) $competition->id, $category['slug'] ) as $group ) {
+				if ( $group['ungraded'] ) {
+					continue;
+				}
+
+				$results = array();
+				foreach ( $group['entries'] as $entry ) {
+					if ( $entry['image'] ) {
+						$results[ (int) $entry['image']->id ] = $entry;
+					}
+				}
+
+				foreach ( array_intersect_key( $in_run, $results ) as $id => $slide ) {
+					$slide['score']    = $results[ $id ]['total_score'];
+					$slide['category'] = $category['label'];
+					$slide['grade']    = $group['label'];
+
+					if ( $interclub ) {
+						$slide['author'] = $labels->member_name( $results[ $id ]['member'] );
+					}
+
+					$slides[] = $slide;
+				}
+			}
+		}
+
+		return $slides;
 	}
 
 	/**

@@ -8,9 +8,11 @@
 namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
+use PhotoCompetitionManager\Repository\Member_Meta;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
@@ -62,7 +64,7 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$john_id        = $this->create_member( 'John Murphy', 'john@example.com' );
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array( 3 ) );
 		$token_id       = $this->voting_token( $jane_id, $competition_id );
-		$this->votes->create_anonymous_ballot( $competition_id, 'colour', $token_id, array( $johns_entry => 5 ) );
+		Vote_Fixtures::cast_by_link( $competition_id, 'colour', $token_id, array( $johns_entry => 5 ) );
 		$before = $this->votes->calculate_averages( $competition_id );
 
 		$this->assertSame( 1, $this->delete( $jane_id ) );
@@ -108,9 +110,9 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array( 3 ) );
 		$johns_mono     = Entry_Fixtures::insert_entry( $competition_id, 'mono', $john_id, array() );
 		// The name she typed differs in case, accents and spaces, as named voting allows.
-		$this->votes->create_ballot( $competition_id, 'colour', ( new Named_Voter( ' JANE DOÉ ' ) )->name(), array( $johns_entry => 4 ) );
-		$this->votes->create_ballot( $competition_id, 'mono', 'Jane Doe', array( $johns_mono => 2 ) );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Bob Smith', array( $johns_entry => 1 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 4 ), ( new Named_Voter( ' JANE DOÉ ' ) )->name() );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $johns_mono => 2 ), 'Jane Doe' );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 1 ), 'Bob Smith' );
 		$before = $this->votes->calculate_averages( $competition_id );
 
 		$this->assertSame( 2, $this->delete( $jane_id ) );
@@ -129,8 +131,8 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$mary_id        = $this->create_member( 'Mary Byrne', 'mary@example.com' );
 		$john_id        = $this->create_member( 'John Murphy', 'john@example.com' );
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array() );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Jane Doe', array( $johns_entry => 4 ) );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Mary Byrne', array( $johns_entry => 2 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 4 ), 'Jane Doe' );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 2 ), 'Mary Byrne' );
 
 		$this->assertSame( 1, $this->delete( $jane_id ) );
 		$this->assertSame( 1, $this->delete( $mary_id ) );
@@ -146,7 +148,7 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$other_jane_id  = $this->create_member( 'Jane Doe', 'jane.doe@example.com' );
 		$john_id        = $this->create_member( 'John Murphy', 'john@example.com' );
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array() );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Jane Doe', array( $johns_entry => 4 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 4 ), 'Jane Doe' );
 		$before = $this->votes->calculate_averages( $competition_id );
 
 		$this->assertSame( 1, $this->delete( $jane_id ) );
@@ -163,8 +165,8 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array() );
 		$johns_mono     = Entry_Fixtures::insert_entry( $competition_id, 'mono', $john_id, array() );
 		// An earlier run renamed this vote, then stopped before deleting the record.
-		$this->votes->create_ballot( $competition_id, 'colour', 'Former member #' . $jane_id, array( $johns_entry => 4 ) );
-		$this->votes->create_ballot( $competition_id, 'mono', 'Jane Doe', array( $johns_mono => 2 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 4 ), 'Former member #' . $jane_id );
+		Vote_Fixtures::cast( $competition_id, 'mono', array( $johns_mono => 2 ), 'Jane Doe' );
 
 		$this->assertSame( 2, $this->delete( $jane_id ) );
 	}
@@ -177,13 +179,31 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$jane           = $this->members->find( $jane_id );
 		$this->assertSame( 0, $this->deletion->delete( $jane ) );
 		// Another Jane Doe votes after the first one was deleted.
-		$this->votes->create_ballot( $competition_id, 'colour', 'Jane Doe', array( $johns_entry => 4 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 4 ), 'Jane Doe' );
 
 		$result = $this->deletion->delete( $jane );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'missing_member', $result->get_error_code() );
 		$this->assertSame( array( $johns_entry => 4.0 ), $this->votes->get_votes_by_voter( $competition_id, 'colour', 'Jane Doe' ) );
+	}
+
+	public function test_a_deleted_members_settings_go_and_other_members_keep_theirs(): void {
+		$meta    = new Member_Meta();
+		$jane_id = $this->create_member( 'Jane Doe', 'jane@example.com' );
+		$john_id = $this->create_member( 'John Murphy', 'john@example.com' );
+		$meta->update( $jane_id, 'colour', 'blue' );
+		$meta->update( $jane_id, 'size', 'large' );
+		$meta->update( $john_id, 'colour', 'green' );
+		// Read once, so the cached values would show if only the rows went.
+		$this->assertSame( 'blue', $meta->get( $jane_id, 'colour' ) );
+
+		$this->assertSame( 0, $this->delete( $jane_id ) );
+
+		$this->assertSame( array(), get_metadata( Member_Meta::TYPE, $jane_id ) );
+		wp_cache_flush();
+		$this->assertSame( array(), get_metadata( Member_Meta::TYPE, $jane_id ) );
+		$this->assertSame( 'green', $meta->get( $john_id, 'colour' ) );
 	}
 
 	public function test_log_rows_about_a_deleted_member_go_and_others_stay(): void {
@@ -223,8 +243,8 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$janes_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $jane_id, array( 5, 5 ) );
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array( 3 ) );
 		$marys_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $mary_id, array( 2 ) );
-		$this->votes->create_anonymous_ballot( $competition_id, 'colour', $this->voting_token( $jane_id, $competition_id ), array( $johns_entry => 4 ) );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Jane Doe', array( $marys_entry => 1 ) );
+		Vote_Fixtures::cast_by_link( $competition_id, 'colour', $this->voting_token( $jane_id, $competition_id ), array( $johns_entry => 4 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $marys_entry => 1 ), 'Jane Doe' );
 		Workflow_Fixtures::publish_results( $competition_id );
 		$recorded = new Recorded_Results_Repository();
 		$before   = $this->scores( $recorded->find_by_category( $competition_id, 'colour' ) );
@@ -266,7 +286,7 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$john_id        = $this->create_member( 'John Murphy', 'john@example.com' );
 		$janes_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $jane_id, array( 4 ) );
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array() );
-		$this->votes->create_anonymous_ballot( $competition_id, 'colour', $this->voting_token( $jane_id, $competition_id ), array( $johns_entry => 4 ) );
+		Vote_Fixtures::cast_by_link( $competition_id, 'colour', $this->voting_token( $jane_id, $competition_id ), array( $johns_entry => 4 ) );
 		( new Upload_Token_Repository() )->find_or_create( $jane_id, $competition_id );
 		( new Event_Logger() )->log_email_sent( $competition_id, 'voting_link', 'Jane Doe', array( 'email' => 'jane@example.com' ) );
 
@@ -329,8 +349,8 @@ class Member_Deletion_Test extends WP_UnitTestCase {
 		$john_id        = $this->create_member( 'John Murphy', 'john@example.com' );
 		$johns_entry    = Entry_Fixtures::insert_entry( $competition_id, 'colour', $john_id, array() );
 		// Renaming Jane's vote would give the entry two votes from one voter.
-		$this->votes->create_ballot( $competition_id, 'colour', 'Former member #' . $jane_id, array( $johns_entry => 3 ) );
-		$this->votes->create_ballot( $competition_id, 'colour', 'Jane Doe', array( $johns_entry => 4 ) );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 3 ), 'Former member #' . $jane_id );
+		Vote_Fixtures::cast( $competition_id, 'colour', array( $johns_entry => 4 ), 'Jane Doe' );
 
 		$suppress = $wpdb->suppress_errors( true );
 		$response = $this->erase( 'jane@example.com' );

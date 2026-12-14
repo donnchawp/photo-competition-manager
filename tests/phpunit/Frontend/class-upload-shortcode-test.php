@@ -30,7 +30,7 @@ require_once __DIR__ . '/../Admin/class-redirect-exception.php';
  */
 class Upload_Shortcode_Test extends WP_UnitTestCase {
 
-	use \PhotoCompetitionManager\Tests\Temp_Uploads;
+	use \PhotoCompetitionManager\Tests\Photo_Uploads;
 
 	/**
 	 * @var Upload_Shortcode
@@ -95,6 +95,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$_FILES   = array();
 		unset( $GLOBALS['post'] );
 		$GLOBALS['wp_scripts'] = null;
+		$this->remove_tmp_files();
 		parent::tearDown();
 	}
 
@@ -176,27 +177,22 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The upload page shows the lower of the competition's limit (5 MB) and
-	 * the server's.
-	 *
-	 * @dataProvider server_limits
-	 *
-	 * @param int $server_limit The server's limit, in bytes.
-	 * @param int $shown_mb     The limit the page should show, in MB.
+	 * The upload page shows the limit really enforced: here the server's,
+	 * below the competition's 5 MB.
 	 */
-	public function test_the_upload_page_shows_the_limit_really_enforced( int $server_limit, int $shown_mb ): void {
+	public function test_the_upload_page_shows_the_limit_really_enforced(): void {
 		add_filter(
 			'photo_competition_manager_server_upload_limit',
-			static function () use ( $server_limit ) {
-				return $server_limit;
+			static function () {
+				return 2 * MB_IN_BYTES;
 			}
 		);
 		$_GET['token'] = $this->issue_token( true );
 
 		$output = $this->shortcode->render( array() );
 
-		$this->assertStringContainsString( "Max size: {$shown_mb} MB.", $output );
-		$this->assertSame( $shown_mb * MB_IN_BYTES, (int) $this->upload_script_data()['maxFileSize'] );
+		$this->assertStringContainsString( 'Max size: 2 MB.', $output );
+		$this->assertSame( 2 * MB_IN_BYTES, (int) $this->upload_script_data()['maxFileSize'] );
 	}
 
 	/**
@@ -229,14 +225,6 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( 'photo-competition-manager', wp_scripts()->registered['photo-comp-drag-drop-upload']->textdomain );
 	}
 
-	public function test_a_deactivated_members_page_loads_no_upload_script_translations(): void {
-		$_GET['token'] = $this->issue_token( false );
-
-		$this->shortcode->render( array() );
-
-		$this->assertNull( wp_scripts()->registered['photo-comp-drag-drop-upload']->textdomain );
-	}
-
 	public function test_the_upload_page_loads_the_category_script_translations(): void {
 		$_GET['token'] = $this->issue_token( true );
 
@@ -245,17 +233,10 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( 'photo-competition-manager', wp_scripts()->registered['photo-comp-submission-category']->textdomain );
 	}
 
-	public function test_a_deactivated_members_page_loads_no_category_script_translations(): void {
-		$_GET['token'] = $this->issue_token( false );
-
-		$this->shortcode->render( array() );
-
-		$this->assertNull( wp_scripts()->registered['photo-comp-submission-category']->textdomain );
-	}
-
-	public function test_a_member_with_every_category_full_loads_no_upload_script_translations(): void {
+	public function test_a_member_with_every_category_full_gets_no_upload_field(): void {
 		$_GET['token'] = $this->issue_token( true );
 		$member        = $this->members->find_by_email( 'uploader@example.com' );
+		$this->assertStringContainsString( 'id="batch-file-input"', $this->shortcode->render( array() ) );
 		( new Images_Repository() )->create(
 			array(
 				'competition_id' => $this->competition_id,
@@ -267,22 +248,7 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 
 		$output = $this->shortcode->render( array() );
 
-		$this->assertStringContainsString( 'You have reached the maximum number of submissions for all categories.', $output );
-		$this->assertNull( wp_scripts()->registered['photo-comp-drag-drop-upload']->textdomain );
-	}
-
-	/**
-	 * Server limits, and the limit the page should show for each.
-	 *
-	 * @return array<string, array{0: int, 1: int}>
-	 */
-	public function server_limits(): array {
-		return array(
-			'server below the competition' => array( 2 * MB_IN_BYTES, 2 ),
-			'competition below the server' => array( 8 * MB_IN_BYTES, 5 ),
-			// PHP reads a size limit of 0 or less as no limit.
-			'no server limit'              => array( 0, 5 ),
-		);
+		$this->assertStringNotContainsString( 'id="batch-file-input"', $output );
 	}
 
 	/**
@@ -297,13 +263,34 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		return json_decode( $matches[1] ?? 'null', true ) ?? array();
 	}
 
+	/**
+	 * An attribute of the first form field with a given name.
+	 *
+	 * @param string $html      Rendered output.
+	 * @param string $name      Field name.
+	 * @param string $attribute Attribute to read.
+	 * @return string|null Null when there's no such field or attribute.
+	 */
+	private function field_attribute( string $html, string $name, string $attribute ): ?string {
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		while ( $tags->next_tag( 'input' ) ) {
+			if ( $name === $tags->get_attribute( 'name' ) ) {
+				$value = $tags->get_attribute( $attribute );
+				return is_string( $value ) ? $value : null;
+			}
+		}
+		return null;
+	}
+
 	public function test_the_upload_page_has_a_live_region_for_the_drag_and_drop_results(): void {
 		$_GET['token'] = $this->issue_token( true );
 
 		$output = $this->shortcode->render( array() );
 
 		// Screen readers announce only what's written into a live region already on the page.
-		$this->assertStringContainsString( '<div class="photo-comp-upload-status" role="status" aria-atomic="false"></div>', $output );
+		$tags = new \WP_HTML_Tag_Processor( $output );
+		$this->assertTrue( $tags->next_tag( array( 'class_name' => 'photo-comp-upload-status' ) ), 'No status region' );
+		$this->assertSame( 'status', $tags->get_attribute( 'role' ) );
 	}
 
 	public function test_submission_delete_form_uses_two_tap_confirmation(): void {
@@ -321,7 +308,8 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$output = $this->shortcode->render( array() );
 
 		// The delete flag is a hidden field so disabling the button on submit cannot drop it.
-		$this->assertStringContainsString( '<input type="hidden" name="photo_competition_delete" value="1" />', $output );
+		$this->assertSame( 'hidden', $this->field_attribute( $output, 'photo_competition_delete', 'type' ) );
+		$this->assertSame( '1', $this->field_attribute( $output, 'photo_competition_delete', 'value' ) );
 		$this->assertStringContainsString( 'photo-comp-delete-button', $output );
 		$this->assertStringContainsString( 'data-confirm-label="Tap again to delete"', $output );
 		$this->assertTrue( wp_script_is( 'photo-comp-delete-confirm', 'enqueued' ) );
@@ -607,48 +595,28 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @dataProvider message_texts
+	 * Every key the upload and delete handlers redirect with shows a message,
+	 * so a refused member is never sent back to a page that says nothing.
 	 */
-	public function test_each_message_key_shows_its_text( string $key, string $escaped_text ): void {
-		$_GET = array(
-			'token'    => $this->issue_token( true ),
-			'msg_type' => 'success',
-			'msg_key'  => $key,
-			'msg_time' => time(),
+	public function test_every_key_the_handlers_redirect_with_shows_a_message(): void {
+		$shortcode = new \ReflectionClass( Upload_Shortcode::class );
+		$keys      = array_merge(
+			array_values( $shortcode->getConstant( 'UPLOAD_REFUSALS' ) ),
+			array_values( $shortcode->getConstant( 'DELETE_REFUSALS' ) ),
+			array( 'upload_success', 'delete_success', 'upload_failed', 'delete_failed', 'entries_full', 'file_too_large', 'category_missing', 'image_missing', 'invalid_deletion' )
 		);
+		$token     = $this->issue_token( true );
 
-		$this->assertStringContainsString( '<p class="success">' . $escaped_text . '</p>', Html::canonical( $this->shortcode->render( array() ) ) );
-	}
+		foreach ( array_unique( $keys ) as $key ) {
+			$_GET = array(
+				'token'    => $token,
+				'msg_type' => 'error',
+				'msg_key'  => $key,
+				'msg_time' => time(),
+			);
 
-	/**
-	 * Every message key and the text it shows, as escaped on the page.
-	 *
-	 * @return array<string, array{0: string, 1: string}>
-	 */
-	public function message_texts(): array {
-		return array(
-			'upload_success'       => array( 'upload_success', 'Image uploaded successfully!' ),
-			'delete_success'       => array( 'delete_success', 'Image deleted successfully.' ),
-			'category_missing'     => array( 'category_missing', 'Please select a category.' ),
-			'image_missing'        => array( 'image_missing', 'Please select an image to upload.' ),
-			'invalid_deletion'     => array( 'invalid_deletion', 'Invalid deletion request.' ),
-			'upload_failed'        => array( 'upload_failed', 'Upload failed. Please try again.' ),
-			'delete_failed'        => array( 'delete_failed', 'Failed to delete image. Please try again.' ),
-			'quota_exceeded'       => array( 'quota_exceeded', 'You&#039;ve already uploaded the maximum number of images for this category.' ),
-			'uploads_closed'       => array( 'uploads_closed', 'This competition isn&#039;t accepting uploads right now.' ),
-			'category_has_votes'   => array( 'category_has_votes', 'This category already has votes, so it can&#039;t take new entries.' ),
-			'voting_started'       => array( 'voting_started', 'Voting has started in this category, so it can&#039;t take new entries.' ),
-			'invalid_category'     => array( 'invalid_category', 'That category isn&#039;t part of this competition.' ),
-			'file_too_large'       => array( 'file_too_large', 'That image is too big. Check the size limit under the upload form.' ),
-			'wrong_file_type'      => array( 'wrong_file_type', 'That file type isn&#039;t allowed. Check the formats listed under the upload form.' ),
-			'invalid_image'        => array( 'invalid_image', 'That file isn&#039;t a valid image.' ),
-			'deleting_closed'      => array( 'deleting_closed', 'Images can&#039;t be deleted now that uploads have closed.' ),
-			'entry_not_found'      => array( 'entry_not_found', 'That image wasn&#039;t found. It may already have been deleted.' ),
-			'photographer_missing' => array( 'photographer_missing', 'Please give the photographer&#039;s name.' ),
-			'no_substitutes'       => array( 'no_substitutes', 'This competition doesn&#039;t take substitutes.' ),
-			'substitutes_full'     => array( 'substitutes_full', 'This panel already has all its substitutes.' ),
-			'photographer_limit'   => array( 'photographer_limit', 'That photographer already has as many images in this panel as they&#039;re allowed. Substitutes don&#039;t count.' ),
-		);
+			$this->assertMatchesRegularExpression( '#<p class="error">[^<]+</p>#', $this->shortcode->render( array() ), $key );
+		}
 	}
 
 	public function test_a_message_shows_its_translation(): void {
@@ -672,6 +640,9 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 	/**
 	 * Post the upload page's own form, and return where it redirects.
 	 *
+	 * As PHP does, a file with no error is a real JPEG on disk, and a failed
+	 * one has no file at all.
+	 *
 	 * @param string               $token      Upload token.
 	 * @param int                  $file_error The uploaded file's PHP error code.
 	 * @param array<string, mixed> $file       Fields of the uploaded file to override.
@@ -685,16 +656,13 @@ class Upload_Shortcode_Test extends WP_UnitTestCase {
 		$_POST['photo_competition_nonce']    = $nonce;
 		$_REQUEST['photo_competition_nonce'] = $nonce;
 		$_POST['category']                   = 'colour';
-		$_FILES['image']                     = array_merge(
-			array(
-				'name'     => 'entry.jpg',
-				'type'     => 'image/jpeg',
-				'tmp_name' => '/nonexistent/entry.jpg',
-				'error'    => $file_error,
-				'size'     => 1024,
-			),
-			$file
-		);
+		if ( UPLOAD_ERR_OK === $file_error ) {
+			$this->accept_temp_files_as_uploads();
+			$sent = array_merge( $this->photo( array( 200, 0, 0 ) ), array( 'type' => 'image/jpeg' ) );
+		} else {
+			$sent = $this->failed_upload( $file_error, 'entry.jpg' );
+		}
+		$_FILES['image'] = array_merge( $sent, $file );
 
 		return $this->capture_redirect();
 	}

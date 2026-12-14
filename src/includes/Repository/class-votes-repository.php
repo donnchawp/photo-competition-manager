@@ -56,24 +56,6 @@ class Votes_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Record an anonymous vote using token.
-	 *
-	 * @param int    $competition_id   Competition ID.
-	 * @param string $category         Category slug.
-	 * @param int    $voting_token_id  Voting token ID.
-	 * @param int    $image_id         Image ID.
-	 * @param int    $score            Score value.
-	 * @return int|WP_Error Vote ID or error.
-	 */
-	public function create_anonymous( int $competition_id, string $category, int $voting_token_id, int $image_id, int $score ) {
-		global $wpdb;
-
-		$inserted = $this->create_anonymous_ballot( $competition_id, $category, $voting_token_id, array( $image_id => $score ) );
-
-		return is_wp_error( $inserted ) ? $inserted : (int) $wpdb->insert_id;
-	}
-
-	/**
 	 * Record a token voter's ballot: all of its votes, or none.
 	 *
 	 * @since 0.4.0
@@ -90,24 +72,6 @@ class Votes_Repository extends Abstract_Repository {
 		}
 
 		return $this->insert_ballot( $competition_id, $category, 'voting_token_id', (string) $voting_token_id, $scores );
-	}
-
-	/**
-	 * Record a vote with voter name (for password-based voting).
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
-	 * @param string $voter_name     Voter name.
-	 * @param int    $image_id       Image ID.
-	 * @param int    $score          Score value.
-	 * @return int|WP_Error Vote ID or error.
-	 */
-	public function create( int $competition_id, string $category, string $voter_name, int $image_id, int $score ) {
-		global $wpdb;
-
-		$inserted = $this->create_ballot( $competition_id, $category, $voter_name, array( $image_id => $score ) );
-
-		return is_wp_error( $inserted ) ? $inserted : (int) $wpdb->insert_id;
 	}
 
 	/**
@@ -470,46 +434,6 @@ class Votes_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Remove existing anonymous votes recorded with a given token.
-	 *
-	 * @param int $voting_token_id Voting token ID.
-	 * @return void
-	 */
-	public function delete_by_token( int $voting_token_id ): void {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->delete(
-			$this->table(),
-			array( 'voting_token_id' => $voting_token_id ),
-			array( '%d' )
-		);
-	}
-
-	/**
-	 * Delete existing votes for a named voter within a competition/category.
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $category       Category slug.
-	 * @param string $voter_name     Voter name.
-	 * @return void
-	 */
-	public function delete_by_voter( int $competition_id, string $category, string $voter_name ): void {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->delete(
-			$this->table(),
-			array(
-				'competition_id' => $competition_id,
-				'category'       => $category,
-				'voter_name'     => $voter_name,
-			),
-			array( '%d', '%s', '%s' )
-		);
-	}
-
-	/**
 	 * Retrieve votes recorded with a specific token.
 	 *
 	 * @param int $voting_token_id Voting token ID.
@@ -684,29 +608,6 @@ class Votes_Repository extends Abstract_Repository {
 		);
 
 		return false !== $deleted;
-	}
-
-	/**
-	 * Get unique voter names for a competition.
-	 *
-	 * @param int $competition_id Competition ID.
-	 * @return array<string>
-	 */
-	public function get_voters( int $competition_id ): array {
-		global $wpdb;
-
-		// phpcs:disable WordPress.DB.PreparedSQL
-		$sql = $wpdb->prepare(
-			'SELECT DISTINCT voter_name FROM %i WHERE competition_id = %d ORDER BY voter_name',
-			$this->table(),
-			$competition_id
-		);
-		// phpcs:enable WordPress.DB.PreparedSQL
-
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$results = $wpdb->get_col( $sql );
-
-		return is_array( $results ) ? $results : array();
 	}
 
 	/**

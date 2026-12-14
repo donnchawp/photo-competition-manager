@@ -82,6 +82,18 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * Enqueue the script that edits the list of awards on the type and
+	 * competition settings forms.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return void
+	 */
+	private function enqueue_award_list_script(): void {
+		wp_enqueue_script( 'photo-comp-admin-award-list', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-award-list.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+	}
+
+	/**
 	 * Types screen URL.
 	 *
 	 * @since 0.4.0
@@ -224,6 +236,46 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * Competition selector, with the script that goes to the one chosen.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param array<int, object>    $competitions Competitions to choose from.
+	 * @param int                   $selected     ID of the one shown, or 0 for none.
+	 * @param callable(int): string $url          Given a competition's ID, its address on the screen.
+	 * @return string Rendered HTML.
+	 */
+	private function render_competition_selector( array $competitions, int $selected, callable $url ): string {
+		// A script handle with no file, to attach the inline script to.
+		wp_register_script( 'photo-comp-competition-select', '', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+		wp_enqueue_script( 'photo-comp-competition-select' );
+		wp_add_inline_script(
+			'photo-comp-competition-select',
+			"
+		document.addEventListener('DOMContentLoaded', function() {
+			document.getElementById('competition-select').addEventListener('change', function() {
+				if (this.value) {
+					window.location.href = this.value;
+				}
+			});
+		});
+		"
+		);
+
+		$labels  = new \PhotoCompetitionManager\Service\Competition_Labels();
+		$options = array();
+		foreach ( $competitions as $competition ) {
+			$options[] = array(
+				'url'      => $url( (int) $competition->id ),
+				'selected' => $selected === (int) $competition->id,
+				'title'    => $labels->title_for_everyone( $competition ),
+			);
+		}
+
+		return $this->render_template( 'admin/shared/competition-selector.php', array( 'options' => $options ) );
+	}
+
+	/**
 	 * Members page URL.
 	 *
 	 * @param bool $with_settings_updated Whether to add the settings-updated parameter to the URL.
@@ -311,6 +363,24 @@ trait Form_Rendering {
 				'slug'             => $category['slug'],
 				'quota'            => $category['quota'],
 				'quota_attributes' => Competition_Settings::number_attributes( 'categories' )['quota'],
+			)
+		);
+	}
+
+	/**
+	 * The list of awards, shared by the type and competition settings forms.
+	 *
+	 * @since 0.7.0
+	 * @param array<string, mixed> $settings Settings, for Competition_Settings::awards().
+	 * @param true|\WP_Error       $allowed  Whether awards can be added and removed, from Competition_Workflow::can_add_or_remove_awards().
+	 * @return string
+	 */
+	protected function render_award_list( array $settings, $allowed = true ): string {
+		return $this->render_template(
+			'admin/shared/award-list.php',
+			array(
+				'awards' => Competition_Settings::awards( $settings ),
+				'locked' => is_wp_error( $allowed ) ? $allowed->get_error_message() : '',
 			)
 		);
 	}

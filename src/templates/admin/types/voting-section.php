@@ -3,7 +3,10 @@
  * Voting configuration section partial for the competition type form.
  *
  * Reads $data['auth_mode'] (string: 'password'|'token'|'judges'),
- * $data['password'] (string), $data['click_to_zoom'] (bool), and
+ * $data['password'] (string), $data['click_to_zoom'] (bool),
+ * $data['several'] (bool: several categories take votes at once),
+ * $data['give_awards'] (bool: whether the judges give awards),
+ * $data['award_list_html'] (string: pre-rendered admin/shared/award-list.php markup), and
  * $data['score_matrix_str'] (string, comma-separated scores).
  *
  * @package PhotoCompetitionManager
@@ -24,6 +27,14 @@ echo '<span class="description">' . esc_html__( 'Choose who scores. Members can 
 echo '</p>';
 
 echo '<p>';
+echo '<label for="voting_several_categories">';
+echo '<input type="checkbox" id="voting_several_categories" name="voting_several_categories" value="1"' . checked( $data['several'], true, false ) . ' />';
+echo ' ' . esc_html__( 'Let several categories take votes at once', 'photo-competition-manager' );
+echo '</label><br />';
+echo '<span class="description">' . esc_html__( 'Off, voting opens in one category at a time. On, voting opens in every category at once, and members are sent one email covering them all. New competitions of this type start with this choice.', 'photo-competition-manager' ) . '</span>';
+echo '</p>';
+
+echo '<p>';
 echo '<label for="voting_password">' . esc_html__( 'Voting password', 'photo-competition-manager' ) . '</label><br />';
 echo '<input type="text" id="voting_password" name="voting_password" value="' . esc_attr( $data['password'] ) . '" class="regular-text" />';
 echo '<span class="description">' . esc_html__( 'Members voting with the password need it. With emailed links, members need it too, as a check that they are in the room where it is shown. Leave blank for no password. Judges never need it. Passwords are case insensitive.', 'photo-competition-manager' ) . '</span>';
@@ -34,7 +45,7 @@ echo '<label for="click_image_to_zoom">';
 echo '<input type="checkbox" id="click_image_to_zoom" name="click_image_to_zoom" value="1"' . checked( $data['click_to_zoom'], true, false ) . ' />';
 echo ' ' . esc_html__( 'Click image to zoom on voting form', 'photo-competition-manager' );
 echo '</label><br />';
-echo '<span class="description">' . esc_html__( 'When enabled, images in the voting form can be clicked to open full-size in a new tab. When disabled, images are not clickable to prevent accidental navigation. Recommended: off for touch devices.', 'photo-competition-manager' ) . '</span>';
+echo '<span class="description">' . esc_html__( 'When enabled, images in the voting form can be clicked to open full-size in a new tab. When disabled, images are not clickable to prevent accidental navigation. Recommended: off for touch devices.', 'photo-competition-manager' ) . ' ' . esc_html__( 'Judges, and members when several categories take votes at once, can always open images full screen on the voting page, whatever this is set to.', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
 
 echo '<p>';
@@ -42,3 +53,13 @@ echo '<label for="score_matrix">' . esc_html__( 'Score Matrix (comma-separated)'
 echo '<input type="text" id="score_matrix" name="score_matrix" value="' . esc_attr( $data['score_matrix_str'] ) . '" class="regular-text" />';
 echo '<span class="description">' . esc_html__( 'E.g., 9, 8, 7, 6, 5', 'photo-competition-manager' ) . '</span>';
 echo '</p>';
+
+echo '<p>';
+echo '<label for="give_awards">';
+echo '<input type="checkbox" id="give_awards" name="give_awards" value="1"' . checked( $data['give_awards'], true, false ) . ' />';
+echo ' ' . esc_html__( 'Give awards', 'photo-competition-manager' );
+echo '</label><br />';
+echo '<span class="description">' . esc_html__( 'After scoring, the judges pick the winner of each award in each category and grade, and you enter their picks on the Awards page. Results can\'t be published until every award is given. New competitions of this type start with this choice and these awards.', 'photo-competition-manager' ) . '</span>';
+echo '</p>';
+
+echo $data['award_list_html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.

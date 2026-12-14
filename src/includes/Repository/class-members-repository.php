@@ -36,6 +36,25 @@ class Members_Repository extends Abstract_Repository {
 	const EMAIL_MAX_LENGTH = 191;
 
 	/**
+	 * Length of the name column.
+	 *
+	 * @since 0.7.0
+	 */
+	const NAME_MAX_LENGTH = 191;
+
+	/**
+	 * A member's name as the name column stores it: sanitised and cut to fit.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @param string $name Name as submitted.
+	 * @return string
+	 */
+	public static function clean_name( string $name ): string {
+		return mb_substr( sanitize_text_field( $name ), 0, self::NAME_MAX_LENGTH );
+	}
+
+	/**
 	 * Mark an email address as belonging to a deactivated member.
 	 *
 	 * @param string $email Email address, marked or not.

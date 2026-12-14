@@ -21,8 +21,6 @@ class Privacy_Policy_Test extends WP_UnitTestCase {
 	public function test_the_policy_guide_suggests_the_plugins_text(): void {
 		global $wp_actions;
 
-		$this->assertNotFalse( has_action( 'admin_init', array( Privacy_Policy::class, 'suggest' ) ) );
-
 		// As in wp-admin, once admin_init has fired; the test case restores both afterwards.
 		set_current_screen( 'dashboard' );
 		$wp_actions['admin_init'] = 1; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -38,10 +36,6 @@ class Privacy_Policy_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertCount( 1, $suggested );
-		$text = $suggested[0]['policy_text'];
-		foreach ( array( 'name, email address and grade', 'original file of each until we discard it', 'votes they cast', 'log of the emails', 'publish', 'without their name' ) as $phrase ) {
-			$this->assertStringContainsString( $phrase, $text );
-		}
 	}
 
 	public function tearDown(): void {

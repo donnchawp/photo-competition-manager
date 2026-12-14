@@ -17,6 +17,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Service\Awards;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Email_Job_Manager;
@@ -140,37 +141,6 @@ class Results_Controller {
 	 */
 	public function register(): void {
 		add_action( 'admin_init', array( $this, 'handle_actions' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_scripts' ) );
-	}
-
-	/**
-	 * Enqueue scripts for results page.
-	 *
-	 * @param string $hook_suffix The current admin page hook suffix.
-	 * @return void
-	 */
-	public function enqueue_scripts( string $hook_suffix ): void {
-		// Only load on results page.
-		if ( 'competitions_page_photo-competition-manager-results' !== $hook_suffix ) {
-			return;
-		}
-
-		// Enqueue a dummy script handle to attach inline script to.
-		wp_register_script( 'photo-comp-results-select', '', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
-		wp_enqueue_script( 'photo-comp-results-select' );
-
-		$inline_script = "
-		document.addEventListener('DOMContentLoaded', function() {
-			var competitionSelect = document.getElementById('competition-select');
-			if (competitionSelect) {
-				competitionSelect.addEventListener('change', function() {
-					window.location.href = this.value;
-				});
-			}
-		});
-		";
-
-		wp_add_inline_script( 'photo-comp-results-select', $inline_script );
 	}
 
 	/**
@@ -372,17 +342,16 @@ class Results_Controller {
 				$this->notice_and_redirect( 'photo_competition_results', $changes, '', '', $redirect_url );
 			}
 
-			$this->notice_and_redirect(
-				'photo_competition_results',
-				true,
-				'grades_corrected',
-				empty( $changes ) ? __( 'No grades changed.', 'photo-competition-manager' ) : sprintf(
-					/* translators: %d: number of members */
-					_n( 'Corrected %d member\'s grade and ranked the results again.', 'Corrected %d members\' grades and ranked the results again.', count( $changes ), 'photo-competition-manager' ),
-					count( $changes )
-				),
-				$redirect_url
+			$message = empty( $changes ) ? __( 'No grades changed.', 'photo-competition-manager' ) : sprintf(
+				/* translators: %d: number of members */
+				_n( 'Corrected %d member\'s grade and ranked the results again.', 'Corrected %d members\' grades and ranked the results again.', count( $changes ), 'photo-competition-manager' ),
+				count( $changes )
 			);
+			if ( $changes && Awards::enabled( $competition ) ) {
+				$message .= ' ' . __( 'Check the awards in the old and new grades on the Awards page.', 'photo-competition-manager' );
+			}
+
+			$this->notice_and_redirect( 'photo_competition_results', true, 'grades_corrected', $message, $redirect_url );
 		}
 
 		if ( 'export_results_csv' === $action ) {
@@ -473,17 +442,6 @@ class Results_Controller {
 			$rankings[ $cat_slug ] = $this->ranking->rank_category( (int) $competition->id, $cat_slug );
 		}
 
-		// Competition selector options.
-		$competition_options = array();
-		$labels              = new Competition_Labels();
-		foreach ( $competitions as $comp ) {
-			$competition_options[] = array(
-				'url'      => $this->results_url( (int) $comp->id ),
-				'selected' => ( (int) $comp->id === (int) $competition->id ),
-				'title'    => $labels->title_for_everyone( $comp ),
-			);
-		}
-
 		// Summary cards.
 		$summary_cards_html  = $this->render_summary_card( __( 'Total Images', 'photo-competition-manager' ), number_format( $summary['total_images'], 0 ), 'dashicons-format-image' );
 		$summary_cards_html .= $this->render_summary_card( __( 'Total Votes', 'photo-competition-manager' ), number_format( $summary['total_votes'], 0 ), 'dashicons-yes' );
@@ -568,24 +526,24 @@ class Results_Controller {
 		return $this->render_template(
 			'admin/results/overview.php',
 			array(
-				'send_all_confirm'     => $send_all_confirm,
-				'competition_options'  => $competition_options,
-				'summary_cards_html'   => $summary_cards_html,
-				'ungraded_notice_html' => $this->render_ungraded_notice( $categories, $rankings ),
-				'club_standings_html'  => $settings['interclub']['enabled'] ? $this->render_club_standings( $competition, $categories, $rankings ) : '',
-				'category_tabs'        => $category_tabs,
-				'selected_category'    => $selected_category,
-				'breakdown'            => $breakdown,
-				'results_table_html'   => $results_table_html,
-				'grades_panel_html'    => $this->render_grades_panel( $competition ),
-				'publish_url'          => $publish_url,
-				'export_url'           => $export_url,
-				'email_url'            => $email_url,
-				'share_hash'           => $share_hash,
-				'results_page'         => $results_page,
-				'share_url'            => $share_url,
-				'send_committee_url'   => $send_committee_url,
-				'send_all_url'         => $send_all_url,
+				'send_all_confirm'          => $send_all_confirm,
+				'competition_selector_html' => $this->render_competition_selector( $competitions, (int) $competition->id, array( $this, 'results_url' ) ),
+				'summary_cards_html'        => $summary_cards_html,
+				'ungraded_notice_html'      => $this->render_ungraded_notice( $categories, $rankings ),
+				'club_standings_html'       => $settings['interclub']['enabled'] ? $this->render_club_standings( $competition, $categories, $rankings ) : '',
+				'category_tabs'             => $category_tabs,
+				'selected_category'         => $selected_category,
+				'breakdown'                 => $breakdown,
+				'results_table_html'        => $results_table_html,
+				'grades_panel_html'         => $this->render_grades_panel( $competition ),
+				'publish_url'               => $publish_url,
+				'export_url'                => $export_url,
+				'email_url'                 => $email_url,
+				'share_hash'                => $share_hash,
+				'results_page'              => $results_page,
+				'share_url'                 => $share_url,
+				'send_committee_url'        => $send_committee_url,
+				'send_all_url'              => $send_all_url,
 			)
 		);
 	}
@@ -1022,7 +980,7 @@ class Results_Controller {
 							$member ? $member->email : '',
 							number_format( $entry['total_score'], 0 ),
 							$entry['vote_count'],
-							$image ? $image->filename : '',
+							$image ? Entries::readable_filename( $image, $member ) : '',
 						)
 					);
 				}

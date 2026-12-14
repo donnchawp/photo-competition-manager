@@ -15,6 +15,7 @@ use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
+use PhotoCompetitionManager\Repository\Member_Meta;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
@@ -40,7 +41,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 16;
+	const DB_VERSION = 19;
 
 	/**
 	 * Option holding the installed data version.
@@ -96,6 +97,13 @@ class Activator {
 		// shows unfinished jobs by their kind. Renaming is safe to repeat.
 		if ( $installed < 5 ) {
 			self::name_email_jobs_by_kind();
+		}
+
+		// The originals ZIP is now built outside uploads. One a cancelled
+		// download left there could be downloaded by anyone who guessed its
+		// name. Deleting is safe to repeat.
+		if ( $installed < 17 ) {
+			Uninstaller::delete_old_export_zips();
 		}
 
 		// Leave the version alone on failure so the step runs again on the next request.
@@ -210,6 +218,24 @@ class Activator {
 		// and whether they're a club or a person. After the types step, which
 		// tags members in the old tag table.
 		if ( $installed < 16 && ! self::move_types_onto_members() ) {
+			return;
+		}
+
+		// Per-member settings get their own meta table, so a new one needs no
+		// schema change.
+		if ( $installed < 17 && ! self::add_member_meta_table() ) {
+			return;
+		}
+
+		// Someone signing up can opt out of announcements; the choice waits
+		// with their registration.
+		if ( $installed < 18 && ! self::add_announcement_opt_out_column() ) {
+			return;
+		}
+
+		// Originals were ordinary attachments, which WordPress lists to
+		// anyone through the REST API. New ones are saved as private.
+		if ( $installed < 19 && ! self::make_originals_private() ) {
 			return;
 		}
 
@@ -800,6 +826,89 @@ class Activator {
 			&& self::column_exists( $competitions, 'registration_open' )
 			&& self::column_exists( $competitions, 'registration_closes' )
 			&& self::column_exists( $entrants, 'source' );
+	}
+
+	/**
+	 * Add whether someone opted out of announcements to the registrations
+	 * waiting to be confirmed. Those already waiting didn't.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return bool False if the column is still missing, so the step runs again.
+	 */
+	private static function add_announcement_opt_out_column(): bool {
+		global $wpdb;
+
+		$registrations = $wpdb->prefix . 'photocomp_registrations';
+
+		if ( ! self::column_exists( $registrations, 'stop_announcements' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD COLUMN stop_announcements TINYINT(1) NOT NULL DEFAULT 0', $registrations ) );
+		}
+
+		return self::column_exists( $registrations, 'stop_announcements' );
+	}
+
+	/**
+	 * Make the originals of existing entries private, as new ones are.
+	 *
+	 * Only attachments the plugin made, which carry its meta. Their files
+	 * aren't moved or renamed. One update rather than a wp_update_post() for
+	 * each: a club can have thousands.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return bool False if the originals can't be read or updated, so the step runs again.
+	 */
+	private static function make_originals_private(): bool {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT p.ID FROM %i p INNER JOIN %i m ON m.post_id = p.ID AND m.meta_key = '_photo_comp_slug' WHERE p.post_type = 'attachment' AND p.post_status = 'inherit'",
+				$wpdb->posts,
+				$wpdb->postmeta
+			)
+		);
+		if ( '' !== $wpdb->last_error ) {
+			return false;
+		}
+
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i p INNER JOIN %i m ON m.post_id = p.ID AND m.meta_key = '_photo_comp_slug' SET p.post_status = 'private' WHERE p.post_type = 'attachment' AND p.post_status = 'inherit'",
+				$wpdb->posts,
+				$wpdb->postmeta
+			)
+		);
+		// phpcs:enable
+
+		wp_cache_delete_multiple( $ids, 'posts' );
+		wp_cache_set_posts_last_changed();
+
+		return false !== $updated;
+	}
+
+	/**
+	 * Add the member meta table.
+	 *
+	 * @since 0.7.0
+	 *
+	 * @return bool False if the table is still missing, so the step runs again.
+	 */
+	private static function add_member_meta_table(): bool {
+		global $wpdb;
+
+		$member_meta = $wpdb->prefix . Member_Meta::TABLE;
+
+		// Requests run upgrades without activating, so add the table here.
+		// Only when it's missing: DDL ends the running transaction.
+		if ( ! self::table_exists( $member_meta ) ) {
+			self::create_tables();
+		}
+
+		return self::table_exists( $member_meta );
 	}
 
 	/**
@@ -1518,9 +1627,9 @@ class Activator {
 			KEY member_id (member_id)
 		) {$charset_collate};";
 
-		// A registration waiting for its email address to be confirmed. It holds
-		// what was typed into the form until then, and is deleted when it's
-		// confirmed or expires.
+		// A registration waiting for its emailed link to be used. It holds the
+		// email address until then, and is deleted when they finish signing up or
+		// it expires. The name and grade are empty, except in rows from before 0.7.0.
 		$registrations = "CREATE TABLE {$wpdb->prefix}photocomp_registrations (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			competition_id BIGINT UNSIGNED NOT NULL,
@@ -1530,10 +1639,25 @@ class Activator {
 			token_hash CHAR(64) NOT NULL,
 			expires_at DATETIME NOT NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			stop_announcements TINYINT(1) NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			UNIQUE KEY token_hash (token_hash),
 			KEY email (email),
 			KEY expires_at (expires_at)
+		) {$charset_collate};";
+
+		// Per-member settings that aren't part of who the member is, through
+		// WordPress's metadata API with the meta type `photocomp_member`, so a
+		// new one needs no schema change. Shaped the way core expects a meta table.
+		$member_meta_table = $wpdb->prefix . Member_Meta::TABLE;
+		$member_meta       = "CREATE TABLE {$member_meta_table} (
+			meta_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			photocomp_member_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			meta_key VARCHAR(255) NULL,
+			meta_value LONGTEXT NULL,
+			PRIMARY KEY  (meta_id),
+			KEY photocomp_member_id (photocomp_member_id),
+			KEY meta_key (meta_key(191))
 		) {$charset_collate};";
 
 		return array(
@@ -1551,6 +1675,7 @@ class Activator {
 			$member_types,
 			$entrants,
 			$registrations,
+			$member_meta,
 		);
 	}
 }

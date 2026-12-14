@@ -20,13 +20,16 @@ use WP_Error;
 
 /**
  * A competition for selected entrants can take registrations. Someone types
- * their name, email address and grade into the form and is emailed a link;
- * nothing else happens until they confirm from it. Confirming enters them,
- * creating a member for a new address. One address is one member, so a
- * person's address can't register a club, nor a club's a person.
+ * their email address into the form and is emailed a link; nothing else
+ * happens until they finish signing up from it. The link's page asks a
+ * member to check their name, and a new address for a name and grade;
+ * finishing enters them, creating a member for a new address. One address
+ * is one member, so a person's address can't register a club, nor a club's
+ * a person.
  *
- * Why a registration is refused is only ever said on the page the emailed
- * link opens, so the form says nothing about who is a member.
+ * Whether an address is a member's, and why a registration is refused, is
+ * only ever said on the page the emailed link opens, so the form says
+ * nothing about who is a member.
  *
  * @since 0.6.0
  */
@@ -129,6 +132,13 @@ class Registration {
 	private $types;
 
 	/**
+	 * Who gets announcements.
+	 *
+	 * @var Announcements
+	 */
+	private $announcements;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param callable|null $clock Returns the current Unix time. Defaults to time().
@@ -144,6 +154,7 @@ class Registration {
 		$this->labels        = new Competition_Labels();
 		$this->email         = new Email_Service();
 		$this->types         = new Competition_Types_Repository();
+		$this->announcements = new Announcements();
 	}
 
 	/**
@@ -188,15 +199,7 @@ class Registration {
 	 * @return object[] Competition rows.
 	 */
 	public function open_competitions(): array {
-		$open = array_values( array_filter( $this->competitions->all_unclosed(), array( $this, 'is_open' ) ) );
-		usort(
-			$open,
-			function ( $a, $b ) {
-				return strcmp( (string) $a->open_date, (string) $b->open_date );
-			}
-		);
-
-		return $open;
+		return array_values( array_filter( $this->competitions->all_unclosed_by_open_date(), array( $this, 'is_open' ) ) );
 	}
 
 	/**
@@ -235,22 +238,25 @@ class Registration {
 	}
 
 	/**
-	 * Register for a competition: email a link to confirm the registration.
+	 * Sign up for a competition: email a link to finish signing up.
 	 *
-	 * A form that can't be right is refused, saying why. Otherwise the
-	 * answer is always the same, whatever the address: who is a member,
-	 * and why they couldn't enter, is only said to the address's owner.
-	 * An address can register for a competition once every few minutes.
+	 * A closed competition or a bad address is refused, saying why.
+	 * Otherwise the answer is always the same, whatever the address: who
+	 * is a member, and why they couldn't enter, is only said to the
+	 * address's owner. An address can ask for a competition once every few
+	 * minutes.
 	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $name           Name typed in.
-	 * @param string $email          Email address typed in.
-	 * @param string $grade          Grade chosen.
-	 * @param string $page_url       URL of the registration page.
-	 * @return true|WP_Error 'registration_closed', 'invalid_name', 'invalid_email' or 'invalid_grade'.
+	 * @since 0.6.0
+	 * @since 0.7.0 Takes only the email address; the name and grade are asked for on the link's page.
+	 *              Takes whether they opted out of announcements, which counts once they finish.
+	 *
+	 * @param int    $competition_id     Competition ID.
+	 * @param string $email              Email address typed in.
+	 * @param string $page_url           URL of the registration page.
+	 * @param bool   $stop_announcements Whether they opted out of announcements.
+	 * @return true|WP_Error 'registration_closed' or 'invalid_email'.
 	 */
-	public function request( int $competition_id, string $name, string $email, string $grade, string $page_url ) {
-		$name        = mb_substr( sanitize_text_field( $name ), 0, 191 );
+	public function request( int $competition_id, string $email, string $page_url, bool $stop_announcements = false ) {
 		$email       = strtolower( sanitize_email( $email ) );
 		$competition = $this->competitions->find( $competition_id );
 
@@ -258,20 +264,16 @@ class Registration {
 			return new WP_Error( 'registration_closed', __( 'Registration for this competition has closed.', 'photo-competition-manager' ) );
 		}
 
-		if ( '' === $name ) {
-			return new WP_Error( 'invalid_name', __( 'Enter a name.', 'photo-competition-manager' ) );
-		}
-
 		if ( ! is_email( $email ) || strlen( $email ) > Members_Repository::EMAIL_MAX_LENGTH ) {
 			return new WP_Error( 'invalid_email', __( 'Enter a valid email address.', 'photo-competition-manager' ) );
 		}
 
-		if ( ! isset( $this->grade_choices( $competition )[ $grade ] ) ) {
-			return new WP_Error( 'invalid_grade', __( 'Choose a grade.', 'photo-competition-manager' ) );
-		}
-
 		$address_key = 'photo_comp_registration_email_' . md5( $email . '|' . (int) $competition->id );
 		if ( get_transient( $address_key ) ) {
+			// No new link is sent, so the one they have carries the choice.
+			if ( $stop_announcements ) {
+				$this->registrations->stop_announcements( (int) $competition->id, $email );
+			}
 			return true;
 		}
 		set_transient( $address_key, 1, self::ADDRESS_WAIT );
@@ -280,24 +282,25 @@ class Registration {
 		$key = bin2hex( random_bytes( 32 ) );
 		$id  = $this->registrations->create(
 			array(
-				'competition_id' => (int) $competition->id,
-				'name'           => $name,
-				'email'          => $email,
-				'grade'          => $grade,
-				'token_hash'     => hash( 'sha256', $key ),
-				'expires_at'     => gmdate( 'Y-m-d H:i:s', ( $this->clock )() + self::LIFETIME ),
-				'created_at'     => $this->now(),
+				'competition_id'     => (int) $competition->id,
+				'name'               => '',
+				'email'              => $email,
+				'grade'              => '',
+				'token_hash'         => hash( 'sha256', $key ),
+				'expires_at'         => gmdate( 'Y-m-d H:i:s', ( $this->clock )() + self::LIFETIME ),
+				'created_at'         => $this->now(),
+				'stop_announcements' => (int) $stop_announcements,
 			)
 		);
 		if ( ! $id ) {
 			return true;
 		}
 
-		// The address isn't confirmed yet, so the email carries nothing typed in: it greets the address.
+		// The address isn't confirmed yet: the email greets the address.
 		$recipient = (object) array(
 			'name'  => '',
 			'email' => $email,
-			'grade' => $grade,
+			'grade' => '',
 		);
 		$this->email->send( 'registration_link', $recipient, $competition, array( '{registration_link}' => add_query_arg( self::QUERY_ARG, $key, $page_url ) ) );
 
@@ -308,8 +311,13 @@ class Registration {
 	 * The registration a key belongs to, if it's waiting and hasn't expired
 	 * and its competition still exists.
 	 *
+	 * @since 0.7.0 Attaches the member the address belongs to, if any, in `member`.
+	 *
 	 * @param string $key Key from the link.
-	 * @return object|null Registration row, with its competition row in `competition`, or null.
+	 * @return object|null Registration row, with its competition row in
+	 *                     `competition` and its member row or null in
+	 *                     `member`, or null. Only for the page the emailed
+	 *                     link opens: the form must not say who is a member.
 	 */
 	public function pending( string $key ): ?object {
 		if ( ! preg_match( '/^[a-f0-9]{64}$/D', $key ) ) {
@@ -323,54 +331,82 @@ class Registration {
 		}
 
 		$registration->competition = $competition;
+		$registration->member      = $this->members->find_by_email( (string) $registration->email );
 
 		return $registration;
 	}
 
 	/**
-	 * Confirm a registration from its emailed link. A link that enters
-	 * someone works once; a refused one keeps working until it expires.
+	 * Finish signing up from the emailed link's page. A member's name is
+	 * saved if they changed it; their grade and type stay as an admin set
+	 * them, so the grade posted is only used for a new address. A link that
+	 * enters someone works once; a refused one, or one with a mistake in
+	 * the form, keeps working until it expires.
 	 *
-	 * @param string $key Key from the link.
+	 * @since 0.6.0
+	 * @since 0.7.0 Takes the name and grade from the link's page.
+	 *
+	 * @param string $key   Key from the link.
+	 * @param string $name  Name submitted.
+	 * @param string $grade Grade submitted; ignored for a member.
 	 * @return array{status: string, message: string} Status 'registered',
-	 *         'already_entrant', 'refused' (the message says why) or
-	 *         'invalid' (expired, used or never issued).
+	 *         'already_entrant', 'refused' (the message says why),
+	 *         'invalid_input' (a blank name or a grade the competition doesn't
+	 *         use) or 'invalid' (expired, used or never issued).
 	 */
-	public function confirm( string $key ): array {
+	public function confirm( string $key, string $name, string $grade ): array {
 		$registration = $this->pending( $key );
 		$used_key     = 'photo_comp_registration_used_' . hash( 'sha256', $key );
+		if ( ! $registration ) {
+			return $this->used_or_invalid( $used_key );
+		}
 
-		// A refusal leaves the link working, so it can be confirmed once an admin fixes the reason.
-		$blocked = $registration ? $this->wont_enter( $registration ) : null;
+		// A refusal leaves the link working, so it can be used once an admin fixes the reason.
+		$blocked = $this->wont_enter( $registration );
 		if ( null !== $blocked ) {
 			return $blocked;
 		}
 
-		// Deleted before entering them, so a second request with the same link finds nothing.
-		if ( ! $registration || ! $this->registrations->delete( (int) $registration->id ) ) {
-			// A double-click sends the link twice, and the second answer is
-			// the one shown: while the first is entering them, or once it has
-			// and they're still entered, it gets the same answer.
-			$used = get_transient( $used_key );
-			if ( is_array( $used ) && ( ! $used['member_id'] || $this->entrants->has( $used['competition_id'], $used['member_id'] ) ) ) {
-				return $used['outcome'];
-			}
+		$member = $registration->member;
+		$name   = Members_Repository::clean_name( $name );
+		if ( '' === $name ) {
+			return self::outcome( 'invalid_input', __( 'Enter a name.', 'photo-competition-manager' ) );
+		}
 
-			return self::outcome( 'invalid', __( 'This link has expired or has already been used. Register again to get a new one.', 'photo-competition-manager' ) );
+		if ( ! $member && ! isset( $this->grade_choices( $registration->competition )[ $grade ] ) ) {
+			return self::outcome( 'invalid_input', __( 'Choose a grade.', 'photo-competition-manager' ) );
+		}
+
+		// Saved while the link still waits, so it works again if the name can't be saved.
+		if ( $member ) {
+			$member = $this->rename( $registration->competition, $member, $name );
+			if ( is_wp_error( $member ) ) {
+				return self::outcome( 'refused', $member->get_error_message() );
+			}
+		}
+
+		// Deleted before entering them, so a second request with the same link finds nothing.
+		if ( ! $this->registrations->delete( (int) $registration->id ) ) {
+			return $this->used_or_invalid( $used_key );
 		}
 
 		$competition = $registration->competition;
 		$title       = $this->labels->title_for_everyone( $competition );
-		$member      = $this->members->find_by_email( (string) $registration->email );
 
 		/* translators: %s: Competition title */
-		$outcome = self::outcome( 'registered', sprintf( __( "You're entered in %s. We've emailed you the details.", 'photo-competition-manager' ), $title ) );
+		$outcome = self::outcome( 'registered', sprintf( __( "Thanks, you're signed up for %s. We've emailed you the details.", 'photo-competition-manager' ), $title ) );
 		$this->remember_use( $used_key, (int) $competition->id, 0, $outcome );
 
-		$member = $member ? $member : $this->create_member( $competition, $registration );
+		$member = $member ?? $this->create_member( $competition, $registration->email, $name, $grade );
 		if ( is_wp_error( $member ) ) {
 			delete_transient( $used_key );
 			return self::outcome( 'refused', $member->get_error_message() );
+		}
+
+		// Never turns them back on for a member who had stopped them. If it
+		// can't be saved, the email below still has the link to stop them.
+		if ( $registration->stop_announcements ) {
+			$this->announcements->set( $member, false );
 		}
 
 		$this->enter( $competition, $member );
@@ -382,7 +418,7 @@ class Registration {
 	/**
 	 * Why confirming a registration wouldn't enter anyone, as confirm()
 	 * would answer, or null when it would. Changes nothing, so the page an
-	 * emailed link opens can show it in place of the Confirm button.
+	 * emailed link opens can show it in place of the form.
 	 *
 	 * @since 0.6.0
 	 * @param object $registration Registration row from pending().
@@ -391,7 +427,7 @@ class Registration {
 	public function wont_enter( object $registration ): ?array {
 		$competition = $registration->competition;
 		$title       = $this->labels->title_for_everyone( $competition );
-		$member      = $this->members->find_by_email( (string) $registration->email );
+		$member      = $registration->member;
 
 		// First, so an entrant an admin has since moved to another type isn't told they can't register.
 		if ( $member && $this->entrants->has( (int) $competition->id, (int) $member->id ) ) {
@@ -399,9 +435,27 @@ class Registration {
 			return self::outcome( 'already_entrant', sprintf( __( "You're already entered in %s, so nothing has changed.", 'photo-competition-manager' ), $title ) );
 		}
 
-		$refusal = $this->refusal( $competition, $title, $registration, $member );
+		$refusal = $this->refusal( $competition, $title, $member );
 
 		return null === $refusal ? null : self::outcome( 'refused', $refusal );
+	}
+
+	/**
+	 * The answer for a link that is no longer waiting. A double-click sends
+	 * the link twice, and the second answer is the one shown: while the
+	 * first is entering them, or once it has and they're still entered, it
+	 * gets the same answer.
+	 *
+	 * @param string $used_key Transient key remember_use() kept the answer under.
+	 * @return array{status: string, message: string}
+	 */
+	private function used_or_invalid( string $used_key ): array {
+		$used = get_transient( $used_key );
+		if ( is_array( $used ) && ( ! $used['member_id'] || $this->entrants->has( $used['competition_id'], $used['member_id'] ) ) ) {
+			return $used['outcome'];
+		}
+
+		return self::outcome( 'invalid', __( 'This link has expired or has already been used. Sign up again to get a new one.', 'photo-competition-manager' ) );
 	}
 
 	/**
@@ -428,23 +482,20 @@ class Registration {
 	/**
 	 * Why a registration can't be confirmed, or null when it can.
 	 *
-	 * @param object      $competition  Competition row.
-	 * @param string      $title        Competition title.
-	 * @param object      $registration Registration row.
-	 * @param object|null $member       The member holding its address, if any.
+	 * @param object      $competition Competition row.
+	 * @param string      $title       Competition title.
+	 * @param object|null $member      The member holding its address, if any.
 	 * @return string|null
 	 */
-	private function refusal( object $competition, string $title, object $registration, ?object $member ): ?string {
+	private function refusal( object $competition, string $title, ?object $member ): ?string {
 		if ( ! $this->is_open( $competition ) ) {
 			/* translators: %s: Competition title */
 			return sprintf( __( 'Registration for %s has closed, so you can\'t enter it now.', 'photo-competition-manager' ), $title );
 		}
 
+		// A new address chooses its grade on the link's page, from the grades the competition uses.
 		if ( ! $member ) {
-			return isset( $this->grade_choices( $competition )[ (string) $registration->grade ] )
-				? null
-				/* translators: %s: Competition title */
-				: sprintf( __( 'The grade you chose isn\'t one %s uses any more. Register again and choose another.', 'photo-competition-manager' ), $title );
+			return null;
 		}
 
 		$refusal = $this->entry->entry_refusal( $competition, $member );
@@ -455,7 +506,7 @@ class Registration {
 		// Nothing says whether a member with no type is a person or a club, so registering mustn't decide it.
 		if ( Competition_Entry::NO_TYPE === $refusal ) {
 			/* translators: %s: Competition title */
-			return sprintf( __( 'This email address belongs to a member with no type, so it can\'t register for %s. Ask the competition organiser to give it a type.', 'photo-competition-manager' ), $title );
+			return sprintf( __( 'This email address belongs to a member with no type, so it can\'t sign up for %s. Ask the competition organiser to give it a type.', 'photo-competition-manager' ), $title );
 		}
 
 		// A member has one type, and only an admin changes it.
@@ -467,13 +518,13 @@ class Registration {
 			if ( $interclub !== $is_a_club ) {
 				return $interclub
 					/* translators: %s: Competition title */
-					? sprintf( __( '%s is a competition between clubs, and this email address is a person\'s, not a club\'s. Register the club with an address only the club uses.', 'photo-competition-manager' ), $title )
+					? sprintf( __( '%s is a competition between clubs, and this email address is a person\'s, not a club\'s. Sign up the club with an address only the club uses.', 'photo-competition-manager' ), $title )
 					/* translators: %s: Competition title */
-					: sprintf( __( 'This email address is a club\'s, and %s is for individual photographers. Register with your own address.', 'photo-competition-manager' ), $title );
+					: sprintf( __( 'This email address is a club\'s, and %s is for individual photographers. Sign up with your own address.', 'photo-competition-manager' ), $title );
 			}
 
 			/* translators: 1: Competition title, 2: Competition type name */
-			return sprintf( __( 'This email address belongs to a member of %2$s, so it can\'t register for %1$s. Ask the competition organiser if you should be moved.', 'photo-competition-manager' ), $title, $type ? $type->name : '' );
+			return sprintf( __( 'This email address belongs to a member of %2$s, so it can\'t sign up for %1$s. Ask the competition organiser if you should be moved.', 'photo-competition-manager' ), $title, $type ? $type->name : '' );
 		}
 
 		if ( Competition_Entry::GRADE_NOT_USED === $refusal ) {
@@ -485,18 +536,53 @@ class Registration {
 	}
 
 	/**
-	 * Create the member a registration from a new address asked for.
+	 * Save the name a member signed up with, if they changed it, and log
+	 * the old one, so the organiser can tell who it was.
 	 *
-	 * @param object $competition  Competition row.
-	 * @param object $registration Registration row.
+	 * @param object $competition Competition row.
+	 * @param object $member      Member row.
+	 * @param string $name        Name submitted.
+	 * @return object|WP_Error Member row, or why the name couldn't be saved.
+	 */
+	private function rename( object $competition, object $member, string $name ) {
+		if ( $name === (string) $member->name ) {
+			return $member;
+		}
+
+		$updated = $this->members->update( (int) $member->id, array( 'name' => $name ) );
+		if ( is_wp_error( $updated ) ) {
+			return $updated;
+		}
+
+		$renamed       = clone $member;
+		$renamed->name = $name;
+
+		$this->log(
+			$competition,
+			'member_renamed',
+			/* translators: 1: Old member name, 2: New member name */
+			sprintf( __( '%1$s changed their name to %2$s when signing up.', 'photo-competition-manager' ), $member->name, $name ),
+			$renamed
+		);
+
+		return $renamed;
+	}
+
+	/**
+	 * Create the member a new address signed up as.
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $email       Email address from the link.
+	 * @param string $name        Name submitted.
+	 * @param string $grade       Grade submitted.
 	 * @return object|WP_Error Member row, or why it couldn't be created.
 	 */
-	private function create_member( object $competition, object $registration ) {
+	private function create_member( object $competition, string $email, string $name, string $grade ) {
 		$member_id = $this->members->create(
 			array(
-				'name'    => (string) $registration->name,
-				'email'   => (string) $registration->email,
-				'grade'   => (string) $registration->grade,
+				'name'    => $name,
+				'email'   => $email,
+				'grade'   => $grade,
 				'type_id' => (int) $competition->type_id,
 			)
 		);
@@ -540,8 +626,9 @@ class Registration {
 			$member,
 			$competition,
 			array(
-				'{fee_info}'    => Competition_Entry::fee_paragraph( $competition ),
-				'{upload_info}' => $upload_info,
+				'{fee_info}'          => Competition_Entry::fee_paragraph( $competition ),
+				'{upload_info}'       => $upload_info,
+				'{announcement_info}' => $this->announcement_paragraph( $member ),
 			)
 		);
 
@@ -586,6 +673,22 @@ class Registration {
 		}
 
 		return '<p>' . esc_html__( 'Uploads are open. Upload your images here:', 'photo-competition-manager' ) . ' <a href="' . esc_url( $url ) . '">' . esc_html( $url ) . '</a></p>';
+	}
+
+	/**
+	 * The paragraph saying they may get announcements, with their link to stop them.
+	 *
+	 * @param object $member Member row.
+	 * @return string HTML, or '' when they've stopped them.
+	 */
+	private function announcement_paragraph( object $member ): string {
+		if ( $this->announcements->stopped( $member ) ) {
+			return '';
+		}
+
+		$url = ( new Unsubscribe_Link( $this->members ) )->url( $member );
+
+		return '<p>' . esc_html( Announcements::sign_up_notice() ) . ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Stop emails about future competitions', 'photo-competition-manager' ) . '</a></p>';
 	}
 
 	/**
@@ -655,6 +758,7 @@ class Registration {
 				__( 'Email', 'photo-competition-manager' ) => $registration->email,
 				__( 'Grade', 'photo-competition-manager' ) => $competition ? $this->labels->grade_label( $competition, (string) $registration->grade ) : $registration->grade,
 				__( 'Registered', 'photo-competition-manager' ) => $registration->created_at,
+				__( 'Opted out of emails about future competitions', 'photo-competition-manager' ) => $registration->stop_announcements ? __( 'Yes', 'photo-competition-manager' ) : __( 'No', 'photo-competition-manager' ),
 			);
 
 			$data[] = Member_Export::item(
