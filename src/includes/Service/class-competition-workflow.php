@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Service;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
@@ -1388,8 +1389,8 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Reset a category to not started, optionally clearing its votes and
-	 * voting tokens, and with them the awards picked from its scores, unless
+	 * Reset a category to not started, optionally clearing its votes, judges'
+	 * draft ballots and voting tokens, and with them the awards picked from its scores, unless
 	 * they're locked. Reset is the escape hatch, so it's always allowed.
 	 *
 	 * @param int    $competition_id Competition ID.
@@ -1409,6 +1410,12 @@ class Competition_Workflow {
 
 		if ( true === $result && $clear_votes ) {
 			$this->votes->delete_by_competition_and_category( $competition_id, $category_slug );
+			( new Draft_Scores_Repository() )->delete(
+				array(
+					'competition_id' => $competition_id,
+					'category'       => $category_slug,
+				)
+			);
 			$this->voting_tokens->delete_by_competition_and_category( $competition_id, $category_slug );
 		}
 
@@ -1417,7 +1424,7 @@ class Competition_Workflow {
 
 	/**
 	 * Reset every category to not started, and by default delete all the
-	 * competition's votes and voting tokens, and with them its awards, unless
+	 * competition's votes, judges' draft ballots and voting tokens, and with them its awards, unless
 	 * they're locked. Uploads and results stay as they are.
 	 *
 	 * @since 0.7.0 Can keep the votes.
@@ -1439,6 +1446,7 @@ class Competition_Workflow {
 
 		if ( true === $result && $clear_votes ) {
 			$this->votes->delete_by_competition( $competition_id );
+			( new Draft_Scores_Repository() )->delete( array( 'competition_id' => $competition_id ) );
 			$this->voting_tokens->delete_by_competition( $competition_id );
 		}
 

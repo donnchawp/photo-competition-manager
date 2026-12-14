@@ -20,6 +20,7 @@ use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Service\Actor;
+use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Admin\Redirect_Exception;
@@ -1038,5 +1039,112 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$url   = \PhotoCompetitionManager\Service\Judge_Link::url( $this->competition, $token );
 
 		$this->assertSame( 'https://example.org/vote/?judge=' . $token, $url );
+	}
+
+	/**
+	 * Save a score to the judge's draft, as their page does.
+	 *
+	 * @param string $token    Judge token.
+	 * @param string $category Category slug.
+	 * @param string $score    Score.
+	 */
+	private function save_draft( string $token, string $category, string $score ): void {
+		$ballots = new Ballots();
+		$this->assertTrue( $ballots->save_draft( $this->competition, $category, $ballots->judge_voter( $this->competition, $token ), $this->images[ $category ], $score ) );
+	}
+
+	public function test_a_judges_draft_is_filled_in_when_they_open_their_link_again(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+
+		$_GET['judge'] = $token;
+
+		$this->assertMatchesRegularExpression( '/value="4"\s+checked/', $this->shortcode->render() );
+	}
+
+	/**
+	 * Or going back to the page would show the draft as it was when the page
+	 * was first opened, without the scores saved since.
+	 */
+	public function test_browsers_do_not_store_a_judges_page(): void {
+		$_GET['judge'] = $this->make_judged_with_judge();
+		$headers       = apply_filters( 'wp_headers', array( 'Cache-Control' => 'max-age=600' ) );
+
+		$this->assertStringContainsString( 'no-store', $headers['Cache-Control'] );
+		$this->assertStringNotContainsString( 'max-age=600', $headers['Cache-Control'] );
+	}
+
+	public function test_a_refused_ballot_shows_what_was_posted_not_the_draft(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 9 ) );
+		$this->assertStringContainsString( 'class="error"', $html );
+		$this->assertDoesNotMatchRegularExpression( '/value="\d+"\s+checked/', $html, 'a score not in the list' );
+
+		$this->set_open_categories( array() );
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 3 ) );
+		$this->assertMatchesRegularExpression( '/value="3"\s+checked/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/value="4"\s+checked/', $html );
+	}
+
+	public function test_a_judge_is_shown_scores_changed_on_another_device_and_can_then_submit(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+		$_GET['judge']       = $token;
+		$_POST['draft_seen'] = wp_slash( $this->draft_seen( $this->shortcode->render() ) );
+		$this->save_draft( $token, 'colour', '5' );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+
+		$this->assertSame( 0, $this->vote_count() );
+		$this->assertStringContainsString( 'another device', $html );
+		$this->assertMatchesRegularExpression( '/value="5"\s+checked/', $html );
+
+		// They've seen it now, so whatever they choose is cast.
+		$_POST['draft_seen'] = wp_slash( $this->draft_seen( $html ) );
+		$this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+		$this->assertSame( 1, $this->vote_count() );
+	}
+
+	/**
+	 * Or the older score would be on screen as if the judge had seen the newer
+	 * one, and be cast if voting opened again.
+	 */
+	public function test_a_judge_whose_ballot_is_too_late_is_shown_scores_changed_on_another_device(): void {
+		$token = $this->make_judged_with_judge();
+		$this->view_page();
+		$this->save_draft( $token, 'colour', '4' );
+		$_GET['judge']       = $token;
+		$_POST['draft_seen'] = wp_slash( $this->draft_seen( $this->shortcode->render() ) );
+		$this->save_draft( $token, 'colour', '5' );
+		$this->set_open_categories( array() );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+
+		$this->assertStringContainsString( 'Voting is not open for this category.', $html );
+		$this->assertMatchesRegularExpression( '/value="5"\s+checked/', $html );
+	}
+
+	/**
+	 * What a judge's page posts as the saved scores it knows of.
+	 *
+	 * @param string $html The page.
+	 * @return string
+	 */
+	private function draft_seen( string $html ): string {
+		$this->assertSame( 1, preg_match( '/name="draft_seen" value="([^"]*)"/', $html, $match ) );
+
+		return html_entity_decode( $match[1], ENT_QUOTES );
+	}
+
+	public function test_a_judge_is_told_beforehand_that_submitting_is_final(): void {
+		$_GET['judge'] = $this->make_judged_with_judge();
+		$this->view_page();
+
+		$this->assertStringContainsString( 'Once you submit your scores, you can&#039;t change them.', $this->shortcode->render() );
 	}
 }

@@ -3,6 +3,7 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { countScores, getScore, setScore } from './ballot-scores';
+import { makeDraftStatus, savesDraft } from './draft-ballot';
 
 (function () {
 	'use strict';
@@ -109,6 +110,9 @@ import { countScores, getScore, setScore } from './ballot-scores';
 			score,
 			next
 		);
+		if (savesDraft(form)) {
+			dialog.append(makeDraftStatus());
+		}
 		form.after(dialog);
 
 		const gridPicker = () => links[current].closest('.voting-image-item').querySelector('.vote-selector');

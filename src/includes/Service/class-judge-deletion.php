@@ -49,7 +49,7 @@ class Judge_Deletion {
 	}
 
 	/**
-	 * Delete a judge, their assignments and the log rows about their emails. Their votes are kept.
+	 * Delete a judge, their assignments, their draft ballots and the log rows about their emails. Their votes are kept.
 	 *
 	 * @param int $judge_id Judge ID.
 	 * @return true|WP_Error

@@ -97,6 +97,10 @@ A competition setting, off by default and copied from its type, that lets more t
 One voter's scores for every entry in one category of a competition, their own entries included. A voter casts at most one ballot per category, and it is kept whole or not at all. A judge's ballot scores every entry in the open category, from the competition's score list.
 _Avoid_: Votes (for the set), submission
 
+**Draft ballot**:
+A judge's scores for a category, saved as they work and not yet submitted. It counts for nothing and only the judge sees what's in it; admins see how many images are scored.
+_Avoid_: Partial ballot, unsubmitted votes
+
 **Voting gallery**:
 The voting page for voters who go through a category's images at their own pace: judges always, and members when the competition takes several categories at once. They score from the thumbnails or open an image full screen and move to the previous or next one in the same category; both fill in the one ballot. Members voting one category at a time, with the slideshow, get the thumbnails alone, and "Click image to zoom" decides whether those open the full image in a new tab.
 _Avoid_: Gallery (alone), slideshow, lightbox
@@ -119,14 +123,14 @@ The competition's shared password. When members vote with the password, it is wh
 _Avoid_: Room password, PIN
 
 **Judge**:
-Someone outside the club who scores a judged competition. The club keeps one list of judges, a name and an email, apart from its members. An admin chooses the judges for each competition, and each gets a private link that works only while they are chosen for it and a category is open. A judge scores every entry in the open category once. Deleting a judge keeps their scores without anything that identifies them, and a privacy erasure request covers judges.
+Someone outside the club who scores a judged competition. The club keeps one list of judges, a name and an email, apart from its members. An admin chooses the judges for each competition, and each gets a private link that works only while they are chosen for it and a category is open. A judge scores every entry in the open category once. Deleting a judge keeps the scores they submitted, without anything that identifies them, and deletes their draft ballots. A privacy erasure request covers judges.
 _Avoid_: Adjudicator, voter (for a judge)
 
 **Judged competition**:
 A competition whose "Who scores" setting is Judges rather than the voting password or members' voting links. Only its judges score it: members get no voting links, the password doesn't work, they aren't sent "voting opened", and upload emails don't mention voting. Total score is the sum of the judges' scores. Public results pages and the results email show only the total and position; admins can still see individual scores. Judges go through the images at their own pace, so a category opens for voting from Not started as well as from Previewed. An admin can still play the preview, which doesn't move the category on.
 
 **Reset**:
-Returning a category's voting stage to Not started, optionally clearing its votes. It lifts the rule that fixes a started category's entries (see **Voting stage**). Votes it keeps still stop entries being added to the category or moved in or out. It keeps finalised entries finalised, along with their run positions.
+Returning a category's voting stage to Not started, optionally clearing its votes, and judges' draft ballots with them. It lifts the rule that fixes a started category's entries (see **Voting stage**). Votes it keeps still stop entries being added to the category or moved in or out. It keeps finalised entries finalised, along with their run positions.
 
 **Self-vote**:
 A member's vote on their own entry. Members vote on their own entries like any others, and are expected to give them the top score. It doesn't apply to judges, who aren't members and have no entries.

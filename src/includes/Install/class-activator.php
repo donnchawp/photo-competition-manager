@@ -41,7 +41,7 @@ class Activator {
 	/**
 	 * Current data version. Bump it and add a step to maybe_upgrade() to migrate existing data.
 	 */
-	const DB_VERSION = 19;
+	const DB_VERSION = 20;
 
 	/**
 	 * Option holding the installed data version.
@@ -223,7 +223,7 @@ class Activator {
 
 		// Per-member settings get their own meta table, so a new one needs no
 		// schema change.
-		if ( $installed < 17 && ! self::add_member_meta_table() ) {
+		if ( $installed < 17 && ! self::add_missing_table( Member_Meta::TABLE ) ) {
 			return;
 		}
 
@@ -236,6 +236,12 @@ class Activator {
 		// Originals were ordinary attachments, which WordPress lists to
 		// anyone through the REST API. New ones are saved as private.
 		if ( $installed < 19 && ! self::make_originals_private() ) {
+			return;
+		}
+
+		// A judge's scores are saved as they work, apart from the votes, until
+		// they submit their ballot.
+		if ( $installed < 20 && ! self::add_missing_table( 'photocomp_draft_scores' ) ) {
 			return;
 		}
 
@@ -891,24 +897,25 @@ class Activator {
 	}
 
 	/**
-	 * Add the member meta table.
+	 * Add a table that has come in since the site was installed.
 	 *
 	 * @since 0.7.0
 	 *
+	 * @param string $name Table name, without the site's prefix.
 	 * @return bool False if the table is still missing, so the step runs again.
 	 */
-	private static function add_member_meta_table(): bool {
+	private static function add_missing_table( string $name ): bool {
 		global $wpdb;
 
-		$member_meta = $wpdb->prefix . Member_Meta::TABLE;
+		$table = $wpdb->prefix . $name;
 
 		// Requests run upgrades without activating, so add the table here.
 		// Only when it's missing: DDL ends the running transaction.
-		if ( ! self::table_exists( $member_meta ) ) {
+		if ( ! self::table_exists( $table ) ) {
 			self::create_tables();
 		}
 
-		return self::table_exists( $member_meta );
+		return self::table_exists( $table );
 	}
 
 	/**
@@ -1660,6 +1667,21 @@ class Activator {
 			KEY meta_key (meta_key(191))
 		) {$charset_collate};";
 
+		// A judge's scores before they submit their ballot. Apart from the votes,
+		// so nothing that counts votes can count a draft. A cleared score is null.
+		$draft_scores = "CREATE TABLE {$wpdb->prefix}photocomp_draft_scores (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			competition_id BIGINT UNSIGNED NOT NULL,
+			category VARCHAR(100) NOT NULL,
+			judge_id BIGINT UNSIGNED NOT NULL,
+			image_id BIGINT UNSIGNED NOT NULL,
+			score INT NULL,
+			PRIMARY KEY  (id),
+			KEY competition (competition_id),
+			KEY judge_id (judge_id),
+			UNIQUE KEY image_judge (image_id, judge_id)
+		) {$charset_collate};";
+
 		return array(
 			$members,
 			$competitions,
@@ -1676,6 +1698,7 @@ class Activator {
 			$entrants,
 			$registrations,
 			$member_meta,
+			$draft_scores,
 		);
 	}
 }

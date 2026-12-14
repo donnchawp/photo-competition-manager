@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Service\Competition_Archive;
 use PhotoCompetitionManager\Service\Public_Results;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
@@ -22,6 +23,7 @@ use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
 use PhotoCompetitionManager\Repository\Registrations_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -1034,6 +1036,40 @@ class Activator_Test extends WP_UnitTestCase {
 		Activator::maybe_upgrade();
 
 		$this->assertSame( '0', (string) $registrations->find_by_email( 'waiting@example.com' )[0]->stop_announcements );
+		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
+	}
+
+	public function test_upgrade_to_20_adds_the_draft_scores_table_and_keeps_the_votes(): void {
+		global $wpdb;
+		$competition_id = $this->competition_with_an_entry( 'Judged', -2, 2 );
+		$votes          = ( new Votes_Repository() )->find_by_competition( $competition_id );
+		$this->assertCount( 1, $votes );
+		// A 0.7.0 site has no draft scores table.
+		$this->point_at_missing( $wpdb->prefix . 'photocomp_draft_scores' );
+		$this->record_ddl();
+		update_option( 'photo_comp_db_version', 19 );
+
+		Activator::maybe_upgrade();
+
+		$drafts = new Draft_Scores_Repository();
+		$this->assertTrue( $drafts->save( $competition_id, 'colour', 8, 1, 4 ) );
+		$this->assertSame( array( 8 => array( 1 => 4 ) ), $drafts->scores_by_judge( $competition_id, 'colour' ) );
+		$this->assertEquals( $votes, ( new Votes_Repository() )->find_by_competition( $competition_id ) );
+		// Temporary tables don't show up in SHOW TABLES, so the table still
+		// looks missing and the step runs again on the next request.
+		$this->assertSame( 19, (int) get_option( 'photo_comp_db_version' ) );
+	}
+
+	public function test_upgrade_to_20_leaves_an_existing_draft_scores_table_alone(): void {
+		$drafts = new Draft_Scores_Repository();
+		$this->assertTrue( $drafts->save( 1, 'colour', 8, 1, 4 ) );
+		$this->record_ddl();
+		update_option( 'photo_comp_db_version', 19 );
+
+		Activator::maybe_upgrade();
+
+		$this->assertSame( array(), preg_grep( '/^(CREATE|ALTER|DESCRIBE)/i', $this->ddl ) );
+		$this->assertSame( array( 8 => array( 1 => 4 ) ), $drafts->scores_by_judge( 1, 'colour' ) );
 		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
 	}
 

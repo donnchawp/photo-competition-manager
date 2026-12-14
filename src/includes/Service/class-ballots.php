@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Service;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
@@ -68,6 +69,13 @@ final class Ballots {
 	private $competition_judges;
 
 	/**
+	 * Draft scores repository.
+	 *
+	 * @var Draft_Scores_Repository
+	 */
+	private $draft_scores;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Competition_Workflow|null          $workflow      Competition workflow.
@@ -76,6 +84,7 @@ final class Ballots {
 	 * @param Members_Repository|null            $members       Members repository.
 	 * @param Images_Repository|null             $images        Images repository.
 	 * @param Competition_Judges_Repository|null $competition_judges Competition judges repository.
+	 * @param Draft_Scores_Repository|null       $draft_scores  Draft scores repository.
 	 */
 	public function __construct(
 		?Competition_Workflow $workflow = null,
@@ -83,7 +92,8 @@ final class Ballots {
 		?Voting_Token_Repository $voting_tokens = null,
 		?Members_Repository $members = null,
 		?Images_Repository $images = null,
-		?Competition_Judges_Repository $competition_judges = null
+		?Competition_Judges_Repository $competition_judges = null,
+		?Draft_Scores_Repository $draft_scores = null
 	) {
 		$this->workflow      = $workflow ?? new Competition_Workflow();
 		$this->images        = $images ?? new Images_Repository();
@@ -92,6 +102,7 @@ final class Ballots {
 		$this->members       = $members ?? new Members_Repository();
 
 		$this->competition_judges = $competition_judges ?? new Competition_Judges_Repository();
+		$this->draft_scores       = $draft_scores ?? new Draft_Scores_Repository();
 	}
 
 	/**
@@ -278,28 +289,49 @@ final class Ballots {
 	 * each score is a whole number in the competition's score matrix, and not
 	 * negative. An unanswered entry (an empty score) isn't scored.
 	 *
-	 * Error codes: not_your_category, voting_closed, empty_ballot,
-	 * incomplete_ballot (data: voted, total), invalid_score, already_cast and
-	 * insert_failed. The message is for the voter, and says scores to a judge.
+	 * A judge's ballot is refused when their draft has a score the page they
+	 * submitted never had, because they changed it on another device since.
 	 *
-	 * @param object                   $competition Competition row.
-	 * @param string                   $category    Category slug.
-	 * @param Voter                    $voter       Who is voting.
-	 * @param array<int|string, mixed> $scores      Image ID => score, as the form posted them.
+	 * Error codes: not_your_category, voting_closed and draft_changed (data
+	 * when the draft changed: scores, the ones posted with the changed ones
+	 * from the draft),
+	 * empty_ballot, incomplete_ballot (data: voted, total), invalid_score,
+	 * already_cast and insert_failed. The message is for the voter, and says
+	 * scores to a judge.
+	 *
+	 * Casting a judge's ballot deletes their draft of it. A refused ballot
+	 * leaves the draft alone.
+	 *
+	 * @param object                    $competition Competition row.
+	 * @param string                    $category    Category slug.
+	 * @param Voter                     $voter       Who is voting.
+	 * @param array<int|string, mixed>  $scores      Image ID => score, as the form posted them.
+	 * @param array<int, string[]>|null $seen       Image ID => the draft scores a judge's page knows may be saved, or null not to check.
 	 * @return true|WP_Error
 	 */
-	public function cast( object $competition, string $category, Voter $voter, array $scores ) {
+	public function cast( object $competition, string $category, Voter $voter, array $scores, ?array $seen = null ) {
 		if ( ! $voter->may_vote_in( $category ) ) {
 			return new WP_Error( 'not_your_category', __( 'Your voting link is for another category.', 'photo-competition-manager' ) );
 		}
 
+		// First, or a refused page would come back with the older scores and save them over the newer ones.
+		$changed = null !== $seen && $voter instanceof Judge_Voter ? $this->draft_changed_error( $competition, $category, $voter, $scores, $seen ) : null;
+
 		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
-			return new WP_Error( 'voting_closed', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
+			$closed = self::voting_closed_error();
+			if ( $changed ) {
+				$closed->add_data( $changed->get_error_data() );
+			}
+			return $closed;
 		}
 
-		$entries = array_column( $this->workflow->judged_entries( $competition, $category ), 'id' );
+		if ( $changed ) {
+			return $changed;
+		}
+
+		$entries = $this->entry_ids( $competition, $category );
 		$scores  = array_filter(
-			array_intersect_key( $scores, array_flip( array_map( 'intval', $entries ) ) ),
+			array_intersect_key( $scores, array_flip( $entries ) ),
 			fn( $score ) => ! is_scalar( $score ) || '' !== trim( (string) $score )
 		);
 		if ( empty( $scores ) ) {
@@ -317,11 +349,9 @@ final class Ballots {
 			);
 		}
 
-		$voting  = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
-		$allowed = array_map( 'intval', $voting['score_matrix'] );
+		$allowed = self::allowed_scores( $competition );
 		foreach ( $scores as $image_id => $score ) {
-			// Votes are never negative, whatever the matrix says.
-			if ( ! is_scalar( $score ) || ! preg_match( '/^\d+$/', trim( (string) $score ) ) || ! in_array( (int) $score, $allowed, true ) ) {
+			if ( ! self::is_allowed_score( $score, $allowed ) ) {
 				return new WP_Error( 'invalid_score', __( 'Please choose a score from the list for every image.', 'photo-competition-manager' ) );
 			}
 			$scores[ $image_id ] = (int) $score;
@@ -338,7 +368,113 @@ final class Ballots {
 			return new WP_Error( 'insert_failed', __( 'Failed to record votes. Please try again.', 'photo-competition-manager' ), $result->get_error_data() );
 		}
 
+		if ( $voter instanceof Judge_Voter ) {
+			$this->draft_scores->delete(
+				array(
+					'competition_id' => (int) $competition->id,
+					'category'       => $category,
+					'judge_id'       => $voter->judge_id(),
+				)
+			);
+		}
+
 		return true;
+	}
+
+	/**
+	 * The error for a judge's ballot when their draft has scores the page they
+	 * submitted never had.
+	 *
+	 * @param object                   $competition Competition row.
+	 * @param string                   $category    Category slug.
+	 * @param Judge_Voter              $judge       The judge.
+	 * @param array<int|string, mixed> $scores      Image ID => score, as the form posted them.
+	 * @param array<int, string[]>     $seen        Image ID => the draft scores the page knows may be saved.
+	 * @return WP_Error|null Null when there are none.
+	 */
+	private function draft_changed_error( object $competition, string $category, Judge_Voter $judge, array $scores, array $seen ): ?WP_Error {
+		$draft   = $this->draft_scores->scores_by_judge( (int) $competition->id, $category, $judge->judge_id() )[ $judge->judge_id() ] ?? array();
+		$allowed = self::allowed_scores( $competition );
+		$numbers = array();
+		foreach ( $this->workflow->judged_entries( $competition, $category ) as $entry ) {
+			$image_id = (int) $entry->id;
+			// Never saved, or deleted by a reset or a cast ballot. Not the same as cleared, which is null.
+			if ( ! array_key_exists( $image_id, $draft ) ) {
+				continue;
+			}
+
+			$saved  = (string) $draft[ $image_id ];
+			$posted = $scores[ $image_id ] ?? '';
+			// No page shows a score that has left the score list.
+			if ( '' !== $saved && ! self::is_allowed_score( $saved, $allowed ) ) {
+				continue;
+			}
+
+			if ( $saved !== $posted && ! in_array( $saved, $seen[ $image_id ] ?? array( '' ), true ) ) {
+				$scores[ $image_id ] = $saved;
+				$numbers[]           = '#' . $entry->random_number;
+			}
+		}
+
+		if ( ! $numbers ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'draft_changed',
+			sprintf(
+				/* translators: %s: list of image numbers, e.g. "#4, #7" */
+				__( 'Your scores weren\'t submitted. You changed these on another device after opening this page: %s. The latest scores are shown now. Check them, then submit again.', 'photo-competition-manager' ),
+				implode( ', ', $numbers )
+			),
+			array( 'scores' => $scores )
+		);
+	}
+
+	/**
+	 * The error for a category that isn't taking votes.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return WP_Error
+	 */
+	public static function voting_closed_error(): WP_Error {
+		return new WP_Error( 'voting_closed', __( 'Voting is not open for this category.', 'photo-competition-manager' ) );
+	}
+
+	/**
+	 * IDs of the entries on a category's ballot.
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
+	 * @return int[]
+	 */
+	private function entry_ids( object $competition, string $category ): array {
+		return array_map( 'intval', array_column( $this->workflow->judged_entries( $competition, $category ), 'id' ) );
+	}
+
+	/**
+	 * The scores in the competition's score matrix.
+	 *
+	 * @param object $competition Competition row.
+	 * @return int[]
+	 */
+	private static function allowed_scores( object $competition ): array {
+		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse( $competition->settings ) );
+
+		return array_map( 'intval', $voting['score_matrix'] );
+	}
+
+	/**
+	 * Whether a score, as posted, is a whole number in the score matrix.
+	 * Scores are never negative, whatever the matrix says.
+	 *
+	 * @param mixed $score   The score.
+	 * @param int[] $allowed The scores in the matrix.
+	 * @return bool
+	 */
+	private static function is_allowed_score( $score, array $allowed ): bool {
+		return is_scalar( $score ) && preg_match( '/^\d+$/', trim( (string) $score ) ) && in_array( (int) $score, $allowed, true );
 	}
 
 	/**
@@ -351,5 +487,100 @@ final class Ballots {
 	 */
 	public function has_cast( object $competition, string $category, Voter $voter ): bool {
 		return $voter->has_ballot( $this->votes, (int) $competition->id, $category );
+	}
+
+	/**
+	 * Save one score to a judge's draft ballot, replacing the one saved for
+	 * that image before. A draft isn't a ballot: it counts for nothing until
+	 * the judge casts it.
+	 *
+	 * Error codes: voting_closed, already_cast, not_on_ballot, invalid_score
+	 * and save_failed. Saving again may work only after save_failed.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object      $competition Competition row.
+	 * @param string      $category    Category slug.
+	 * @param Judge_Voter $judge       Whose draft it is.
+	 * @param int         $image_id    The image scored.
+	 * @param string      $score       The score, or '' to clear it.
+	 * @return true|WP_Error
+	 */
+	public function save_draft( object $competition, string $category, Judge_Voter $judge, int $image_id, string $score ) {
+		if ( ! $this->workflow->is_accepting_votes( $competition, $category ) ) {
+			return self::voting_closed_error();
+		}
+
+		if ( $this->has_cast( $competition, $category, $judge ) ) {
+			return new WP_Error( 'already_cast', __( 'You\'ve already submitted your scores for this category.', 'photo-competition-manager' ) );
+		}
+
+		if ( ! in_array( $image_id, $this->entry_ids( $competition, $category ), true ) ) {
+			return new WP_Error( 'not_on_ballot', __( 'This image is no longer in the category. Reload the page to carry on.', 'photo-competition-manager' ) );
+		}
+
+		if ( '' !== $score && ! self::is_allowed_score( $score, self::allowed_scores( $competition ) ) ) {
+			return new WP_Error( 'invalid_score', __( 'This score is no longer in the score list. Reload the page to carry on.', 'photo-competition-manager' ) );
+		}
+
+		if ( ! $this->draft_scores->save( (int) $competition->id, $category, $judge->judge_id(), $image_id, '' === $score ? null : (int) $score ) ) {
+			return new WP_Error( 'save_failed', __( 'The score couldn\'t be saved.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * The scores in a judge's draft ballot that still apply: for entries on
+	 * the ballot, from the score matrix.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object      $competition Competition row.
+	 * @param string      $category    Category slug.
+	 * @param Judge_Voter $judge       Whose draft it is.
+	 * @return array<int, int> Image ID => score.
+	 */
+	public function draft( object $competition, string $category, Judge_Voter $judge ): array {
+		$drafts = $this->drafts( $competition, $category, $this->entry_ids( $competition, $category ), $judge->judge_id() );
+
+		return $drafts[ $judge->judge_id() ] ?? array();
+	}
+
+	/**
+	 * How far each judge's draft ballot has got, without its scores.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
+	 * @return array{scored: array<int, int>, total: int} Images scored, by judge ID for judges with a draft, and images on the ballot.
+	 */
+	public function draft_progress( object $competition, string $category ): array {
+		$entries = $this->entry_ids( $competition, $category );
+
+		return array(
+			'scored' => array_map( 'count', $this->drafts( $competition, $category, $entries ) ),
+			'total'  => count( $entries ),
+		);
+	}
+
+	/**
+	 * Judges' draft scores that still apply.
+	 *
+	 * @param object $competition Competition row.
+	 * @param string $category    Category slug.
+	 * @param int[]  $entries     IDs of the entries on the ballot.
+	 * @param int    $judge_id    One judge's only, or 0 for every judge's.
+	 * @return array<int, array<int, int>> Judge ID => image ID => score.
+	 */
+	private function drafts( object $competition, string $category, array $entries, int $judge_id = 0 ): array {
+		$entries = array_flip( $entries );
+		$allowed = self::allowed_scores( $competition );
+
+		return array_map(
+			fn( array $scores ) => array_intersect( array_intersect_key( $scores, $entries ), $allowed ),
+			$this->draft_scores->scores_by_judge( (int) $competition->id, $category, $judge_id )
+		);
 	}
 }

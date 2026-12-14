@@ -719,8 +719,9 @@ class Competitions_Repository extends Abstract_Repository {
 		$upload_token_repo = new Upload_Token_Repository();
 		$voting_token_repo = new Voting_Token_Repository();
 
-		// Votes left behind by entries that are already gone.
+		// Votes and draft scores left behind by entries that are already gone.
 		$votes_repo->delete_by_competition( $id );
+		( new Draft_Scores_Repository() )->delete( array( 'competition_id' => $id ) );
 
 		$upload_token_repo->delete_by_competition( $id );
 		$voting_token_repo->delete_by_competition( $id );

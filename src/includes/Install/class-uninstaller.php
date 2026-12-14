@@ -67,6 +67,7 @@ class Uninstaller {
 			'photocomp_recorded_results',
 			'photocomp_judges',
 			'photocomp_competition_judges',
+			'photocomp_draft_scores',
 			'photocomp_competition_types',
 			'photocomp_member_types',
 			'photocomp_entrants',
