@@ -2,6 +2,69 @@
 
 The full history of Photo Competition Manager releases. readme.txt carries the latest release only.
 
+= 0.7.0 =
+* **Before you upgrade**
+  * The plugin now requires PHP 8.0 or later. Sites on PHP 7.4 aren't offered the update
+  * The update runs three database upgrades (versions 17 to 19). The first two add an empty table for settings kept for each member, and a column to the registrations waiting to be finished. The third makes the originals already in your media library private. It doesn't move or rename any files
+  * If you've used originals from the Media Library in a `[gallery]` on a page or post, they'll stop showing there. Upload separate copies of those photos and use them instead
+* **Private originals**
+  * The full-size originals no longer appear in WordPress's public media list, where anyone could find them. Only administrators and editors see them in the Media Library. Anyone who has the exact address of a file can still open it
+  * New uploads are stored under random file names, so a file's address doesn't say whose it is. Files uploaded earlier keep their names
+  * The originals ZIP, the results and votes CSVs and the Submissions screen name each file after its member, category and entry number, such as `jane-doe-colour-123.jpg`
+* **Voting in several categories at once**
+  * New setting, **Let several categories take votes at once**, on the competition type form and a competition's Settings tab. It's off by default, so existing competitions work as before. It can't change once a category's voting has started
+  * With it on, every category in the competition can take votes at the same time. Members vote from home, so there's no preview or slideshow before or during voting
+  * Voting Controls shows one list of steps for the whole competition instead of a tab per category: **Open Voting** opens every category with entries, **Close Voting** closes them all, and **Critique** has a critique slideshow for each category, in any order. **Reset** covers every category
+  * The "voting opened" email goes out only when the first category opens
+  * **Email voting links** sends each member one email with a button for each open category. The request form on the voting page no longer asks for a category, and sends links for every open category the member hasn't voted in
+  * Judges and members voting with the club password see one category at a time, and go straight on to the next after submitting. Members can also pick another open category from the links at the top
+* **Judged competitions**
+  * A category in a judged competition can open for voting without the preview slideshow first. Voting Controls starts at **Open Voting**, with **Play Preview (optional)** beside it. Competitions that members vote in one category at a time still need the preview
+* **Judges' awards**
+  * New setting, **Give awards**, on the competition type form and a competition's Settings tab, off by default. After scoring, the judges pick the winner of each award in each category and grade, and you enter their picks on the new **Competitions → Awards** page. It shows the top-scoring images with their numbers and scores but no names, so the judges can look at it with you. One click under an image gives it an award, and images swap awards if you change your mind. Click an image to see it full screen. Undo reverses the last change. The menu item appears only while a competition gives awards
+  * You choose the awards. The list under **Give awards** starts as Gold, Silver, Bronze, Honourable Mention 1 and Honourable Mention 2, and you can rename, reorder, add or remove them, up to 10. A new competition copies its type's list, and you can change it on the competition's Settings tab. Once an award is given you can still rename and reorder them, but to add or remove one you have to take away the ones given first. After results are published you can only rename and reorder them
+  * Results can't be published until every category and grade has its awards, and the message says which are missing. Publishing locks the awards, even if you hide the results or reset the competition. If you correct a member's grade after that, you can change the awards in their old and new grades
+  * The results page shows each image's award beside its score once results are published. The share link doesn't show awards before then
+* **Voting gallery**
+  * Judges, and members when several categories take votes at once, can select an image on the voting page to see it full screen and score it there. They move to the previous or next image in the category with the buttons, the left and right arrow keys or a swipe. **Click image to zoom** no longer affects these voters. Members voting in one category at a time see the same page as before
+* **Unsubmitted scores**
+  * The voting page now asks before you leave with scores you haven't submitted, in browsers that support it
+* **Score slideshow**
+  * Once every category is done, **Show scores** on Voting Controls plays every image in the competition with its total score, category by category and grade by grade, over and over until you press Escape. It doesn't show positions
+  * In an interclub competition each image also shows its club, never the photographer. Other competitions show no names
+* **Voting links**
+  * Voting links work until the competition closes, or for a week when it has no close date, instead of an hour. Moving the close date moves the expiry of links that still work
+  * The Voting link email has a new `{voting_links}` tag, with a button for each category. If you edited that email, its old `{voting_link}` is replaced by the new buttons when it's sent, but your saved wording isn't changed. Check it still reads well with more than one button
+* **Member page links**
+  * A link to a member's page works only on the site that sent it, which matters when the plugin runs on several sites of a multisite network. Links sent before the update stop working; members can ask for a new one on the page
+* **Signing up**
+  * The registration page now asks only for an email address and gives the same answer whether or not it belongs to a member. The emailed link's page does the rest: a member checks their name, which they can correct, and sees their grade, which only an organiser can change; a new address gives a name and grade
+  * A blank name or a grade the competition doesn't use shows an error, and the link keeps working
+  * When a member corrects their name while signing up, the old and new names are recorded under **Competitions → Logs**
+  * The registration page says when uploads open or, once they're open, when they close. It used to say "Opens" with a date that could be in the past
+  * The registration link email now reads "Finish signing up for {competition_title}". If you saved your own copy of that email under **Competitions → Settings → Emails**, it keeps the old wording until you edit or reset it
+  * Registrations made before the update still work: their link's page fills in the name and grade they typed
+* **Public forms**
+  * The sign-up forms and the forms that ask for an upload link, voting links or a member page link now match the image upload form: labels above wide fields, and a clear blue button. Each competition on the registration page has its own box. If you styled these forms with your own CSS, check they still look right
+* **Emails about future competitions**
+  * New page, **Competitions → Send newsletter**, emails members about a competition before it opens: its dates, the entry fee and a button to the registration page or the upload page. It goes to active members of the competition's type who haven't unsubscribed and aren't entrants already. The page shows how many members that is and a preview, and nothing is sent until you press Send. Sending the same one again needs a box ticked
+  * The wording is under **Newsletter** on the Email Templates screen. Every newsletter has the member's own link to stop these emails; if you delete it from the wording, it's added at the end
+  * Members can also turn these emails on or off on their member page. The choice doesn't affect any other email, such as upload links, voting links and results
+  * The Members screen calls these newsletter emails. It marks members who unsubscribed and has a filter for them. If a member asks you to unsubscribe or resubscribe them, use **Subscribe to newsletter emails** on their edit form
+  * The registration page says the club may email people about future competitions, with an unticked box to opt out. The choice counts once they finish signing up, and leaving the box unticked never turns the emails back on for a member who stopped them
+  * The Registration confirmed email has a new `{announcement_info}` tag, with the same notice and the member's own link to stop these emails. If you saved your own copy of that email, add the tag to it
+  * The Members screen reminds you to tell people you add by hand that they may get these emails
+  * The choice is in the member's data export, and the suggested privacy policy text mentions it
+* **Privacy policy**
+  * The suggested privacy policy text now explains how votes cast with the club password are matched to a member. If you've copied the text into your own policy, check **Settings → Privacy → Policy Guide** for the new wording
+* **Fixes**
+  * Deleting a member on the Members screen asks you to confirm first. The question never appeared, so one click on Delete removed the member and their entries
+  * **Update Grade** and **Change type to** work again in the Members screen's bulk actions. The lists to choose a grade or type from never appeared
+  * A link tag added with the link button in the email editor, such as `{upload_link}`, no longer gives a broken link starting with `http://http://`
+  * A cancelled download of a competition's originals no longer leaves a copy of the ZIP in the uploads folder, where anyone who guessed its address could download it. The update deletes any copy left there
+  * The Slideshow and Critique buttons shown once every category is done now use the durations set beside them. They always showed each image for 10 seconds
+  * Text on the upload, voting and results pages is readable on dark themes
+
 = 0.6.0 =
 * **Before you upgrade**
   * A member now has one type. The upgrade keeps one type for a member tagged with several: a club type if they have one, otherwise the oldest. Each type removed is logged. Check **Competitions → Members** afterwards if you tagged members with more than one type

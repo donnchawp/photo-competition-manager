@@ -11,7 +11,9 @@ use PhotoCompetitionManager\Frontend\Voting_Shortcode;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Admin\Redirect_Exception;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
@@ -235,21 +237,101 @@ class Voting_Shortcode_Password_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, substr_count( $this->view(), 'Your votes for this category have already been recorded.' ) );
 	}
 
-	public function test_with_several_categories_open_a_voter_casts_a_ballot_in_each(): void {
+	/**
+	 * Take votes in both categories at once.
+	 */
+	private function open_colour_and_mono(): void {
 		$competitions = new Competitions_Repository();
 		$settings     = json_decode( $competitions->find( $this->competition_id )->settings, true );
 
 		$settings['voting']['several_categories'] = true;
 		$competitions->update( $this->competition_id, array( 'settings' => $settings ) );
 		Workflow_Fixtures::set_stage( $this->competition_id, 'mono', Competition_Workflow::STAGE_VOTING );
+	}
+
+	/**
+	 * The categories a page has a ballot for.
+	 *
+	 * @param string $page Rendered page.
+	 * @return string[]
+	 */
+	private function ballots_on( string $page ): array {
+		preg_match_all( '/name="category" value="([^"]+)"/', $page, $matches );
+		return $matches[1];
+	}
+
+	public function test_with_several_categories_open_a_voter_casts_a_ballot_in_each(): void {
+		$this->open_colour_and_mono();
+
+		$this->assertSame( array( 'colour' ), $this->ballots_on( $this->view() ) );
+
+		foreach ( array( 'cast', 'already_cast' ) as $outcome ) {
+			$redirect = $this->submit_ballot( $this->full_ballot() );
+			$this->assertStringContainsString( 'ballot=' . $outcome, $redirect );
+			parse_str( wp_parse_url( $redirect, PHP_URL_QUERY ), $_GET );
+			$page = $this->view();
+			$this->assertStringContainsString( 'cast' === $outcome ? 'Thank you, your votes for Colour have been recorded.' : 'Your votes for Colour have already been recorded.', $page );
+			$this->assertSame( array( 'mono' ), $this->ballots_on( $page ) );
+			$this->assertStringContainsString( 'value="Ann Voter"', $page );
+			$this->assertStringContainsString( 'value="' . self::PASSWORD . '"', $page );
+			$this->assertSame( 2, $this->vote_count() );
+		}
+
+		$redirect = $this->submit_ballot( array( $this->images['mono'][0] => 9 ), 'Ann Voter', self::PASSWORD, 'mono' );
+		$this->assertStringContainsString( 'ballot=cast', $redirect );
+		parse_str( wp_parse_url( $redirect, PHP_URL_QUERY ), $_GET );
+		$this->assertStringContainsString( 'Check If Voting Is Open', $this->view() );
+		$this->assertSame( 3, $this->vote_count() );
+	}
+
+	public function test_a_voter_can_go_to_another_open_category_without_voting_in_the_first(): void {
+		$this->open_colour_and_mono();
+
+		$tags = new \WP_HTML_Tag_Processor( $this->view() );
+		$this->assertTrue( $tags->next_tag( 'a' ), 'No link to the other category' );
+		parse_str( (string) wp_parse_url( html_entity_decode( $tags->get_attribute( 'href' ) ), PHP_URL_QUERY ), $_GET );
+
+		$this->assertSame( array( 'mono' ), $this->ballots_on( $this->view() ) );
+	}
+
+	public function test_a_refused_ballot_stays_on_its_own_category(): void {
+		$this->open_colour_and_mono();
+
+		$page = $this->submit_ballot( array( $this->images['mono'][0] => 9 ), 'Ann Voter', 'shandon', 'mono' );
+
+		$this->assertSame( array( 'mono' ), $this->ballots_on( $page ) );
+		$this->assertMatchesRegularExpression( '/name="votes\[' . $this->images['mono'][0] . '\]"[^>]*value="9" checked/', $page );
+	}
+
+	public function test_a_voter_who_has_voted_in_every_open_category_is_told_so_once(): void {
+		$this->open_colour_and_mono();
+		$this->submit_ballot( $this->full_ballot() );
+		$this->submit_ballot( array( $this->images['mono'][0] => 9 ), 'Ann Voter', self::PASSWORD, 'mono' );
 
 		$page = $this->view();
-		$this->assertStringContainsString( 'name="votes[' . $this->images['colour'][0] . ']"', $page );
-		$this->assertSame( 2, substr_count( $page, 'voting-gallery' ), 'Each category is a voting gallery of its own.' );
-		$this->assertStringContainsString( 'name="votes[' . $this->images['mono'][0] . ']"', $page );
 
-		$this->assertStringContainsString( 'ballot=cast', $this->submit_ballot( $this->full_ballot() ) );
-		$this->assertStringContainsString( 'ballot=cast', $this->submit_ballot( array( $this->images['mono'][0] => 9 ), 'Ann Voter', self::PASSWORD, 'mono' ) );
-		$this->assertSame( 3, $this->vote_count() );
+		$this->assertSame( 1, substr_count( $page, 'voted in every open category' ) );
+		$this->assertSame( 1, substr_count( $page, 'Check If Voting Is Open' ) );
+		$this->assertSame( array(), $this->ballots_on( $page ) );
+	}
+
+	public function test_a_ballot_refused_because_its_category_closed_says_so_when_every_other_category_is_voted_in(): void {
+		$this->open_colour_and_mono();
+		$this->submit_ballot( $this->full_ballot() );
+		$this->assertTrue( ( new Competition_Workflow() )->close_voting( $this->competition_id, 'mono' ) );
+
+		$page = $this->submit_ballot( array( $this->images['mono'][0] => 9 ), 'Ann Voter', self::PASSWORD, 'mono' );
+
+		$this->assertStringContainsString( 'Voting is not open for this category.', $page );
+		$this->assertStringNotContainsString( 'Your votes for this category have already been recorded.', $page );
+	}
+
+	public function test_a_voter_gets_the_thank_you_page_when_the_only_other_open_category_lost_its_entries(): void {
+		$this->open_colour_and_mono();
+		$this->assertTrue( ( new Entries() )->remove( Actor::admin(), $this->competition_id, $this->images['mono'][0] ) );
+
+		parse_str( wp_parse_url( $this->submit_ballot( $this->full_ballot() ), PHP_URL_QUERY ), $_GET );
+
+		$this->assertStringContainsString( 'Thank you for voting! Your votes have been recorded.', $this->view() );
 	}
 }
