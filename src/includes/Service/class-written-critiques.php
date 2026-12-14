@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Service;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use WP_Error;
@@ -111,5 +112,58 @@ final class Written_Critiques {
 	 */
 	public function for_images( array $image_ids ): array {
 		return $this->votes->critiques_for_images( $image_ids );
+	}
+
+	/**
+	 * Change or remove what a judge wrote, for an admin, and log that it was
+	 * done. The log doesn't say what was written, or by whom, and the original
+	 * isn't kept.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @param int    $vote_id     The vote it was written with.
+	 * @param string $critique    The new text, or '' to remove it.
+	 * @return true|WP_Error 'missing_critique', 'critique_too_long' or 'critique_not_saved'.
+	 */
+	public function edit( object $competition, int $vote_id, string $critique ) {
+		$vote  = $this->votes->find_with_critique( $vote_id );
+		$image = $vote && (int) $vote->competition_id === (int) $competition->id ? ( new Images_Repository() )->find( (int) $vote->image_id ) : null;
+		if ( ! $image ) {
+			return new WP_Error( 'missing_critique', __( 'That critique is no longer there.', 'photo-competition-manager' ) );
+		}
+
+		$critique = self::clean( $critique );
+		$too_long = self::length_error( array( (int) $image->id => $critique ), array( (int) $image->id => $image->random_number ) );
+		if ( $too_long ) {
+			return $too_long;
+		}
+
+		if ( $critique === $vote->critique ) {
+			return true;
+		}
+
+		if ( ! $this->votes->update_critique( $vote_id, $critique ) ) {
+			return new WP_Error( 'critique_not_saved', __( 'The critique couldn\'t be saved.', 'photo-competition-manager' ) );
+		}
+
+		$label = Competition_Settings::category_labels( Competition_Settings::parse( $competition->settings ) )[ $image->category ] ?? $image->category;
+		( new Event_Logger() )->log(
+			(int) $competition->id,
+			'' === $critique ? 'critique_removed' : 'critique_edited',
+			'results',
+			sprintf(
+				'' === $critique
+					/* translators: 1: image number, 2: category name */
+					? __( 'A judge\'s critique of image #%1$s in %2$s was removed.', 'photo-competition-manager' )
+					/* translators: 1: image number, 2: category name */
+					: __( 'A judge\'s critique of image #%1$s in %2$s was edited.', 'photo-competition-manager' ),
+				$image->random_number,
+				$label
+			),
+			array( 'entry_id' => (int) $image->id )
+		);
+
+		return true;
 	}
 }

@@ -294,6 +294,44 @@ class Votes_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * A vote a judge wrote a critique with.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int $vote_id Vote ID.
+	 * @return object|null The vote, or null when it's gone or the judge wrote nothing.
+	 */
+	public function find_with_critique( int $vote_id ): ?object {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d AND critique IS NOT NULL', $this->table(), $vote_id ) );
+	}
+
+	/**
+	 * Replace the critique a judge wrote with a vote, and note when.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int    $vote_id  Vote ID.
+	 * @param string $critique Critique, or '' to remove it.
+	 * @return bool Whether it was saved.
+	 */
+	public function update_critique( int $vote_id, string $critique ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->update(
+			$this->table(),
+			array(
+				'critique'           => '' === $critique ? null : $critique,
+				'critique_edited_at' => utc_time(),
+			),
+			array( 'id' => $vote_id )
+		);
+	}
+
+	/**
 	 * Check if voting token has already been used to vote.
 	 *
 	 * @param int $voting_token_id Voting token ID.

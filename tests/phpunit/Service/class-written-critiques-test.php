@@ -12,7 +12,9 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
+use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
@@ -351,5 +353,53 @@ class Written_Critiques_Test extends WP_UnitTestCase {
 			'the competition'                  => array( fn( $competition_id ) => ( new Entries() )->remove_competition_entries( Actor::admin(), $competition_id ) ),
 			'the category\'s votes, by a reset' => array( fn( $competition_id ) => ( new Competition_Workflow() )->reset_category( $competition_id, 'colour', true ) ),
 		);
+	}
+
+	/**
+	 * The judge's vote on an image.
+	 *
+	 * @param int $image_id Image ID.
+	 * @return object
+	 */
+	private function vote( int $image_id ): object {
+		return ( new Votes_Repository() )->find_by_image( $image_id )[0];
+	}
+
+	/**
+	 * @testWith ["Kinder words", ["Kinder words"], "critique_edited"]
+	 *           ["  ", [], "critique_removed"]
+	 *
+	 * @param string   $text  What the admin saves.
+	 * @param string[] $left  The image's critiques afterwards.
+	 * @param string   $event What's logged.
+	 */
+	public function test_an_admin_can_edit_or_remove_a_critique_and_the_log_says_who_but_not_what( string $text, array $left, string $event ): void {
+		$one   = $this->images[0];
+		$admin = self::factory()->user->create( array( 'display_name' => 'Ada Admin' ) );
+		wp_set_current_user( $admin );
+		$this->assertTrue( $this->cast( array( $one => 'Harsh words' ) ) );
+
+		$this->assertTrue( ( new Written_Critiques() )->edit( $this->competition, (int) $this->vote( $one )->id, $text ) );
+
+		$this->assertSame( $left, $this->written()[ $one ] ?? array() );
+		$this->assertSame( '4', $this->vote( $one )->score );
+		$logs = ( new Logs_Repository() )->find_by_competition( (int) $this->competition->id, 50, 0, array( 'event_type' => $event ) );
+		$this->assertCount( 1, $logs );
+		$this->assertSame( 'Ada Admin', $logs[0]->actor_name );
+		$this->assertStringContainsString( '#' . ( new Images_Repository() )->find( $one )->random_number, $logs[0]->description );
+		$this->assertDoesNotMatchRegularExpression( '/words|jo@example/i', wp_json_encode( $logs[0] ) );
+	}
+
+	public function test_an_admin_cant_add_a_critique_change_another_competitions_or_make_one_too_long(): void {
+		list( $one, $two ) = $this->images;
+		$this->assertTrue( $this->cast( array( $one => 'Harsh words' ) ) );
+		$critiques = new Written_Critiques();
+		$other     = (object) array( 'id' => (string) ( (int) $this->competition->id + 1 ) );
+
+		$this->assertSame( 'missing_critique', $critiques->edit( $this->competition, (int) $this->vote( $two )->id, 'Mine' )->get_error_code() );
+		$this->assertSame( 'missing_critique', $critiques->edit( $other, (int) $this->vote( $one )->id, 'Mine' )->get_error_code() );
+		$this->assertSame( 'critique_too_long', $critiques->edit( $this->competition, (int) $this->vote( $one )->id, str_repeat( 'a', 1001 ) )->get_error_code() );
+
+		$this->assertSame( array( $one => array( 'Harsh words' ) ), $this->written() );
 	}
 }

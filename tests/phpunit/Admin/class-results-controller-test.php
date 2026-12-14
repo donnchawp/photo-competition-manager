@@ -17,6 +17,7 @@ use PhotoCompetitionManager\Admin\Results_Controller;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Recorded_Results_Repository;
@@ -29,6 +30,8 @@ use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
+use PhotoCompetitionManager\Tests\Member_Fixtures;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_Error;
 
@@ -1180,6 +1183,111 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->seed_member_with_image( $id, 'colour' );
 
 		$this->assertMatchesRegularExpression( '#<option value="advanced"[^>]*>Cup \(Advanced\)</option>#', $this->render_screen( $id ) );
+	}
+
+	/**
+	 * An entry two judges wrote about, Judy and one deleted since, and one who didn't.
+	 *
+	 * @return array{int, array<string, int>} The entry's ID, and the ID of each vote by its critique.
+	 */
+	private function seed_critiques(): array {
+		$image  = Entry_Fixtures::insert_entry( $this->competition_id, 'colour', Member_Fixtures::insert_with_grade( 'Ann', 'ann@example.com', 'beginner' ), array() );
+		$judges = new Judges_Repository();
+		$gone   = $judges->create( 'Punch', 'punch@example.com' );
+		Vote_Fixtures::cast_by_judge( $this->competition_id, 'colour', $judges->create( 'Judy', 'judy@example.com' ), array( $image => 4 ), '', array( $image => "<b>Lovely</b>\nlight" ) );
+		Vote_Fixtures::cast_by_judge( $this->competition_id, 'colour', $gone, array( $image => 3 ), '', array( $image => 'Too dark' ) );
+		Vote_Fixtures::cast_by_judge( $this->competition_id, 'colour', $judges->create( 'Quiet', 'quiet@example.com' ), array( $image => 3 ) );
+		$judges->delete( $gone );
+
+		return array( $image, array_column( ( new Votes_Repository() )->find_by_image( $image ), 'id', 'critique' ) );
+	}
+
+	/**
+	 * Post the form around one critique on an image's details page.
+	 *
+	 * @param int                   $image  Image ID.
+	 * @param int                   $vote   Vote ID.
+	 * @param array<string, string> $fields Posted fields.
+	 */
+	private function post_critique( int $image, int $vote, array $fields ): void {
+		$this->set_query(
+			array(
+				'action'      => 'edit_critique',
+				'competition' => $this->competition_id,
+				'image'       => $image,
+				'critique'    => $vote,
+			)
+		);
+		$this->set_query_nonce( 'photo_competition_edit_critique_' . $vote );
+		$this->set_post( $fields );
+	}
+
+	/**
+	 * An image's details page.
+	 *
+	 * @param int $image Image ID.
+	 * @return string
+	 */
+	private function render_details( int $image ): string {
+		$this->set_query( array( 'image' => $image ) );
+
+		return $this->render_screen( $this->competition_id );
+	}
+
+	public function test_image_details_show_each_critique_with_its_judge_and_say_which_were_edited(): void {
+		list( $image, $votes ) = $this->seed_critiques();
+
+		$html = $this->render_details( $image );
+		$this->assertMatchesRegularExpression( '#Judge: Judy</label>.*<textarea[^>]*>&lt;b&gt;Lovely&lt;/b&gt;\nlight</textarea>#s', $html );
+		$this->assertMatchesRegularExpression( '#Former judge \#\d+</label>(?:(?!<textarea).)*<textarea[^>]*>Too dark</textarea>#s', $html );
+		$this->assertSame( 2, substr_count( $html, '<textarea' ), 'none for the judge who wrote nothing' );
+		$this->assertStringNotContainsString( 'Edited', $html );
+
+		$this->post_critique( $image, (int) $votes['Too dark'], array( 'critique' => "It's \"dark\"" ) );
+		$location = $this->capture_redirect( array( $this->controller, 'handle_actions' ) );
+
+		$this->assertStringContainsString( 'image=' . $image, $location );
+		$this->assertContains( 'critique_saved', $this->settings_error_codes( 'photo_competition_results' ) );
+		$html = html_entity_decode( $this->render_details( $image ), ENT_QUOTES );
+		$this->assertStringContainsString( "It's \"dark\"</textarea>", $html );
+		$this->assertSame( 1, substr_count( $html, 'Edited' ) );
+	}
+
+	public function test_the_remove_button_removes_a_critique(): void {
+		list( $image, $votes ) = $this->seed_critiques();
+		$this->post_critique(
+			$image,
+			(int) $votes['Too dark'],
+			array(
+				'critique' => 'Too dark',
+				'remove'   => '1',
+			)
+		);
+
+		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
+
+		$this->assertStringNotContainsString( 'Too dark', $this->render_details( $image ) );
+	}
+
+	public function test_a_critique_the_admin_made_too_long_stays_on_screen_with_why(): void {
+		list( $image, $votes ) = $this->seed_critiques();
+		$long                  = str_repeat( 'Too long. ', 101 );
+		$this->post_critique( $image, (int) $votes['Too dark'], array( 'critique' => $long ) );
+
+		$this->controller->handle_actions();
+
+		$html = $this->render_details( $image );
+		$this->assertStringContainsString( 'up to 1,000 characters', $html );
+		$this->assertStringContainsString( '>' . $long . '</textarea>', $html );
+	}
+
+	public function test_editing_a_critique_with_a_bad_nonce_dies(): void {
+		list( $image, $votes ) = $this->seed_critiques();
+		$this->post_critique( $image, (int) $votes['Too dark'], array( 'critique' => 'Mine' ) );
+		$this->set_query( array( '_wpnonce' => 'stale' ) );
+
+		$this->expectException( \WPDieException::class );
+		$this->controller->handle_actions();
 	}
 
 	/**
