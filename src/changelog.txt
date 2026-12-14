@@ -2,6 +2,17 @@
 
 The full history of Photo Competition Manager releases. readme.txt carries the latest release only.
 
+= 0.8.0 (unreleased) =
+* **Before you upgrade**
+  * The update runs two database upgrades (versions 20 and 21). The first adds an empty table for judges' unsubmitted scores. The second numbers the judges already chosen for each competition, in the order they were added. Votes aren't touched
+* **Judges' scores are saved as they work**
+  * In a judged competition, a judge's scores are saved a moment after they pick each one. They can stop and open their link again later, on any device, to carry on. The page says when scores are saved, or that they couldn't be. Scores don't count until the judge submits them, and can't be changed after that
+  * Voting Controls shows how many images each judge has scored so far, such as "Draft: 32 of 40 scored", until they submit. It never shows the scores. The count isn't shown when several categories take votes at once
+* **Judges can score live, in front of an audience**
+  * New setting, **Judges score live**, on the competition type form and a competition's Settings tab, for judged competitions. It's off by default, can't change once voting has started, and can't be used with **Let several categories take votes at once**
+  * With it on, each judge's phone shows the image on screen. The slideshow waits until every judge has scored it, then shows its total score and moves on. The audience sees which judges have scored, by number, never their names or scores
+  * Closing voting makes the scores final. It's refused while any image is missing a score
+
 = 0.7.0 =
 * **Before you upgrade**
   * The plugin now requires PHP 8.0 or later. Sites on PHP 7.4 aren't offered the update
