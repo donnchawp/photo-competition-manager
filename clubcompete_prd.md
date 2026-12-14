@@ -152,6 +152,7 @@ Admins can upload or replace images for any member directly from the dashboard.
   - Accessible via shortcode (e.g. `[competition_voting]`).
   - Mobile-optimized grid of image thumbnails with image numbers.
   - Judges, and members when several categories take votes at once, get a **voting gallery**: selecting a thumbnail opens the image full screen with its number, its score picker and a count of images scored. Previous and next (buttons, arrow keys or a swipe) stay inside the category. Scores set there and on the grid are the same ballot.
+  - When several categories take votes at once, submitting a ballot shows the category just completed and takes judges to the next unscored category. Members using the club password see their remaining open categories with their name and password filled in. The last ballot still leads to the thank-you page. Emailed links stay specific to one category.
   - Members voting one category at a time get the grid alone. "Click image to zoom" decides whether a thumbnail opens the full image in a new tab.
   - When a voter leaves with unsubmitted scores, the browser may ask them to confirm. Submitting one category still warns if another category has scores.
 - Votes stored in custom database table.

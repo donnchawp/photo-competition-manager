@@ -225,6 +225,9 @@ class Voting_Shortcode {
 			}
 
 			$redirect = add_query_arg( 'ballot', true === $result ? 'cast' : 'already_cast', get_permalink() );
+			if ( Ballots::takes_several_categories( $competition ) && ! ( $voter instanceof Link_Voter ) ) {
+				$redirect = add_query_arg( 'voted_category', rawurlencode( $category ), $redirect );
+			}
 			wp_safe_redirect( $this->judge_page_url( $judge_token, $redirect ) );
 			exit;
 		}
@@ -357,7 +360,9 @@ class Voting_Shortcode {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which thank-you message to show.
 		$outcome = isset( $_GET['ballot'] ) ? sanitize_key( wp_unslash( $_GET['ballot'] ) ) : '';
-		if ( 'cast' === $outcome || 'already_cast' === $outcome ) {
+		if ( $this->refused || ! in_array( $outcome, array( 'cast', 'already_cast' ), true ) ) {
+			$outcome = '';
+		} elseif ( 'token' === $auth_mode || ! Ballots::takes_several_categories( $competition ) ) {
 			return $this->render_outcome( $competition, $outcome, $auth_mode );
 		}
 
@@ -367,11 +372,11 @@ class Voting_Shortcode {
 
 		// Branch based on authentication mode.
 		if ( Ballots::is_judged( $competition ) ) {
-			return $this->render_judged_voting( $competition, $settings );
+			return $this->render_judged_voting( $competition, $settings, $outcome );
 		} elseif ( 'token' === $auth_mode ) {
 			return $this->render_token_based_voting( $competition, $settings );
 		} else {
-			return $this->render_password_based_voting( $competition, $settings );
+			return $this->render_password_based_voting( $competition, $settings, $outcome );
 		}
 	}
 
@@ -404,6 +409,50 @@ class Voting_Shortcode {
 	}
 
 	/**
+	 * Whether a category has anything to vote on. An admin can remove a
+	 * category's last entry while it's open, and that leaves no ballot to cast.
+	 *
+	 * @param object $competition Competition object.
+	 * @param string $category    Category slug.
+	 * @return bool
+	 */
+	private function has_entries( object $competition, string $category ): bool {
+		return array() !== $this->workflow->judged_entries( $competition, $category );
+	}
+
+	/**
+	 * Name the completed category only when this voter has submitted it.
+	 *
+	 * @param object $competition Competition object.
+	 * @param array  $settings    Competition settings.
+	 * @param Voter  $voter       Current voter.
+	 * @param string $outcome     cast or already_cast.
+	 * @param string $next        Next category for a judge to score.
+	 * @return string
+	 */
+	private function progress_notice( object $competition, array $settings, Voter $voter, string $outcome, string $next = '' ): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only, checked against the voter's ballots.
+		$slug   = isset( $_GET['voted_category'] ) ? sanitize_text_field( wp_unslash( $_GET['voted_category'] ) ) : '';
+		$labels = Competition_Settings::category_labels( $settings );
+		if ( ! isset( $labels[ $slug ] ) || ! $this->ballots->has_cast( $competition, $slug, $voter ) ) {
+			return '';
+		}
+
+		if ( $voter instanceof Judge_Voter ) {
+			/* translators: %s: category just scored. */
+			$text = 'cast' === $outcome ? __( 'Thank you, your scores for %s have been recorded.', 'photo-competition-manager' ) : __( 'Your scores for %s have already been recorded.', 'photo-competition-manager' );
+			/* translators: %s: next category to score. */
+			$message = sprintf( $text, $labels[ $slug ] ) . ' ' . sprintf( __( 'Now score %s.', 'photo-competition-manager' ), $labels[ $next ] ?? $next );
+		} else {
+			/* translators: %s: category just voted in. */
+			$text    = 'cast' === $outcome ? __( 'Thank you, your votes for %s have been recorded.', 'photo-competition-manager' ) : __( 'Your votes for %s have already been recorded.', 'photo-competition-manager' );
+			$message = sprintf( $text, $labels[ $slug ] );
+		}
+
+		return '<p class="success">' . esc_html( $message ) . '</p>';
+	}
+
+	/**
 	 * Why the ballot posted in this request was refused, as a notice.
 	 *
 	 * @return string
@@ -420,9 +469,10 @@ class Voting_Shortcode {
 	 *
 	 * @param object $competition Competition object.
 	 * @param array  $settings    Competition settings.
+	 * @param string $outcome     cast or already_cast after a redirect, otherwise empty.
 	 * @return string
 	 */
-	private function render_judged_voting( object $competition, array $settings ): string {
+	private function render_judged_voting( object $competition, array $settings, string $outcome ): string {
 		$heading = '<h2>' . esc_html( ( new Competition_Labels() )->title_for_everyone( $competition ) ) . ' - ' . esc_html__( 'Judging', 'photo-competition-manager' ) . '</h2>';
 		$token   = $this->judge_token_from_url();
 		$voter   = $this->ballots->judge_voter( $competition, $token );
@@ -436,9 +486,20 @@ class Voting_Shortcode {
 		// A refused ballot's category stays on screen with the scores as they were entered.
 		$open_categories = $this->workflow->categories_accepting_votes( $competition );
 		$unscored        = array_values( array_filter( $open_categories, fn( string $open ) => ! $this->ballots->has_cast( $competition, $open, $voter ) ) );
-		$category        = $this->refused['category'] ?? '';
+		if ( '' !== $outcome ) {
+			$unscored = array_values( array_filter( $unscored, fn( string $open ) => $this->has_entries( $competition, $open ) ) );
+		}
+		$category = $this->refused['category'] ?? '';
 		if ( '' === $category ) {
 			$category = $unscored[0] ?? '';
+		}
+
+		$progress = '';
+		if ( '' !== $outcome ) {
+			$progress = $this->progress_notice( $competition, $settings, $voter, $outcome, $category );
+			if ( '' === $category || '' === $progress ) {
+				return $this->render_outcome( $competition, $outcome, 'judges' );
+			}
 		}
 
 		if ( '' === $category ) {
@@ -450,6 +511,7 @@ class Voting_Shortcode {
 			'heading'              => __( 'Judging', 'photo-competition-manager' ),
 			/* translators: %s: judge name */
 			'identity'             => sprintf( __( 'Judge: %s', 'photo-competition-manager' ), $voter->name() ),
+			'progress'             => $progress,
 			'instructions_heading' => __( 'How to score', 'photo-competition-manager' ),
 			'instructions_rule'    => __( 'You must score every image to submit your scores.', 'photo-competition-manager' ),
 			'anonymity_notice'     => false,
@@ -545,9 +607,10 @@ class Voting_Shortcode {
 	 *
 	 * @param object $competition Competition object.
 	 * @param array  $settings    Competition settings.
+	 * @param string $outcome     cast or already_cast after a redirect, otherwise empty.
 	 * @return string
 	 */
-	private function render_password_based_voting( object $competition, array $settings ): string {
+	private function render_password_based_voting( object $competition, array $settings, string $outcome ): string {
 		$form  = $this->refused ?? Named_Voter::remembered() + array(
 			'category' => '',
 			'scores'   => array(),
@@ -555,8 +618,25 @@ class Voting_Shortcode {
 		$voter = $this->ballots->named_voter( $competition, $form['name'], $form['password'] );
 		$voter = is_wp_error( $voter ) ? null : $voter;
 
+		$open_categories   = $this->workflow->categories_accepting_votes( $competition );
+		$voting_categories = array_filter(
+			Competition_Settings::get_categories( $settings ),
+			fn( $cat ) => in_array( $cat['slug'], $open_categories, true )
+		);
+
+		$message = $this->refused_notice();
+		if ( '' !== $outcome ) {
+			$message = $voter ? $this->progress_notice( $competition, $settings, $voter, $outcome ) : '';
+			if ( $voter ) {
+				$voting_categories = array_filter( $voting_categories, fn( $cat ) => $this->has_entries( $competition, $cat['slug'] ) && ! $this->ballots->has_cast( $competition, $cat['slug'], $voter ) );
+			}
+			if ( '' === $message || ! $voting_categories ) {
+				return $this->render_outcome( $competition, $outcome, 'password' );
+			}
+		}
+
 		ob_start();
-		$this->render_password_voting_interface( $competition, $this->refused_notice(), $settings, $form, $voter );
+		$this->render_password_voting_interface( $competition, $message, $settings, $form, $voter, $voting_categories );
 		$output = ob_get_clean();
 		return $output ? $output : '';
 	}
@@ -617,6 +697,7 @@ class Voting_Shortcode {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
 		$labels        = Competition_Settings::category_labels( $settings );
 		$score_matrix  = $voting_config['score_matrix'];
+		$message       = ( $view['progress'] ?? '' ) . $message;
 
 		?>
 		<div class="photo-comp-voting">
@@ -928,20 +1009,11 @@ class Voting_Shortcode {
 	 * @param array            $settings    Competition settings.
 	 * @param array            $form        The form as the voter filled it in or this device remembers it: name, password, category and scores.
 	 * @param Named_Voter|null $voter       The voter, if their name and password check out.
+	 * @param array            $voting_categories Open categories to display.
 	 * @return void
 	 */
-	private function render_password_voting_interface( object $competition, string $message, array $settings, array $form, ?Named_Voter $voter ): void {
+	private function render_password_voting_interface( object $competition, string $message, array $settings, array $form, ?Named_Voter $voter, array $voting_categories ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
-		$categories    = Competition_Settings::get_categories( $settings );
-
-		// Filter to only show categories where voting is open.
-		$open_categories   = $this->workflow->categories_accepting_votes( $competition );
-		$voting_categories = array_filter(
-			$categories,
-			function ( $cat ) use ( $open_categories ) {
-				return in_array( $cat['slug'], $open_categories, true );
-			}
-		);
 
 		$score_matrix     = $voting_config['score_matrix'];
 		$voting_password  = $voting_config['password'] ?? '';
