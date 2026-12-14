@@ -17,6 +17,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * Voting Controls shows one list of steps for the whole competition instead of a tab per category: **Open Voting** opens every category with entries, **Close Voting** closes them all, and **Critique** has a critique slideshow for each category, in any order. **Reset** covers every category
   * The "voting opened" email goes out only when the first category opens
   * **Email voting links** sends each member one email with a button for each open category. The request form on the voting page no longer asks for a category, and sends links for every open category the member hasn't voted in
+  * After submitting one category, judges go straight on to the next one they haven't scored. Members voting with the club password see the categories they have left, with their name and password filled in
 * **Judged competitions**
   * A category in a judged competition can open for voting without the preview slideshow first. Voting Controls starts at **Open Voting**, with **Play Preview (optional)** beside it. Competitions that members vote in one category at a time still need the preview
 * **Judges' awards**
