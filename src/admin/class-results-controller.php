@@ -370,9 +370,18 @@ class Results_Controller {
 			$competition_id = isset( $_GET['competition'] ) ? absint( wp_unslash( $_GET['competition'] ) ) : 0;
 			$competition    = $this->find_competition_or_redirect( $competition_id, $this->results_url( $competition_id ) );
 
-			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Plain text, cleaned by Written_Critiques and escaped wherever it's shown.
-			$text   = isset( $_POST['critique'] ) && is_string( $_POST['critique'] ) ? wp_unslash( $_POST['critique'] ) : '';
-			$result = ( new Written_Critiques( $this->votes ) )->edit( $competition, $vote_id, isset( $_POST['remove'] ) ? '' : $text );
+			$details_url = add_query_arg( 'image', isset( $_GET['image'] ) ? absint( wp_unslash( $_GET['image'] ) ) : 0, $this->results_url( $competition_id ) );
+
+			// This address stays in the browser when an edit is too long. Opened
+			// again without the form, it mustn't count as an emptied critique.
+			if ( ! isset( $_POST['critique'] ) || ! is_string( $_POST['critique'] ) ) {
+				wp_safe_redirect( $details_url );
+				exit;
+			}
+
+			$text    = wp_unslash( $_POST['critique'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Plain text, cleaned by Written_Critiques and escaped wherever it's shown.
+			$removed = isset( $_POST['remove'] ) || '' === Written_Critiques::clean( $text );
+			$result  = ( new Written_Critiques( $this->votes ) )->edit( $competition, $vote_id, $removed ? '' : $text );
 
 			// The page that follows keeps what the admin typed, so they can shorten it.
 			if ( is_wp_error( $result ) && 'critique_too_long' === $result->get_error_code() ) {
@@ -385,8 +394,8 @@ class Results_Controller {
 				'photo_competition_results',
 				$result,
 				'critique_saved',
-				isset( $_POST['remove'] ) ? __( 'Critique removed.', 'photo-competition-manager' ) : __( 'Critique saved.', 'photo-competition-manager' ),
-				add_query_arg( 'image', isset( $_GET['image'] ) ? absint( wp_unslash( $_GET['image'] ) ) : 0, $this->results_url( $competition_id ) )
+				$removed ? __( 'Critique removed.', 'photo-competition-manager' ) : __( 'Critique saved.', 'photo-competition-manager' ),
+				$details_url
 			);
 		}
 

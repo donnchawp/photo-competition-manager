@@ -1269,6 +1269,29 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'Too dark', $this->render_details( $image ) );
 	}
 
+	/**
+	 * The address stays in the browser when an edit is too long, so it can be
+	 * opened again without the form.
+	 */
+	public function test_opening_a_critiques_save_address_leaves_the_critique_alone(): void {
+		list( $image, $votes ) = $this->seed_critiques();
+		$this->post_critique( $image, (int) $votes['Too dark'], array() );
+
+		$location = $this->capture_redirect( array( $this->controller, 'handle_actions' ) );
+
+		$this->assertStringContainsString( 'image=' . $image, $location );
+		$this->assertStringContainsString( '>Too dark</textarea>', $this->render_details( $image ) );
+	}
+
+	public function test_saving_an_emptied_critique_says_it_was_removed(): void {
+		list( $image, $votes ) = $this->seed_critiques();
+		$this->post_critique( $image, (int) $votes['Too dark'], array( 'critique' => " \n" ) );
+
+		$this->capture_redirect( array( $this->controller, 'handle_actions' ) );
+
+		$this->assertContains( 'Critique removed.', array_column( get_settings_errors( 'photo_competition_results' ), 'message' ) );
+	}
+
 	public function test_a_critique_the_admin_made_too_long_stays_on_screen_with_why(): void {
 		list( $image, $votes ) = $this->seed_critiques();
 		$long                  = str_repeat( 'Too long. ', 101 );
