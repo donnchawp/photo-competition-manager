@@ -661,7 +661,9 @@ class Voting_Shortcode {
 			$category = (string) array_key_first( $unvoted );
 		}
 
-		if ( $voter && $labels && ! $unvoted ) {
+		if ( ! $labels ) {
+			$message .= '<p class="notice">' . esc_html__( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ) . '</p>';
+		} elseif ( ! $unvoted ) {
 			// A refused ballot was for another category, so "this category" would be the wrong one.
 			$every    = $this->refused || Ballots::takes_several_categories( $competition );
 			$message .= $this->already_voted_notice( $every ? __( 'Thank you! You\'ve voted in every open category.', 'photo-competition-manager' ) : $voter::already_cast_message() );
@@ -670,7 +672,7 @@ class Voting_Shortcode {
 		}
 
 		ob_start();
-		$this->render_password_voting_interface( $competition, $message, $settings, $form, $category, (bool) $labels );
+		$this->render_password_voting_interface( $competition, $message, $settings, $form, $category );
 		$output = ob_get_clean();
 		return $output ? $output : '';
 	}
@@ -1043,10 +1045,9 @@ class Voting_Shortcode {
 	 * @param array  $settings      Competition settings.
 	 * @param array  $form          The form as the voter filled it in or this device remembers it: name, password, category and scores.
 	 * @param string $category_slug The category to vote in, or '' when there's none left.
-	 * @param bool   $is_open       Whether any category is open for voting.
 	 * @return void
 	 */
-	private function render_password_voting_interface( object $competition, string $message, array $settings, array $form, string $category_slug, bool $is_open ): void {
+	private function render_password_voting_interface( object $competition, string $message, array $settings, array $form, string $category_slug ): void {
 		$voting_config = Competition_Settings::get_voting_config( $settings );
 
 		$score_matrix     = $voting_config['score_matrix'];
@@ -1062,9 +1063,6 @@ class Voting_Shortcode {
 			<?php endif; ?>
 
 			<?php if ( '' === $category_slug ) : ?>
-				<?php if ( ! $is_open ) : ?>
-					<p class="notice"><?php esc_html_e( 'Voting is not currently open for any category. Please check back later.', 'photo-competition-manager' ); ?></p>
-				<?php endif; ?>
 				<p>
 					<button type="button" class="button photo-comp-redirect-btn" data-redirect-url="<?php echo esc_url( get_permalink() ); ?>">
 						<?php esc_html_e( 'Check If Voting Is Open', 'photo-competition-manager' ); ?>
@@ -1079,15 +1077,12 @@ class Voting_Shortcode {
 			$category_votes = $form['category'] === $category_slug ? $form['scores'] : array();
 			?>
 
-			<!-- Voting form -->
-			<div class="password-voting-section">
-				<div class="voting-category-section">
-					<h3><?php echo esc_html( Competition_Settings::category_labels( $settings )[ $category_slug ] ); ?></h3>
+			<h3><?php echo esc_html( Competition_Settings::category_labels( $settings )[ $category_slug ] ); ?></h3>
 
-					<!-- Voting instructions -->
-					<div class="voting-instructions">
-						<p>
-				<?php
+			<!-- Voting instructions -->
+			<div class="voting-instructions">
+				<p>
+					<?php
 					echo esc_html(
 						sprintf(
 							/* translators: %d: number of scoring options */
@@ -1100,76 +1095,71 @@ class Voting_Shortcode {
 							count( $score_matrix )
 						)
 					);
-				?>
-						</p>
-						<p>
-				<?php
-				$score_labels = array_map( 'number_format_i18n', $score_matrix );
-				echo esc_html(
-					sprintf(
-						/* translators: %s: comma-separated score values */
-						__( 'Points awarded: %s', 'photo-competition-manager' ),
-						implode( ', ', $score_labels )
-					)
-				);
-				?>
-			</p>
-			<p>
-				<?php esc_html_e( 'You can assign the same score to multiple images.', 'photo-competition-manager' ); ?>
-			</p>
+					?>
+				</p>
+				<p>
+					<?php
+					$score_labels = array_map( 'number_format_i18n', $score_matrix );
+					echo esc_html(
+						sprintf(
+							/* translators: %s: comma-separated score values */
+							__( 'Points awarded: %s', 'photo-competition-manager' ),
+							implode( ', ', $score_labels )
+						)
+					);
+					?>
+				</p>
+				<p>
+					<?php esc_html_e( 'You can assign the same score to multiple images.', 'photo-competition-manager' ); ?>
+				</p>
 				<?php $this->render_gallery_instructions( $competition ); ?>
-			<p><strong><?php esc_html_e( 'You must vote for all images to submit your votes.', 'photo-competition-manager' ); ?></strong></p>
-		</div>
-
-					<!-- Voting form -->
-					<form method="post" class="voting-form<?php echo $this->is_gallery( $competition ) ? ' voting-gallery' : ''; ?>">
-						<?php wp_nonce_field( 'photo_competition_vote', 'photo_competition_vote_nonce' ); ?>
-						<input type="hidden" name="category" value="<?php echo esc_attr( $category_slug ); ?>" />
-
-						<p>
-							<label for="voter_name_<?php echo esc_attr( $category_slug ); ?>">
-								<?php esc_html_e( 'Your Name:', 'photo-competition-manager' ); ?>
-								<span class="required">*</span>
-							</label>
-							<input
-								type="text"
-								id="voter_name_<?php echo esc_attr( $category_slug ); ?>"
-								name="voter_name"
-								value="<?php echo esc_attr( $form['name'] ); ?>"
-								required
-							/>
-						</p>
-
-						<?php if ( $password_enabled ) : ?>
-							<p>
-								<label for="voting_password_<?php echo esc_attr( $category_slug ); ?>">
-									<?php esc_html_e( 'Voting Password:', 'photo-competition-manager' ); ?>
-									<span class="required">*</span>
-								</label>
-								<input
-									type="text"
-									id="voting_password_<?php echo esc_attr( $category_slug ); ?>"
-									name="voting_password"
-									value="<?php echo esc_attr( $form['password'] ); ?>"
-									required
-								/>
-								<small><?php esc_html_e( 'Password is not case-sensitive', 'photo-competition-manager' ); ?></small>
-							</p>
-						<?php endif; ?>
-
-						<?php $this->render_images_grid( $competition, $images, $category_votes, 'vote_' . $category_slug . '_', $settings ); ?>
-
-						<div class="voting-submit">
-							<button type="submit" name="photo_competition_vote" class="button button-primary button-large">
-								<?php esc_html_e( 'Submit Votes', 'photo-competition-manager' ); ?>
-							</button>
-						</div>
-					</form>
-
-					<hr />
-				</div>
-
+				<p><strong><?php esc_html_e( 'You must vote for all images to submit your votes.', 'photo-competition-manager' ); ?></strong></p>
 			</div>
+
+			<!-- Voting form -->
+			<form method="post" class="voting-form<?php echo $this->is_gallery( $competition ) ? ' voting-gallery' : ''; ?>">
+				<?php wp_nonce_field( 'photo_competition_vote', 'photo_competition_vote_nonce' ); ?>
+				<input type="hidden" name="category" value="<?php echo esc_attr( $category_slug ); ?>" />
+
+				<p>
+					<label for="voter_name">
+						<?php esc_html_e( 'Your Name:', 'photo-competition-manager' ); ?>
+						<span class="required">*</span>
+					</label>
+					<input
+						type="text"
+						id="voter_name"
+						name="voter_name"
+						value="<?php echo esc_attr( $form['name'] ); ?>"
+						required
+					/>
+				</p>
+
+				<?php if ( $password_enabled ) : ?>
+					<p>
+						<label for="voting_password">
+							<?php esc_html_e( 'Voting Password:', 'photo-competition-manager' ); ?>
+							<span class="required">*</span>
+						</label>
+						<input
+							type="text"
+							id="voting_password"
+							name="voting_password"
+							value="<?php echo esc_attr( $form['password'] ); ?>"
+							required
+						/>
+						<small><?php esc_html_e( 'Password is not case-sensitive', 'photo-competition-manager' ); ?></small>
+					</p>
+				<?php endif; ?>
+
+				<?php $this->render_images_grid( $competition, $images, $category_votes, 'vote_', $settings ); ?>
+
+				<div class="voting-submit">
+					<button type="submit" name="photo_competition_vote" class="button button-primary button-large">
+						<?php esc_html_e( 'Submit Votes', 'photo-competition-manager' ); ?>
+					</button>
+				</div>
+			</form>
 		</div>
 		<?php
 	}
