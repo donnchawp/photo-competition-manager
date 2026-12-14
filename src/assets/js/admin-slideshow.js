@@ -407,7 +407,7 @@
 				this.images = data.slides;
 				this.duration = duration;
 				this.loops = false;
-				this.live = { category: category, run: data.run, image: null, total: null, timer: null, isAsking: false };
+				this.live = { category: category, run: data.run, image: null, total: null, timer: null, isAsking: false, isLeaving: false };
 				this.$display.addClass('is-live');
 				this.start(data.start);
 			});
@@ -417,6 +417,10 @@
 		 * Report the live image on screen, show who has scored it, and ask
 		 * again in a second. One at a time, so a late report can't put the
 		 * judges back on an earlier image.
+		 *
+		 * When it's time to leave the image, the last report also stops its
+		 * scores, so a score given at the last moment is either in the total
+		 * the room sees or refused.
 		 */
 		reportLive() {
 			const live = this.live;
@@ -427,7 +431,8 @@
 			live.isAsking = true;
 
 			const image = live.image;
-			const params = Object.assign({ run: live.run, image: image.id }, live.category);
+			const isClosing = live.isLeaving;
+			const params = Object.assign({ run: live.run, image: image.id }, live.category, isClosing ? { closing: 1 } : {});
 
 			this.postLive('show', params).then(({ data, refusal }) => {
 				live.isAsking = false;
@@ -453,7 +458,20 @@
 					this.dropLiveImage();
 					return;
 				} else {
+					if (data.total !== live.total) {
+						live.isLeaving = false;
+					}
 					this.showLiveScoring(data);
+
+					if (live.isLeaving && isClosing) {
+						this.showImage(this.indexAfter(this.currentIndex), true);
+						return;
+					}
+					// Stop the scores now it's time to leave, or take them again now it's staying.
+					if (live.isLeaving !== isClosing) {
+						this.reportLive();
+						return;
+					}
 				}
 				live.timer = setTimeout(() => this.reportLive(), 1000);
 			});
@@ -622,6 +640,7 @@
 				// The judges' phones keep the old image until this one is on screen.
 				clearTimeout(this.live.timer);
 				this.live.image = null;
+				this.live.isLeaving = false;
 			}
 
 			// Always wait for image to load before displaying and starting timer
@@ -704,6 +723,13 @@
 
 		nextImage() {
 			if (!this.canMoveOn()) {
+				return;
+			}
+			if (this.live) {
+				// Once the server has stopped its scores. See reportLive().
+				this.stopAutoAdvance();
+				this.live.isLeaving = true;
+				this.reportLive();
 				return;
 			}
 

@@ -278,6 +278,8 @@ describe( 'the live judging slideshow', () => {
 	let refusal;
 	let reported;
 	let offline;
+	let lag; // Seconds the server takes to answer a report.
+	let taking; // The image whose scores the server takes.
 
 	const ticks = () => Array.from( document.querySelectorAll( '.slideshow-judge' ), ( judge ) => judge.classList.contains( 'is-scored' ) );
 	const total = () => ( 'none' === document.querySelector( '.slideshow-live-total' ).style.display ? null : text( '.live-total' ) );
@@ -289,6 +291,8 @@ describe( 'the live judging slideshow', () => {
 		refusal = null;
 		reported = [];
 		offline = false;
+		lag = 0;
+		taking = null;
 		// The page, which it loads again as it stops.
 		window.jQuery.ajax = () => window.jQuery.Deferred().promise();
 		window.fetch = jest.fn( ( url, { body } ) => {
@@ -307,12 +311,14 @@ describe( 'the live judging slideshow', () => {
 			}
 			const image = Number( body.get( 'image' ) );
 			reported.push( image );
+			taking = body.get( 'closing' ) ? null : image;
 			const given = scores[ image ];
-			return answer( {
+			const state = {
 				judges: given.map( ( score, i ) => ( { number: i + 1, scored: null !== score } ) ),
 				total: given.includes( null ) ? null : given[ 0 ] + given[ 1 ],
 				on_ballot: ! disqualified.includes( image ),
-			} );
+			};
+			return new Promise( ( resolve ) => ( lag ? setTimeout( resolve, lag * 1000 ) : resolve() ) ).then( () => answer( state ) );
 		} );
 	} );
 
@@ -361,6 +367,34 @@ describe( 'the live judging slideshow', () => {
 		expect( total() ).toBe( '8' );
 		await seconds( 2 );
 		expect( shown() ).toBe( '/1.jpg' );
+		await seconds( 1 );
+		expect( shown() ).toBe( '/2.jpg' );
+	} );
+
+	it.each( [ [ 'a fast', 0, 2.5 ], [ 'a slow', 0.7, 3.5 ] ] )( 'shows a total changed at the last moment for its full time, on %s connection', async ( speed, delay, at ) => {
+		scores[ 1 ] = [ 4, 5 ];
+		lag = delay;
+		await playLive();
+		await seconds( at );
+		expect( total() ).toBe( '9' );
+		scores[ 1 ] = [ 3, 5 ];
+		await seconds( 1.4 );
+		expect( total() ).toBe( '8' );
+		expect( taking ).toBe( 1 );
+		await seconds( 1.5 );
+		expect( shown() ).toBe( '/1.jpg' );
+		await seconds( 3 );
+		expect( shown() ).toBe( '/2.jpg' );
+	} );
+
+	it( 'stays on the image while it cannot check for a late change', async () => {
+		scores[ 1 ] = [ 4, 5 ];
+		await playLive();
+		await seconds( 2.5 );
+		offline = true;
+		await seconds( 60 );
+		expect( shown() ).toBe( '/1.jpg' );
+		offline = false;
 		await seconds( 1 );
 		expect( shown() ).toBe( '/2.jpg' );
 	} );

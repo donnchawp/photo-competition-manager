@@ -100,10 +100,38 @@ it( 'says when a score is not saved, and lets the same one be tapped again', asy
 } );
 
 it( 'says why a score was refused', async () => {
-	save = () => answer( { code: 'not_on_screen', message: 'That image is no longer on screen.' }, 409 );
+	save = () => answer( { code: 'invalid_score', message: 'This score is no longer in the score list.' }, 409 );
 	await tap( 5 );
-	expect( status() ).toContain( 'That image is no longer on screen.' );
+	expect( status() ).toContain( 'This score is no longer in the score list.' );
 	expect( picked() ).toBe( '' );
+} );
+
+describe( 'a change that arrives too late', () => {
+	let refuse;
+	beforeEach( async () => {
+		await tap( 5 );
+		save = () => new Promise( ( resolve ) => ( refuse = () => resolve( answer( { code: 'not_on_screen', message: 'No longer on screen.' }, 409 ) ) ) );
+		await tap( 3 );
+	} );
+	const moveOn = () => {
+		view = () => answer( COLOUR_9 );
+		return nextPoll();
+	};
+
+	it.each( [
+		[ 'before', async () => { refuse(); await settle(); await moveOn(); } ],
+		[ 'after', async () => { await moveOn(); refuse(); await settle(); } ],
+	] )( 'is still reported on the next image, refused %s the phone gets there', async ( when, happen ) => {
+		await happen();
+		expect( find( '.live-judging-number' ).textContent ).toBe( '#9' );
+		expect( picked() ).toBe( '' );
+		expect( status() ).toContain( 'Too late to change #4' );
+		expect( status() ).toContain( 'still 5' );
+
+		save = () => answer( { saved: true } );
+		await tap( 4 );
+		expect( status() ).toBe( 'Saved' );
+	} );
 } );
 
 it( 'saves the last of two quick taps last', async () => {

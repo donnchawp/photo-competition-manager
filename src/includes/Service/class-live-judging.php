@@ -30,7 +30,8 @@ final class Live_Judging {
 
 	/**
 	 * Option holding the running slideshow: run, competition_id, category,
-	 * image (id, number and url, or null) and seen, when it last reported.
+	 * image (id, number and url, or null), closing, whether it's about to move
+	 * on, and seen, when it last reported.
 	 */
 	const OPTION = 'photo_comp_live_slide';
 
@@ -173,15 +174,20 @@ final class Live_Judging {
 	 * The slideshow asks every second. The total comes only once every judge
 	 * has scored, and no judge's score or name is ever in the answer.
 	 *
+	 * Before moving on it asks with $closing, so no score is taken that the
+	 * room wouldn't see counted: the total in that answer is the last, unless
+	 * it shows the image again without $closing.
+	 *
 	 * @since 0.8.0
 	 *
 	 * @param object $competition Competition row.
 	 * @param string $category    Category slug.
 	 * @param string $run         The run start() gave.
 	 * @param int    $image_id    The image on screen.
+	 * @param bool   $closing     Whether the slideshow is about to move on, so the image takes no more scores.
 	 * @return array{judges: array<int, array{number: int, scored: bool}>, total: int|null, on_ballot: bool}|WP_Error on_ballot is false once the image has been disqualified. Error codes: not_live, voting_closed, taken_over.
 	 */
-	public function show( object $competition, string $category, string $run, int $image_id ) {
+	public function show( object $competition, string $category, string $run, int $image_id, bool $closing = false ) {
 		$refused = $this->refusal( $competition, $category );
 		if ( $refused ) {
 			return $refused;
@@ -196,7 +202,7 @@ final class Live_Judging {
 
 		$was_on_screen = $slide['image']['id'] ?? 0;
 		$on_screen     = $entry ? $image_id : 0;
-		if ( $was_on_screen !== $on_screen ) {
+		if ( $was_on_screen !== $on_screen || $closing !== $slide['closing'] ) {
 			$this->write_slide(
 				$competition,
 				$category,
@@ -207,10 +213,11 @@ final class Live_Judging {
 						'number' => (int) $entry->random_number,
 						'url'    => ( new Entries() )->public_urls( $competition, $entry )['full'],
 					)
-					: null
+					: null,
+				$closing
 			);
 		} elseif ( time() - $slide['seen'] >= self::WRITE_EVERY ) {
-			$this->write_slide( $competition, $category, $run, $slide['image'] );
+			$this->write_slide( $competition, $category, $run, $slide['image'], $closing );
 		}
 
 		$scores = $entry ? $this->ballots()->draft_scores( $competition, $category, array( $image_id ) ) : array();
@@ -247,8 +254,8 @@ final class Live_Judging {
 	}
 
 	/**
-	 * The image a running slideshow of the category has on screen: the only
-	 * one that can be scored.
+	 * The image of the category that can be scored: the one a running
+	 * slideshow has on screen, until it's about to move on.
 	 *
 	 * @since 0.8.0
 	 *
@@ -256,10 +263,10 @@ final class Live_Judging {
 	 * @param string $category    Category slug.
 	 * @return int Image ID, or 0.
 	 */
-	public static function image_on_screen( object $competition, string $category ): int {
+	public static function image_taking_scores( object $competition, string $category ): int {
 		$slide = self::running_slide( $competition );
 
-		return $slide && $category === $slide['category'] ? (int) ( $slide['image']['id'] ?? 0 ) : 0;
+		return $slide && $category === $slide['category'] && ! $slide['closing'] ? (int) ( $slide['image']['id'] ?? 0 ) : 0;
 	}
 
 	/**
@@ -423,9 +430,10 @@ final class Live_Judging {
 	 * @param string                                        $category    Category slug.
 	 * @param string                                        $run         The slideshow's run.
 	 * @param array{id: int, number: int, url: string}|null $image       The image, or null before the first is shown.
+	 * @param bool                                          $closing     Whether the slideshow is about to move on from it.
 	 * @return void
 	 */
-	private function write_slide( object $competition, string $category, string $run, ?array $image ): void {
+	private function write_slide( object $competition, string $category, string $run, ?array $image, bool $closing = false ): void {
 		update_option(
 			self::OPTION,
 			array(
@@ -433,6 +441,7 @@ final class Live_Judging {
 				'competition_id' => (int) $competition->id,
 				'category'       => $category,
 				'image'          => $image,
+				'closing'        => $closing,
 				'seen'           => time(),
 			),
 			false
@@ -442,7 +451,7 @@ final class Live_Judging {
 	/**
 	 * What was last on screen, whether or not its slideshow still runs.
 	 *
-	 * @return array{run: string, competition_id: int, category: string, image: array|null, seen: int}
+	 * @return array{run: string, competition_id: int, category: string, image: array|null, closing: bool, seen: int}
 	 */
 	private static function slide(): array {
 		return array_merge(
@@ -451,6 +460,7 @@ final class Live_Judging {
 				'competition_id' => 0,
 				'category'       => '',
 				'image'          => null,
+				'closing'        => false,
 				'seen'           => 0,
 			),
 			(array) get_option( self::OPTION, array() )

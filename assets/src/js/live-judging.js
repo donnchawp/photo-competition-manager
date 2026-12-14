@@ -34,10 +34,27 @@ function follow(page) {
 	let timer = null;
 	let polling = false;
 	let connectionLost = false;
+	// Whether what's said is about the last image, and stays up when the next one comes.
+	let keepSaying = false;
 
 	function say(text, failed = false) {
 		status.textContent = text;
 		status.classList.toggle('is-unsaved', failed);
+	}
+
+	function sayTooLate(number, score) {
+		say(
+			score === ''
+				? /* translators: %s: image number, e.g. "#4" */
+				  sprintf(__('Too late to score %s.', 'photo-competition-manager'), `#${number}`)
+				: sprintf(
+						/* translators: 1: image number, e.g. "#4", 2: the judge's score for it */
+						__('Too late to change %1$s. Your score for it is still %2$s.', 'photo-competition-manager'),
+						`#${number}`,
+						score
+				  ),
+			true
+		);
 	}
 
 	function showImage(next) {
@@ -45,7 +62,10 @@ function follow(page) {
 		saved = '';
 		changes++;
 		setScore(view, '');
-		say('');
+		if (!keepSaying) {
+			say('');
+		}
+		keepSaying = false;
 
 		waiting.hidden = Boolean(image);
 		view.hidden = !image;
@@ -113,14 +133,23 @@ function follow(page) {
 
 		const scored = image;
 		const score = getScore(view);
+		const before = saved;
 		saving = true;
+		keepSaying = false;
 		say(__('Saving…', 'photo-competition-manager'));
 		const { data, refusal } = await post(draftUrl, { judge, category, image: scored.id, score }, TIMEOUT);
 		saving = false;
 		changes++;
 
+		const hasMovedOn = image?.id !== scored.id;
+		const isTooLate = refusal?.code === 'not_on_screen';
+		if (isTooLate) {
+			sayTooLate(scored.number, before);
+			keepSaying = !hasMovedOn;
+		}
+
 		// The slideshow has moved on meanwhile, and the judge may have scored the next image.
-		if (image?.id !== scored.id) {
+		if (hasMovedOn) {
 			if (getScore(view) !== saved) {
 				save();
 			}
@@ -141,6 +170,9 @@ function follow(page) {
 
 		// Back to what the server has, because tapping a picked score again does nothing.
 		setScore(view, saved);
+		if (isTooLate) {
+			return;
+		}
 		say(
 			refusal
 				? /* translators: %s: why the score wasn't saved */

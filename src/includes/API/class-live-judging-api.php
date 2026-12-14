@@ -77,8 +77,12 @@ class Live_Judging_API {
 			'show',
 			array( $this, 'can_lead' ),
 			$category + array(
-				'run'   => $text,
-				'image' => $id,
+				'run'     => $text,
+				'image'   => $id,
+				'closing' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
 			)
 		);
 		$this->route( 'stop', array( $this, 'can_lead' ), array( 'run' => $text ) );
@@ -125,7 +129,7 @@ class Live_Judging_API {
 		return $this->answer(
 			is_wp_error( $competition )
 				? $competition
-				: ( new Live_Judging() )->show( $competition, (string) $request->get_param( 'category' ), (string) $request->get_param( 'run' ), (int) $request->get_param( 'image' ) )
+				: ( new Live_Judging() )->show( $competition, (string) $request->get_param( 'category' ), (string) $request->get_param( 'run' ), (int) $request->get_param( 'image' ), (bool) $request->get_param( 'closing' ) )
 		);
 	}
 

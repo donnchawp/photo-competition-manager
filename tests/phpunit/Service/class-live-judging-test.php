@@ -225,6 +225,23 @@ class Live_Judging_Test extends WP_UnitTestCase {
 		$this->assertTrue( $this->tap( 0, 0, 4 ), 'after going back to it' );
 	}
 
+	public function test_no_score_is_taken_while_the_slideshow_moves_on_so_the_last_total_shown_is_final(): void {
+		$this->start();
+		$this->show( 0 );
+		$this->tap( 0, 0, 5 );
+		$this->tap( 1, 0, 3 );
+
+		$state = $this->live->show( $this->competition, 'colour', $this->run, $this->images[0], true );
+		$this->assertSame( 8, $state['total'] );
+		$refused = $this->tap( 0, 0, 4 );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'not_on_screen', $refused->get_error_code() );
+		$this->assertSame( $this->images[0], $this->phone()['image']['id'], 'phones keep the image until the next one' );
+
+		$this->show( 0 );
+		$this->assertTrue( $this->tap( 0, 0, 4 ), 'it stayed, to show a new total' );
+	}
+
 	public function test_a_score_cant_be_cleared(): void {
 		$this->start();
 		$this->show( 0 );

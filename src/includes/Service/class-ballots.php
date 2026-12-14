@@ -528,7 +528,7 @@ final class Ballots {
 		}
 
 		$live = Live_Judging::enabled( $competition );
-		if ( $live && Live_Judging::image_on_screen( $competition, $category ) !== $image_id ) {
+		if ( $live && Live_Judging::image_taking_scores( $competition, $category ) !== $image_id ) {
 			return new WP_Error( 'not_on_screen', __( 'That image is no longer on screen.', 'photo-competition-manager' ) );
 		}
 
