@@ -419,6 +419,41 @@ class Votes_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * The votes some judges cast, with each image's number as the judges saw
+	 * it. Nothing about whose image each was.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int[] $judge_ids Judge IDs.
+	 * @return array<int, object> Objects with id, judge_id, competition_id, category, image_number, score, critique and critique_edited_at.
+	 */
+	public function find_cast_by_judges( array $judge_ids ): array {
+		global $wpdb;
+
+		list( $judge_ids, $ids ) = self::id_list( $judge_ids );
+		if ( ! $judge_ids ) {
+			return array();
+		}
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $ids holds only placeholders, one per judge.
+		$votes = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT v.id, v.judge_id, v.competition_id, v.category, i.random_number AS image_number, v.score, v.critique, v.critique_edited_at
+				FROM %i AS v
+				LEFT JOIN %i AS i ON i.id = v.image_id
+				WHERE v.judge_id IN ({$ids})
+				ORDER BY v.competition_id, v.category, i.random_number, v.id",
+				$this->table(),
+				( new Images_Repository() )->table(),
+				...$judge_ids
+			)
+		);
+		// phpcs:enable
+
+		return $votes ? $votes : array();
+	}
+
+	/**
 	 * Count the votes cast under a name, matched as named voting matches it.
 	 *
 	 * @since 0.4.0
