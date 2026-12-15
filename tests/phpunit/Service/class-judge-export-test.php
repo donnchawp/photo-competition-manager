@@ -170,6 +170,28 @@ class Judge_Export_Test extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/jane|mary|sunset|fastnet|punch/i', (string) wp_json_encode( $items ) );
 	}
 
+	public function test_exporting_a_judge_gives_the_judging_of_each_of_their_records(): void {
+		$spring = $this->create_competition( 'judge-export-both-spring', 'Spring Open', '2026-03-01 00:00:00', '2026-03-06 00:00:00' );
+		$autumn = $this->create_competition( 'judge-export-both-autumn', 'Autumn Open', '2026-09-01 00:00:00', null );
+		$janes  = $this->create_entry( $spring, 'colour', 'Jane Doe', 'Sunset Over Kinsale' );
+		$johns  = $this->create_entry( $autumn, 'mono', 'John Murphy', 'Old Head Lighthouse' );
+		$judy   = (int) $this->judges->create( 'Judy Kelly', 'judy@example.com' );
+		$judith = (int) $this->judges->create( 'Judith Kelly', 'judy@example.com' );
+
+		$assignments = new Competition_Judges_Repository();
+		$assignments->assign( $spring, $judy );
+		$assignments->assign( $autumn, $judith );
+		Vote_Fixtures::cast_by_judge( $spring, 'colour', $judy, array( $janes => 8 ) );
+		Vote_Fixtures::cast_by_judge( $autumn, 'mono', $judith, array( $johns => 5 ) );
+		( new Draft_Scores_Repository() )->save( $spring, 'colour', $judith, $janes, 4 );
+
+		$items = $this->export( 'judy@example.com' );
+
+		$this->assertEqualSets( array( 'Spring Open', 'Autumn Open' ), array_column( $this->only( $items, 'photo-competition-judging' ), 'Competition' ) );
+		$this->assertEqualSets( array( '8', '5' ), array_column( $this->only( $items, 'photo-competition-judge-scores' ), 'Score' ) );
+		$this->assertSame( array( '4' ), array_column( $this->only( $items, 'photo-competition-judge-drafts' ), 'Score' ) );
+	}
+
 	public function test_exporting_an_address_with_no_judge_gives_nothing(): void {
 		$this->judges->create( 'Judy Kelly', 'judy@example.com' );
 
