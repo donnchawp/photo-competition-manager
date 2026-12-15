@@ -240,6 +240,16 @@
 						e.preventDefault();
 						self.previousImage();
 						break;
+					case 'ArrowDown':
+					case 'PageDown':
+						e.preventDefault();
+						self.scrollCritiques(1);
+						break;
+					case 'ArrowUp':
+					case 'PageUp':
+						e.preventDefault();
+						self.scrollCritiques(-1);
+						break;
 				}
 			});
 		}
@@ -759,6 +769,21 @@
 				panel.style.fontSize = size + 'px';
 			}
 			panel.scrollTop = 0;
+		}
+
+		/**
+		 * Move critiques too long for the screen on by most of a screenful, or back,
+		 * so a remote or keyboard can show the rest. Keeps a line in view to read on from.
+		 *
+		 * @param {number} direction 1 for further down, -1 for back up.
+		 */
+		scrollCritiques(direction) {
+			const panel = this.$critiques[0];
+			if (!panel || panel.hidden) {
+				return;
+			}
+			const top = panel.scrollTop + direction * panel.clientHeight * 0.85;
+			panel.scrollTop = Math.max(0, Math.min(top, panel.scrollHeight - panel.clientHeight));
 		}
 
 		/**

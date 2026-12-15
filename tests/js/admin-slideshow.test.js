@@ -291,6 +291,26 @@ describe( "a category's replay", () => {
 		expect( panel().hidden ).toBe( true );
 	} );
 
+	it.each( [
+		[ 'ArrowDown', 'ArrowUp' ],
+		[ 'PageDown', 'PageUp' ],
+	] )( 'scrolls critiques too long for the screen with %s and %s, staying on the image', async ( down, up ) => {
+		const panel = () => document.querySelector( '.slideshow-critiques' );
+		await play( 'critique', [ { ...IMAGES[ 0 ], score: undefined, critiques: [ 'A long critique' ] }, IMAGES[ 1 ] ] );
+		Object.defineProperty( panel(), 'clientHeight', { value: 200 } );
+		Object.defineProperty( panel(), 'scrollHeight', { value: 1000 } );
+
+		press( down );
+		await settle();
+		expect( panel().scrollTop ).toBeGreaterThan( 0 );
+		expect( shown() ).toBe( '/1.jpg' );
+
+		press( up );
+		await settle();
+		expect( panel().scrollTop ).toBe( 0 );
+		expect( shown() ).toBe( '/1.jpg' );
+	} );
+
 	it( 'waits on each image when its critique duration is 0', async () => {
 		await play( 'critique' );
 		await seconds( 60 );
