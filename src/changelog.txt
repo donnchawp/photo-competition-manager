@@ -18,6 +18,8 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * Entrants read the critiques of their own images on their member page and in the Detailed results email, once results are published. The Critique slideshow shows them beside each image, after voting closes in that category. Neither says which judge wrote what
   * You can edit or remove a critique from the image's details on the Results screen. The original isn't kept, and the entrant isn't told
   * A member's data export includes the critiques of their images, and the suggested privacy policy text mentions them. If you've copied that text into your own policy, check **Settings → Privacy → Policy Guide** for the new wording
+* **Judges' personal data**
+  * **Tools → Export Personal Data** now finds judges by their email address. The export has their name and address, the competitions they're chosen for, whether their link was emailed, and the scores and critiques they've given, submitted or not. It never has their judge link, nor who entered the images they scored. The suggested privacy policy text now mentions judges too
 
 = 0.7.0 =
 * **Before you upgrade**
