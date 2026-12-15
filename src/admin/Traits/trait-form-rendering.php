@@ -94,8 +94,18 @@ trait Form_Rendering {
 	}
 
 	/**
-	 * Render the "Judges score live" setting, with the script that shows it
-	 * only while judges score.
+	 * Enqueue the script that asks before a link or button marked for it goes ahead.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return void
+	 */
+	private function enqueue_confirm_script(): void {
+		wp_enqueue_script( 'photo-comp-admin-confirm', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-confirm.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+	}
+
+	/**
+	 * Render the "Judges score live" setting.
 	 *
 	 * @since 0.8.0
 	 *
@@ -104,15 +114,53 @@ trait Form_Rendering {
 	 * @return string
 	 */
 	private function render_live_judging_field( bool $live, bool $locked = false ): string {
-		wp_enqueue_script( 'photo-comp-admin-live-judging-field', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-live-judging-field.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
-
-		return $this->render_template(
-			'admin/shared/live-judging-field.php',
+		return $this->render_judges_only_field(
 			array(
-				'live'   => $live,
-				'locked' => $locked,
+				'name'        => 'live_judging',
+				'checked'     => $live,
+				'locked'      => $locked,
+				'label'       => __( 'Judges score live', 'photo-competition-manager' ),
+				'description' => __( 'For judging in front of an audience. Each judge\'s phone shows the image on screen, and the slideshow waits until every judge has scored it, then shows its total score. Off, judges score each category at their own pace. It can\'t be combined with several categories taking votes at once, or with judges writing critiques.', 'photo-competition-manager' ),
+				'locked_note' => __( 'Voting has started, so this can\'t change until the competition is reset.', 'photo-competition-manager' ),
 			)
 		);
+	}
+
+	/**
+	 * Render the "Judges write critiques" setting.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param bool $critiques Whether it's on.
+	 * @param bool $locked    Whether voting has started or there are votes, so it can't change.
+	 * @return string
+	 */
+	private function render_written_critiques_field( bool $critiques, bool $locked = false ): string {
+		return $this->render_judges_only_field(
+			array(
+				'name'        => 'written_critiques',
+				'checked'     => $critiques,
+				'locked'      => $locked,
+				'label'       => __( 'Judges write critiques', 'photo-competition-manager' ),
+				'description' => __( 'Each judge can write about an image while scoring it. The entrant reads it with their results, and the Critique slideshow shows it beside the image. Neither says who wrote it. It can\'t be combined with judges scoring live.', 'photo-competition-manager' ),
+				'locked_note' => __( 'Voting has started or there are votes, so this can\'t change until the competition is reset and its votes are cleared.', 'photo-competition-manager' ),
+			)
+		);
+	}
+
+	/**
+	 * Render a checkbox for a setting that only applies to judges, with the
+	 * script that shows it only while judges score.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array{name: string, checked: bool, locked: bool, label: string, description: string, locked_note: string} $field See the template.
+	 * @return string
+	 */
+	private function render_judges_only_field( array $field ): string {
+		wp_enqueue_script( 'photo-comp-admin-judges-only-fields', PHOTO_COMPETITION_MANAGER_URL . 'assets/js/admin-judges-only-fields.js', array(), PHOTO_COMPETITION_MANAGER_VERSION, true );
+
+		return $this->render_template( 'admin/shared/judges-only-field.php', $field );
 	}
 
 	/**

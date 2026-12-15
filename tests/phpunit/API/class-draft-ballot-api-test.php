@@ -66,8 +66,9 @@ class Draft_Ballot_API_Test extends WP_UnitTestCase {
 						),
 					),
 					'voting'     => array(
-						'auth_mode'    => 'judges',
-						'score_matrix' => array( 5, 4, 3 ),
+						'auth_mode'         => 'judges',
+						'score_matrix'      => array( 5, 4, 3 ),
+						'written_critiques' => true,
 					),
 				),
 			)
@@ -91,11 +92,15 @@ class Draft_Ballot_API_Test extends WP_UnitTestCase {
 				'judge'    => $this->token,
 				'category' => 'colour',
 				'image'    => (string) $this->image,
-				'score'    => '4',
-			)
+			) + ( array_key_exists( 'critique', $params ) ? array() : array( 'score' => '4' ) )
 		);
 
 		return rest_do_request( $request );
+	}
+
+	private function draft_critiques(): array {
+		$ballots = new Ballots();
+		return $ballots->draft_critiques( $this->competition, 'colour', $ballots->judge_voter( $this->competition, $this->token ) );
 	}
 
 	private function draft(): array {
@@ -109,6 +114,19 @@ class Draft_Ballot_API_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $this->post( array( 'score' => '' ) )->get_status() );
 		$this->assertSame( array(), $this->draft() );
+	}
+
+	public function test_a_judges_link_saves_a_critique_without_touching_the_score(): void {
+		$this->post( array() );
+
+		$this->assertSame( 200, $this->post( array( 'critique' => "Lovely light\n& <b>sharp</b>" ) )->get_status() );
+
+		$this->assertSame( array( $this->image => "Lovely light\n& <b>sharp</b>" ), $this->draft_critiques() );
+		$this->assertSame( array( $this->image => 4 ), $this->draft() );
+
+		$too_long = $this->post( array( 'critique' => str_repeat( 'a', 1001 ) ) );
+		$this->assertSame( 409, $too_long->get_status() );
+		$this->assertSame( 'critique_too_long', $too_long->get_data()['code'], 'the page tells this refusal from one of the whole ballot' );
 	}
 
 	/**

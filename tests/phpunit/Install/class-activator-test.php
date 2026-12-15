@@ -1063,6 +1063,39 @@ class Activator_Test extends WP_UnitTestCase {
 	/**
 	 * Judges chosen before numbers existed get theirs in the order they were added, in each competition.
 	 */
+	/**
+	 * A judge's ballot can't be saved without the columns, so the upgrade tries again until they're there.
+	 */
+	public function test_upgrade_to_22_gives_votes_room_for_a_critique_and_keeps_them(): void {
+		global $wpdb;
+		$this->shadow_v8_votes_table();
+		$wpdb->insert(
+			$this->shadowed,
+			array(
+				'competition_id' => 1,
+				'category'       => 'colour',
+				'voter_name'     => 'ann',
+				'image_id'       => 7,
+				'score'          => 4,
+			)
+		);
+		update_option( 'photo_comp_db_version', 21 );
+		$no_alter = static fn( string $query ): string => 0 === stripos( $query, 'ALTER TABLE' ) ? 'SELECT 1' : $query;
+
+		add_filter( 'query', $no_alter );
+		Activator::maybe_upgrade();
+		remove_filter( 'query', $no_alter );
+		$this->assertSame( 21, (int) get_option( 'photo_comp_db_version' ) );
+
+		Activator::maybe_upgrade();
+
+		$this->assertSame( Activator::DB_VERSION, (int) get_option( 'photo_comp_db_version' ) );
+		$votes = ( new Votes_Repository() )->find_by_image( 7 );
+		$this->assertCount( 1, $votes );
+		$this->assertSame( '4', $votes[0]->score );
+		$this->assertNull( $votes[0]->critique );
+	}
+
 	public function test_upgrade_to_21_numbers_each_competitions_judges_in_the_order_they_were_added(): void {
 		global $wpdb;
 		$links  = new Competition_Judges_Repository();

@@ -234,6 +234,19 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether voting has started and closed in a category: it's at Critique or Done.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition   Competition row.
+	 * @param string $category_slug Category slug.
+	 * @return bool
+	 */
+	public function has_voting_closed( object $competition, string $category_slug ): bool {
+		return in_array( $this->stage( $competition, $category_slug ), array( self::STAGE_CRITIQUE, self::STAGE_DONE ), true );
+	}
+
+	/**
 	 * Whether any of the competition's categories has started voting.
 	 *
 	 * @since 0.4.0
@@ -872,6 +885,24 @@ class Competition_Workflow {
 		// An award whose image is gone or disqualified can't be taken away on the Awards page, so it doesn't count.
 		if ( $state['awards'] && array_intersect_key( $state['awards'], ( new Awards( $this->ranking(), $this ) )->grades( $competition ) ) ) {
 			return new WP_Error( 'awards_given', __( 'Awards have been given, so they can be renamed or reordered, but not added or removed. To change how many there are, take away the ones given on the Awards page first. If correcting a member\'s grade left two images in a grade with the same award, it shows as empty there: give it to any image there, then take it away.', 'photo-competition-manager' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether it may still change if a competition's judges write critiques:
+	 * not once voting has started in a category, or while a reset has kept
+	 * some votes.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return true|WP_Error 'written_critiques_locked'.
+	 */
+	public function can_change_written_critiques( object $competition ) {
+		if ( $this->has_any_voting_started( $competition ) || $this->votes->has_votes( (int) $competition->id ) ) {
+			return new WP_Error( 'written_critiques_locked', __( 'Voting has started or there are votes, so whether judges write critiques can\'t change. Reset the competition and clear its votes first.', 'photo-competition-manager' ) );
 		}
 
 		return true;

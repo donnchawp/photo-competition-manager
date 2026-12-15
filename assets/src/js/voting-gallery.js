@@ -3,7 +3,9 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { countScores, getScore, setScore } from './ballot-scores';
+import { describeWritten, showLength } from './critiques';
 import { makeDraftStatus, savesDraft } from './draft-ballot';
+import { setLiveText } from './live-region';
 
 (function () {
 	'use strict';
@@ -53,23 +55,35 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 	}
 
 	/**
-	 * Copy an image's score picker, so it can be on the page twice.
+	 * Copy an image's score picker or critique box, so it can be on the page twice.
 	 *
-	 * The copy belongs to no form, so only the grid's picker is submitted.
+	 * The copy belongs to no form, so only the grid's is submitted.
+	 *
+	 * @param {Element} original The grid's picker or box.
+	 * @param {string}  name     What to call the copy's controls.
+	 * @return {Element} The copy, with the text typed in the original. What's picked in a list isn't copied.
+	 */
+	function copyControls(original, name) {
+		const copy = original.cloneNode(true);
+		copy.querySelectorAll('[name]').forEach((control) => {
+			control.name = name;
+		});
+		['id', 'for', 'aria-labelledby', 'aria-describedby'].forEach((attribute) => {
+			copy.querySelectorAll(`[${attribute}]`).forEach((element) => {
+				element.setAttribute(attribute, `${element.getAttribute(attribute)}_gallery`);
+			});
+		});
+		return copy;
+	}
+
+	/**
+	 * Copy an image's score picker.
 	 *
 	 * @param {Element} original The grid's picker.
 	 * @return {Element} The copy, with the same score picked.
 	 */
 	function copyPicker(original) {
-		const copy = original.cloneNode(true);
-		copy.querySelectorAll('[name]').forEach((control) => {
-			control.name = 'voting-gallery-score';
-		});
-		['id', 'for', 'aria-labelledby'].forEach((attribute) => {
-			copy.querySelectorAll(`[${attribute}]`).forEach((element) => {
-				element.setAttribute(attribute, `${element.getAttribute(attribute)}_gallery`);
-			});
-		});
+		const copy = copyControls(original, 'voting-gallery-score');
 		setScore(copy, getScore(original));
 		return copy;
 	}
@@ -90,6 +104,8 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 		const next = makeButton('voting-gallery-next', __('Next image', 'photo-competition-manager'), '›', () => move(1));
 		const count = make('p', 'voting-gallery-count');
 		const score = make('div', 'voting-gallery-score');
+		// Only where the grid has critique boxes.
+		const critique = form.querySelector('.critique-box') ? make('div', 'voting-gallery-critique') : null;
 		let current = 0;
 		let touch = null;
 		// Whether the picker was last used with a mouse or finger, not the keyboard.
@@ -110,17 +126,22 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 			score,
 			next
 		);
+		if (critique) {
+			score.after(critique);
+		}
 		if (savesDraft(form)) {
 			dialog.append(makeDraftStatus());
 		}
 		form.after(dialog);
 
-		const gridPicker = () => links[current].closest('.voting-image-item').querySelector('.vote-selector');
+		const gridItem = () => links[current].closest('.voting-image-item');
+		const gridPicker = () => gridItem().querySelector('.vote-selector');
 
 		function updateCount() {
 			const { scored, total } = countScores(form);
 			/* translators: 1: number of images scored, 2: number of images in the category */
-			count.textContent = sprintf(__('%1$d of %2$d scored', 'photo-competition-manager'), scored, total);
+			const scoredText = sprintf(__('%1$d of %2$d scored', 'photo-competition-manager'), scored, total);
+			setLiveText(count, [scoredText, describeWritten(form)].filter(Boolean).join(', '));
 		}
 
 		/**
@@ -146,6 +167,9 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 				dialog.focus();
 			} else if (inPicker) {
 				(score.querySelector('input:checked') || score.querySelector('input, select')).focus();
+			}
+			if (critique) {
+				critique.replaceChildren(copyControls(gridItem().querySelector('.critique-box'), 'voting-gallery-critique'));
 			}
 			updateCount();
 
@@ -175,6 +199,15 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 			updateCount();
 		});
 
+		critique?.addEventListener('input', (e) => {
+			showLength(e.target);
+			const box = gridItem().querySelector('.critique-box textarea');
+			box.value = e.target.value;
+			// The form's own counts and its draft listen for this on the grid's box.
+			box.dispatchEvent(new Event('input', { bubbles: true }));
+			updateCount();
+		});
+
 		score.addEventListener('pointerdown', () => {
 			pointed = true;
 		});
@@ -185,7 +218,11 @@ import { makeDraftStatus, savesDraft } from './draft-ballot';
 		});
 
 		// Left and right move between images even in the picker, where they'd change the score. Up and down still do.
+		// In the critique box they move through the text.
 		dialog.addEventListener('keydown', (e) => {
+			if (critique?.contains(e.target)) {
+				return;
+			}
 			const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
 			if (step && !e.altKey && !e.ctrlKey && !e.metaKey) {
 				e.preventDefault();

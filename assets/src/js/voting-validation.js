@@ -5,7 +5,8 @@
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { countScores, getScore } from './ballot-scores';
-import { hasUnsavedScores, savesDraft, startSavingDraft } from './draft-ballot';
+import { startCountingCritiques } from './critiques';
+import { hasUnsavedChanges, savesDraft, startSavingDraft } from './draft-ballot';
 
 (function () {
 	'use strict';
@@ -27,13 +28,13 @@ import { hasUnsavedScores, savesDraft, startSavingDraft } from './draft-ballot';
 	let submission = null;
 
 	/**
-	 * Whether leaving the page would lose a ballot's scores.
+	 * Whether leaving the page would lose a ballot's scores or critiques.
 	 *
 	 * @param {HTMLFormElement} form The voting form.
 	 * @return {boolean} Whether it would.
 	 */
 	function wouldLoseScores(form) {
-		return savesDraft(form) ? hasUnsavedScores(form) : countScores(form).scored > 0;
+		return savesDraft(form) ? hasUnsavedChanges(form) : countScores(form).scored > 0;
 	}
 
 	/**
@@ -82,6 +83,7 @@ import { hasUnsavedScores, savesDraft, startSavingDraft } from './draft-ballot';
 
 			// Initialize counter
 			updateVoteCounter(form);
+			startCountingCritiques(form);
 
 			if (savesDraft(form)) {
 				startSavingDraft(form);

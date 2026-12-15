@@ -29,7 +29,7 @@ Photo Competition Manager provides everything photography clubs need to run prof
 **Advanced Capabilities**
 
 * **Competition Types** – Run more than one kind of competition, such as the monthly club competition and an annual cup, one at a time. Each type has its own categories, default settings and names for the club's grades. A competition is open to everyone in its type, or only to the entrants you pick
-* **External Judging** – Let invited judges score a competition instead of the members. Judges get a private link, Voting Controls shows who has scored, and each image's total is the sum of the judges' scores. Judges can also score live in front of an audience: the slideshow waits for every judge, then shows each image's total
+* **External Judging** – Let invited judges score a competition instead of the members. Judges get a private link, Voting Controls shows who has scored, and each image's total is the sum of the judges' scores. Judges can also score live in front of an audience: the slideshow waits for every judge, then shows each image's total. Or they can write a critique of each image for its entrant to read
 * **Interclub Competitions** – Make a type's entrants clubs. Each club enters a panel of images per category with each photographer named, with optional substitutes and a limit per photographer. Admins can disqualify entries and promote substitutes, and the results rank the clubs in each grade
 * **Voting Controls** – Open/close voting by category, manage voter tokens, track submission and voting status per competition
 * **Results Analytics** – View score distributions, voting participation, and competition statistics from the admin dashboard
@@ -124,6 +124,10 @@ Add the judges on **Competitions → Judges**. They aren't members and get none 
 
 Yes. On the competition's Settings tab, turn on "Judges score live" before voting starts. Each judge opens their link on their phone, and you start the slideshow from Voting Controls. Each phone shows the image on screen with its score buttons. The slideshow waits until every judge has scored, then shows the image's total score and moves on. The audience sees who has scored as Judge 1, Judge 2 and so on, never names or individual scores.
 
+= Can judges write critiques of the images? =
+
+Yes. On the competition's Settings tab, turn on "Judges write critiques" before voting starts. Judges then get a text box for each image. They don't have to fill in every one. Once results are published, members read the critiques of their own images on their member page and in the Detailed results email. The Critique slideshow shows them beside each image. Neither says which judge wrote what. To edit or remove a critique, open the image's details from the **Results** screen. Judges can't write critiques in a competition they score live.
+
 = What are competition types? =
 
 A competition type holds a kind of competition's categories, default upload, voting and slideshow settings, and its own names for the club's grades, for example "Cup" for Advanced. Every site starts with one type, "Individual", and with one type there's nothing to choose. Add types on **Competitions → Competition Types** when you run more than one kind of competition. Each member has one type, and a competition is open to everyone in its type or only to the entrants you pick from the type's members on its Entrants tab.
@@ -193,7 +197,7 @@ The Results screen also downloads a competition's results as a CSV.
 
 = How does the plugin handle members' personal data? =
 
-Members and judges are included in **Tools → Export Personal Data** and **Tools → Erase Personal Data**. Erasing a member deletes their record, entries, links and log entries. Their votes still count, and the plugin removes their name from votes it can match to them.
+Members and judges are included in **Tools → Export Personal Data** and **Tools → Erase Personal Data**. Erasing a member deletes their record, entries, links and log entries. Their votes still count, and the plugin removes their name from votes it can match to them. An export includes what judges wrote about the member's images, without saying who wrote it. A judge's export includes the competitions they judge and the scores and critiques they gave, submitted or not, with each image's number but nothing about who entered it.
 
 When members vote with the club password, exports and erasures match the name typed to the member's current name, ignoring case, accents and surrounding spaces. A vote under a different or earlier name won't appear in the export and keeps the name typed after erasure. If two people share a name, the plugin can't tell their votes apart. Votes cast with emailed voting links are unaffected.
 

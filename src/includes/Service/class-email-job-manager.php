@@ -605,7 +605,7 @@ class Email_Job_Manager {
 	}
 
 	/**
-	 * A member's results table: the rank, scores and votes for each of their entries.
+	 * A member's results table: the rank, scores, votes and critiques for each of their entries.
 	 *
 	 * @param object $competition Competition row.
 	 * @param object $member      Member row.
@@ -627,6 +627,9 @@ class Email_Job_Manager {
 			'club'   => $interclub ? $this->club_results( $competition_id, $member_id, $categories ) : null,
 			'images' => array(),
 		);
+
+		// A closed competition's scores can be emailed without publishing its results, but critiques wait for that.
+		$published = ( new Competition_Workflow() )->results_published( $competition );
 
 		foreach ( $categories as $category ) {
 			$category_slug  = $category['slug'] ?? '';
@@ -651,6 +654,10 @@ class Email_Job_Manager {
 					$votes       = $this->votes->find_by_image( (int) $image->id );
 					$votes_match = count( $votes ) === $entry['vote_count'];
 
+					// Oldest first, as on the member page.
+					$critiques = $published ? array_filter( array_column( $votes, 'critique', 'id' ), 'is_string' ) : array();
+					ksort( $critiques );
+
 					// An ungraded entry has no position to report.
 					$member_results['images'][] = array(
 						'category_label' => $category_label,
@@ -664,6 +671,7 @@ class Email_Job_Manager {
 						'vote_count'     => $entry['vote_count'],
 						'statistics'     => $votes_match && ! $judged ? $this->analytics->get_vote_statistics( $votes ) : null,
 						'votes'          => $votes_match && ! $judged ? $votes : array(),
+						'critiques'      => array_values( $critiques ),
 					);
 				}
 			}

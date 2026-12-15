@@ -27,6 +27,7 @@ use PhotoCompetitionManager\Service\Live_Judging;
 use PhotoCompetitionManager\Service\Named_Voter;
 use PhotoCompetitionManager\Service\Voter;
 use PhotoCompetitionManager\Service\Voting_Link_Service;
+use PhotoCompetitionManager\Service\Written_Critiques;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use PhotoCompetitionManager\Support\Link_Request_Form;
 
@@ -243,7 +244,9 @@ class Voting_Shortcode {
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Ballots::cast() accepts only whole-number scores in the matrix.
 		$scores = isset( $_POST['votes'] ) && is_array( $_POST['votes'] ) ? wp_unslash( $_POST['votes'] ) : array();
-		$result = is_wp_error( $voter ) ? $voter : $this->ballots->cast( $competition, $category, $voter, $scores, $this->posted_draft_seen() );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Plain text, cleaned by Ballots::cast() and escaped wherever it's shown.
+		$critiques = isset( $_POST['critiques'] ) && is_array( $_POST['critiques'] ) ? array_filter( wp_unslash( $_POST['critiques'] ), 'is_string' ) : array();
+		$result    = is_wp_error( $voter ) ? $voter : $this->ballots->cast( $competition, $category, $voter, $scores, $this->posted_seen( 'draft_seen' ), $critiques, $this->posted_seen( 'critiques_seen' ) );
 
 		if ( true === $result || 'already_cast' === $result->get_error_code() ) {
 			if ( $voter instanceof Named_Voter ) {
@@ -259,22 +262,24 @@ class Voting_Shortcode {
 		}
 
 		$this->refused = array(
-			'error'    => $result,
-			'name'     => $name,
-			'password' => $password,
-			'category' => $category,
-			'scores'   => array_filter( $result->get_error_data()['scores'] ?? $scores, 'is_scalar' ),
+			'error'     => $result,
+			'name'      => $name,
+			'password'  => $password,
+			'category'  => $category,
+			'scores'    => array_filter( $result->get_error_data()['scores'] ?? $scores, 'is_scalar' ),
+			'critiques' => $result->get_error_data()['critiques'] ?? $critiques,
 		);
 	}
 
 	/**
-	 * The draft scores a judge's page posts as the ones it knows may be saved.
+	 * The draft scores or critiques a judge's page posts as the ones it knows may be saved.
 	 *
-	 * @return array<int, string[]>|null Image ID => scores, '' for none. Null when the form has no such field.
+	 * @param string $field draft_seen or critiques_seen.
+	 * @return array<int, string[]>|null Image ID => scores or critiques, '' for none. Null when the form has no such field.
 	 */
-	private function posted_draft_seen(): ?array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- handle_ballot() checks the nonce. Only compared with saved scores.
-		$seen = isset( $_POST['draft_seen'] ) && is_string( $_POST['draft_seen'] ) ? json_decode( wp_unslash( $_POST['draft_seen'] ), true ) : null;
+	private function posted_seen( string $field ): ?array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- handle_ballot() checks the nonce. Only compared with what's saved.
+		$seen = isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? json_decode( wp_unslash( $_POST[ $field ] ), true ) : null;
 
 		return is_array( $seen ) ? array_filter( $seen, 'is_array' ) : null;
 	}
@@ -549,7 +554,8 @@ class Voting_Shortcode {
 			return '<div class="photo-comp-voting">' . $heading . wp_kses_post( $notice ) . $check . '</div>';
 		}
 
-		$draft = $this->ballots->draft( $competition, $category, $voter );
+		$draft     = $this->ballots->draft( $competition, $category, $voter );
+		$critiques = Written_Critiques::enabled( $competition );
 
 		$view = array(
 			'heading'              => __( 'Judging', 'photo-competition-manager' ),
@@ -565,9 +571,15 @@ class Voting_Shortcode {
 			'post_category'        => true,
 			// A refused ballot stays on screen; Ballots::cast() holds the door.
 			'check_open'           => false,
-			'submit_note'          => __( 'Once you submit your scores, you can\'t change them.', 'photo-competition-manager' ),
+			'submit_note'          => $critiques
+				? __( 'Once you submit your scores and critiques, you can\'t change them.', 'photo-competition-manager' )
+				: __( 'Once you submit your scores, you can\'t change them.', 'photo-competition-manager' ),
 			'draft'                => $draft,
 		);
+		if ( $critiques ) {
+			$view['draft_critiques'] = $this->ballots->draft_critiques( $competition, $category, $voter );
+			$view['critiques']       = $this->refused['critiques'] ?? $view['draft_critiques'];
+		}
 
 		ob_start();
 		$this->render_voting_interface( $competition, $this->refused_notice() . $this->judge_next_notice( $settings, $unscored, $category ), $voter, $settings, $this->refused['scores'] ?? $draft, $token, $view );
@@ -813,8 +825,10 @@ class Voting_Shortcode {
 	 *                                          post_category (send it with the form), check_open (refuse
 	 *                                          when voting isn't open) and, optionally, ask_password (a link
 	 *                                          voter must give the voting password), submit_note (what to
-	 *                                          know before submitting) and draft (a judge's draft, as saved:
-	 *                                          the page saves each change to it).
+	 *                                          know before submitting), draft (a judge's draft, as saved:
+	 *                                          the page saves each change to it) and, when judges write
+	 *                                          critiques, critiques (to fill the form in with) and
+	 *                                          draft_critiques (as saved).
 	 * @return void
 	 */
 	private function render_voting_interface( object $competition, string $message, ?Voter $voter, array $settings, array $filled_in, string $token_string, array $view ): void {
@@ -941,6 +955,9 @@ class Voting_Shortcode {
 				?>
 					</p>
 					<?php $this->render_gallery_instructions( $competition ); ?>
+					<?php if ( isset( $view['critiques'] ) ) : ?>
+					<p><?php esc_html_e( 'You can also write a critique of any image. The person who entered it reads it with their results, and it may be shown to the club. Neither says who wrote it.', 'photo-competition-manager' ); ?></p>
+					<?php endif; ?>
 					<p><strong><?php echo esc_html( $view['instructions_rule'] ); ?></strong></p>
 					<?php if ( $view['anonymity_notice'] ) : ?>
 					<p class="anonymity-notice" style="color: #666; font-style: italic;">
@@ -967,8 +984,11 @@ class Voting_Shortcode {
 						<?php // Image ID => the saved scores this page knows of, so a change on another device shows. draft-ballot.js keeps it up to date. ?>
 						<input type="hidden" name="draft_seen" value="<?php echo esc_attr( (string) wp_json_encode( (object) array_map( fn( int $score ) => array( (string) $score ), $view['draft'] ) ) ); ?>" />
 					<?php endif; ?>
+					<?php if ( isset( $view['draft_critiques'] ) ) : ?>
+						<input type="hidden" name="critiques_seen" value="<?php echo esc_attr( (string) wp_json_encode( (object) array_map( fn( string $critique ) => array( $critique ), $view['draft_critiques'] ) ) ); ?>" />
+					<?php endif; ?>
 
-					<?php $this->render_images_grid( $competition, $images, $filled_in, 'vote_', $settings ); ?>
+					<?php $this->render_images_grid( $competition, $images, $filled_in, 'vote_', $settings, $view['critiques'] ?? null ); ?>
 
 					<?php if ( ! empty( $view['ask_password'] ) ) : ?>
 						<p class="voting-password">
@@ -1034,9 +1054,10 @@ class Voting_Shortcode {
 	 * @param array<int,string> $scores            Image ID => score already picked.
 	 * @param string            $control_id_prefix Start of each picker's ID, unique to the ballot.
 	 * @param array             $settings          Competition settings.
+	 * @param array|null        $critiques         Image ID => critique already written, or null when the voter isn't asked for any.
 	 * @return void
 	 */
-	private function render_images_grid( object $competition, array $images, array $scores, string $control_id_prefix, array $settings ): void {
+	private function render_images_grid( object $competition, array $images, array $scores, string $control_id_prefix, array $settings, ?array $critiques = null ): void {
 		$voting_config      = Competition_Settings::get_voting_config( $settings );
 		$voting_ui_type     = Competition_Settings::get_voting_ui_type( $settings );
 		$link_to_full_image = $this->is_gallery( $competition ) || ! empty( $voting_config['click_image_to_zoom'] );
@@ -1076,9 +1097,43 @@ class Voting_Shortcode {
 						$voting_ui_type,
 						(string) ( $scores[ $image->id ] ?? '' )
 					);
+					if ( null !== $critiques ) {
+						$this->render_critique_box( $image, $control_id_prefix . $image->id . '_critique', $critiques[ $image->id ] ?? '' );
+					}
 					?>
 				</div>
 			<?php endforeach; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render the box a judge writes an image's critique in. critiques.js counts
+	 * the characters, as maxlength would cut a pasted critique short unnoticed.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $image    The image.
+	 * @param string $id       The box's ID.
+	 * @param string $critique What's written already.
+	 * @return void
+	 */
+	private function render_critique_box( object $image, string $id, string $critique ): void {
+		?>
+		<div class="critique-box">
+			<label for="<?php echo esc_attr( $id ); ?>">
+				<?php
+				/* translators: %s: image number */
+				echo esc_html( sprintf( __( 'Critique of image %s (optional)', 'photo-competition-manager' ), $image->random_number ) );
+				?>
+			</label>
+			<textarea name="critiques[<?php echo esc_attr( $image->id ); ?>]" id="<?php echo esc_attr( $id ); ?>" rows="4" data-max-length="<?php echo esc_attr( (string) Written_Critiques::MAX_LENGTH ); ?>" aria-describedby="<?php echo esc_attr( $id ); ?>_length"><?php echo esc_textarea( $critique ); ?></textarea>
+			<p class="critique-length" id="<?php echo esc_attr( $id ); ?>_length">
+				<?php
+				/* translators: %s: most characters in a critique */
+				echo esc_html( sprintf( __( 'Up to %s characters', 'photo-competition-manager' ), number_format_i18n( Written_Critiques::MAX_LENGTH ) ) );
+				?>
+			</p>
 		</div>
 		<?php
 	}

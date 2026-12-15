@@ -1225,6 +1225,7 @@ class Voting_Controller {
 				'type'        => 'slideshow',
 				'duration'    => $critique_duration,
 				'start_label' => __( 'Start Critique', 'photo-competition-manager' ),
+				'critiques'   => true,
 				'optional'    => true,
 			),
 		);

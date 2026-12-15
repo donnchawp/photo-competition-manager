@@ -77,6 +77,13 @@ class Member_Entries {
 	private $labels;
 
 	/**
+	 * What judges wrote about the entries.
+	 *
+	 * @var Written_Critiques
+	 */
+	private $critiques;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Images_Repository|null           $images       Images repository.
@@ -100,6 +107,7 @@ class Member_Entries {
 		$this->workflow     = $workflow ?? new Competition_Workflow();
 		$this->entries      = $entries ?? new Entries();
 		$this->labels       = $labels ?? new Competition_Labels();
+		$this->critiques    = new Written_Critiques();
 	}
 
 	/**
@@ -110,11 +118,14 @@ class Member_Entries {
 	 * image and thumbnail URLs ('' when the competition is archived or the
 	 * file is missing), whether the member has hidden it from past
 	 * competitions, whether it could show there at all (an entered image in
-	 * a competition that isn't archived), and the total score, position and grade name (null
+	 * a competition that isn't archived), the total score, position and grade name (null
 	 * until results are published; an entry ranked without a grade is
-	 * "Ungraded", as on the results page).
+	 * "Ungraded", as on the results page), and what judges wrote about it, as
+	 * plain text (none until results are published, but shown with or without
+	 * a position).
 	 *
 	 * @since 0.5.0
+	 * @since 0.8.0 Has the critiques.
 	 *
 	 * @param object $member Member row.
 	 * @param string $sort   SORT_DATE (newest competition first) or SORT_POSITION (best position first, unpositioned last).
@@ -125,8 +136,10 @@ class Member_Entries {
 		$recorded     = array_column( $this->recorded->find_by_member( $member_id ), null, 'entry_id' );
 		$competitions = array();
 		$rows         = array();
+		$entries      = $this->images->find_by_member( $member_id );
+		$critiques    = $this->critiques->for_images( array_column( $entries, 'id' ) );
 
-		foreach ( $this->images->find_by_member( $member_id ) as $entry ) {
+		foreach ( $entries as $entry ) {
 			$competition_id = (int) $entry->competition_id;
 			if ( ! array_key_exists( $competition_id, $competitions ) ) {
 				$competitions[ $competition_id ] = $this->competition( $competition_id, $member );
@@ -157,6 +170,7 @@ class Member_Entries {
 				'score'             => $result ? (int) $result->total_score : null,
 				'position'          => $result ? (int) $result->position : null,
 				'grade'             => $result ? $this->labels->recorded_grade_label( $competition->row, (string) $result->grade ) : null,
+				'critiques'         => $competition->published ? ( $critiques[ (int) $entry->id ] ?? array() ) : array(),
 			);
 		}
 

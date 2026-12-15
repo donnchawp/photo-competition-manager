@@ -13,6 +13,7 @@ use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
@@ -544,6 +545,17 @@ class Email_Job_Manager_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'a@example.com' ), $this->mail_recipients() );
 		$this->assertStringContainsString( 'href="https://example.com/results?share=abc"', $this->mail_to( 'a@example.com' ) );
 		$this->assertSame( 1, $this->manager->get_job( $job_id )['sent_count'] );
+	}
+
+	public function test_results_published_job_doesnt_send_what_judges_wrote(): void {
+		$member_id = $this->seed_entrant( 'a@example.com' );
+		$image     = (int) $this->images->find_by_member( $member_id )[0]->id;
+		Vote_Fixtures::cast_by_judge( $this->competition_id, 'colour', ( new Judges_Repository() )->create( 'Judy', 'judy@example.com' ), array( $image => 4 ), '', array( $image => 'Lovely light' ) );
+		Workflow_Fixtures::publish_results( $this->competition_id );
+
+		$this->manager->process_batch( $this->manager->create_job( 'results_published', $this->competition_id, array( $member_id ), self::SHARE_ARGS ) );
+
+		$this->assertStringNotContainsString( 'Lovely light', $this->mail_to( 'a@example.com' ) );
 	}
 
 	public function test_results_published_job_fills_the_results_links_old_name_too(): void {

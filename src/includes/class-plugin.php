@@ -84,7 +84,9 @@ class Plugin {
 		add_filter( 'wp_privacy_personal_data_erasers', array( \PhotoCompetitionManager\Service\Judge_Deletion::class, 'register_eraser' ) );
 		add_filter( 'wp_privacy_personal_data_erasers', array( Registration::class, 'register_eraser' ) );
 		add_filter( 'wp_privacy_personal_data_exporters', array( \PhotoCompetitionManager\Service\Member_Export::class, 'register_exporter' ) );
+		add_filter( 'wp_kses_allowed_html', array( \PhotoCompetitionManager\Service\Member_Export::class, 'allow_line_breaks' ), 10, 2 );
 		add_filter( 'wp_privacy_personal_data_exporters', array( Registration::class, 'register_exporter' ) );
+		add_filter( 'wp_privacy_personal_data_exporters', array( \PhotoCompetitionManager\Service\Judge_Export::class, 'register_exporter' ) );
 		add_action( 'admin_init', array( \PhotoCompetitionManager\Support\Privacy_Policy::class, 'suggest' ) );
 	}
 

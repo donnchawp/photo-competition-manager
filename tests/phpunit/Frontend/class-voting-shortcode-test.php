@@ -23,6 +23,7 @@ use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
+use PhotoCompetitionManager\Service\Written_Critiques;
 use PhotoCompetitionManager\Tests\Admin\Redirect_Exception;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -1166,5 +1167,125 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$this->view_page();
 
 		$this->assertStringContainsString( 'Once you submit your scores, you can&#039;t change them.', $this->shortcode->render() );
+	}
+
+	/**
+	 * A judged competition whose judges write critiques, with voting open, and its judge's link.
+	 *
+	 * @return string The judge's token.
+	 */
+	private function make_judged_with_critiques(): string {
+		$token    = $this->make_judged_with_judge();
+		$settings = json_decode( $this->competition->settings, true );
+
+		$settings['voting']['written_critiques'] = true;
+		( new Competitions_Repository() )->update( (int) $this->competition->id, array( 'settings' => $settings ) );
+		$this->competition = ( new Competitions_Repository() )->find( (int) $this->competition->id );
+		$this->view_page();
+
+		return $token;
+	}
+
+	/**
+	 * Save a critique to the judge's draft, as their page does.
+	 *
+	 * @param string $token    Judge token.
+	 * @param string $critique Critique.
+	 */
+	private function save_draft_critique( string $token, string $critique ): void {
+		$ballots = new Ballots();
+		$this->assertTrue( $ballots->save_draft_critique( $this->competition, 'colour', $ballots->judge_voter( $this->competition, $token ), $this->images['colour'], $critique ) );
+	}
+
+	/**
+	 * What's in each critique box on a judge's page.
+	 *
+	 * @param string $html The page.
+	 * @return string[]
+	 */
+	private function critiques_shown( string $html ): array {
+		preg_match_all( '#<textarea name="critiques\[\d+\]"[^>]*>(.*?)</textarea>#s', $html, $match );
+
+		return array_map( fn( string $text ) => html_entity_decode( $text, ENT_QUOTES ), $match[1] );
+	}
+
+	/**
+	 * What a judge's page posts as the saved critiques it knows of.
+	 *
+	 * @param string $html The page.
+	 * @return string
+	 */
+	private function critiques_seen( string $html ): string {
+		$this->assertSame( 1, preg_match( '/name="critiques_seen" value="([^"]*)"/', $html, $match ) );
+
+		return html_entity_decode( $match[1], ENT_QUOTES );
+	}
+
+	public function test_a_judge_finds_the_critiques_they_havent_submitted_when_they_open_their_link_again(): void {
+		$critique = "It's \"lovely\" \\o/\n</textarea><script>";
+		$token    = $this->make_judged_with_critiques();
+		$this->save_draft_critique( $token, $critique );
+		$_GET['judge'] = $token;
+
+		$html = $this->shortcode->render();
+
+		$this->assertSame( array( $critique ), $this->critiques_shown( $html ), 'though the image has no score' );
+		$this->assertStringNotContainsString( '<script>', $html );
+	}
+
+	public function test_a_judge_isnt_asked_for_critiques_when_the_competition_doesnt_want_them(): void {
+		$_GET['judge'] = $this->make_judged_with_judge();
+		$this->view_page();
+
+		$html = $this->shortcode->render();
+
+		$this->assertStringContainsString( 'votes[' . $this->images['colour'] . ']', $html );
+		$this->assertDoesNotMatchRegularExpression( '/critique/i', $html );
+	}
+
+	public function test_a_judges_critique_is_cast_with_their_scores(): void {
+		$token              = $this->make_judged_with_critiques();
+		$_POST['critiques'] = wp_slash( array( $this->images['colour'] => "It's \"lovely\" \\o/\r\nReally" ) );
+
+		$this->assertStringContainsString( 'ballot=cast', $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) ) );
+
+		$this->assertSame(
+			array( $this->images['colour'] => array( "It's \"lovely\" \\o/\nReally" ) ),
+			( new Written_Critiques() )->for_images( array( $this->images['colour'] ) )
+		);
+	}
+
+	public function test_a_ballot_refused_over_a_long_critique_shows_what_the_judge_entered(): void {
+		$token = $this->make_judged_with_critiques();
+		$this->save_draft_critique( $token, 'Draft' );
+		$long               = str_repeat( 'Too long. ', 101 );
+		$_POST['critiques'] = wp_slash( array( $this->images['colour'] => $long ) );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+
+		$this->assertSame( 0, $this->vote_count() );
+		$this->assertStringContainsString( 'up to 1,000 characters', $html );
+		$this->assertSame( array( $long ), $this->critiques_shown( $html ) );
+		$this->assertMatchesRegularExpression( '/value="4"\s+checked/', $html );
+	}
+
+	public function test_a_judge_is_shown_critiques_changed_on_another_device_and_can_then_submit(): void {
+		$token = $this->make_judged_with_critiques();
+		$this->save_draft_critique( $token, 'Old' );
+		$_GET['judge']           = $token;
+		$_POST['critiques_seen'] = wp_slash( $this->critiques_seen( $this->shortcode->render() ) );
+		$this->save_draft_critique( $token, 'New' );
+		$_POST['critiques'] = wp_slash( array( $this->images['colour'] => 'Old' ) );
+
+		$html = $this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+
+		$this->assertSame( 0, $this->vote_count() );
+		$this->assertStringContainsString( 'another device', $html );
+		$this->assertSame( array( 'New' ), $this->critiques_shown( $html ) );
+
+		// They've seen it now, so whatever they write is cast.
+		$_POST['critiques_seen'] = wp_slash( $this->critiques_seen( $html ) );
+		$this->submit_judge_ballot( $token, 'colour', array( $this->images['colour'] => 4 ) );
+		$this->assertSame( 1, $this->vote_count() );
 	}
 }

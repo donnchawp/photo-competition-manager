@@ -4,6 +4,10 @@
 (function($) {
 	'use strict';
 
+	// The sizes the Critique slideshow writes critiques in, in pixels.
+	const CRITIQUE_FONT_LARGEST = 36;
+	const CRITIQUE_FONT_SMALLEST = 16;
+
 	/**
 	 * Admin slideshow controller.
 	 */
@@ -21,6 +25,7 @@
 			this.$judges = this.$display.find('.slideshow-judges');
 			this.$liveTotal = this.$display.find('.slideshow-live-total');
 			this.$liveOver = this.$display.find('.slideshow-live-over');
+			this.$critiques = this.$display.find('.slideshow-critiques');
 
 			// State
 			this.images = [];
@@ -160,10 +165,14 @@
 			$(document).on('click', '.photo-competition-manager-start-slideshow', function() {
 				const $btn = $(this);
 
-				self.loadSlideshow($btn, {
+				const request = {
 					action: 'photo_comp_get_slideshow_images',
 					category: $btn.data('category')
-				}, false);
+				};
+				if ($btn.data('critiques')) {
+					request.critiques = 1;
+				}
+				self.loadSlideshow($btn, request, false);
 			});
 
 			// Judging live: the judges' phones follow, and it waits for their scores.
@@ -191,6 +200,9 @@
 					self.stop();
 				}
 			});
+
+			// Going full screen, or leaving it, changes the room there is to write in.
+			$(window).on('resize', () => this.fitCritiques());
 
 			// Control buttons
 			this.$pauseBtn.on('click', () => this.pause());
@@ -227,6 +239,16 @@
 					case 'ArrowLeft':
 						e.preventDefault();
 						self.previousImage();
+						break;
+					case 'ArrowDown':
+					case 'PageDown':
+						e.preventDefault();
+						self.scrollCritiques(1);
+						break;
+					case 'ArrowUp':
+					case 'PageUp':
+						e.preventDefault();
+						self.scrollCritiques(-1);
 						break;
 				}
 			});
@@ -704,6 +726,8 @@
 				this.$scoreInfo.find('.slide-author').text(image.author || '');
 			}
 
+			this.showCritiques(image.critiques || []);
+
 			this.$liveTotal.hide();
 			this.$liveOver.hide();
 			if (this.live) {
@@ -712,6 +736,54 @@
 				this.$judges.empty();
 				this.reportLive();
 			}
+		}
+
+		/**
+		 * Show what judges wrote about an image beside it. Without any, the image has the whole screen.
+		 *
+		 * @param {string[]} critiques Each judge's critique, as plain text.
+		 */
+		showCritiques(critiques) {
+			this.$critiques.empty().prop('hidden', critiques.length === 0);
+			this.$display.toggleClass('has-critiques', critiques.length > 0);
+			critiques.forEach((critique) => {
+				$('<p class="slideshow-critique"></p>').text(critique).appendTo(this.$critiques);
+			});
+			this.fitCritiques();
+		}
+
+		/**
+		 * Make the critiques as large as fits beside the image, for the back of the
+		 * room. Below the smallest size worth reading, the panel scrolls.
+		 */
+		fitCritiques() {
+			const panel = this.$critiques[0];
+			if (!panel || panel.hidden) {
+				return;
+			}
+
+			let size = CRITIQUE_FONT_LARGEST;
+			panel.style.fontSize = size + 'px';
+			while (size > CRITIQUE_FONT_SMALLEST && panel.scrollHeight > panel.clientHeight) {
+				size--;
+				panel.style.fontSize = size + 'px';
+			}
+			panel.scrollTop = 0;
+		}
+
+		/**
+		 * Move critiques too long for the screen on by most of a screenful, or back,
+		 * so a remote or keyboard can show the rest. Keeps a line in view to read on from.
+		 *
+		 * @param {number} direction 1 for further down, -1 for back up.
+		 */
+		scrollCritiques(direction) {
+			const panel = this.$critiques[0];
+			if (!panel || panel.hidden) {
+				return;
+			}
+			const top = panel.scrollTop + direction * panel.clientHeight * 0.85;
+			panel.scrollTop = Math.max(0, Math.min(top, panel.scrollHeight - panel.clientHeight));
 		}
 
 		/**

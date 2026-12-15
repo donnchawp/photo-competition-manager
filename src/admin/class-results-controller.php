@@ -24,6 +24,7 @@ use PhotoCompetitionManager\Service\Email_Job_Manager;
 use PhotoCompetitionManager\Service\Entries;
 use PhotoCompetitionManager\Service\Results_Analytics;
 use PhotoCompetitionManager\Service\Results_Ranking;
+use PhotoCompetitionManager\Service\Written_Critiques;
 use PhotoCompetitionManager\Support\Competition_Settings;
 use function PhotoCompetitionManager\Support\sanitize_csv_row;
 
@@ -100,6 +101,13 @@ class Results_Controller {
 	 * @var Competition_Workflow
 	 */
 	private $workflow;
+
+	/**
+	 * A critique an admin made too long earlier in this request, to show again.
+	 *
+	 * @var array<int, string> Vote ID => text.
+	 */
+	private $refused_critique = array();
 
 	/**
 	 * Constructor.
@@ -352,6 +360,43 @@ class Results_Controller {
 			}
 
 			$this->notice_and_redirect( 'photo_competition_results', true, 'grades_corrected', $message, $redirect_url );
+		}
+
+		if ( 'edit_critique' === $action ) {
+			$vote_id = isset( $_GET['critique'] ) ? absint( wp_unslash( $_GET['critique'] ) ) : 0;
+
+			check_admin_referer( 'photo_competition_edit_critique_' . $vote_id );
+
+			$competition_id = isset( $_GET['competition'] ) ? absint( wp_unslash( $_GET['competition'] ) ) : 0;
+			$competition    = $this->find_competition_or_redirect( $competition_id, $this->results_url( $competition_id ) );
+
+			$details_url = add_query_arg( 'image', isset( $_GET['image'] ) ? absint( wp_unslash( $_GET['image'] ) ) : 0, $this->results_url( $competition_id ) );
+
+			// This address stays in the browser when an edit is too long. Opened
+			// again without the form, it mustn't count as an emptied critique.
+			if ( ! isset( $_POST['critique'] ) || ! is_string( $_POST['critique'] ) ) {
+				wp_safe_redirect( $details_url );
+				exit;
+			}
+
+			$text    = wp_unslash( $_POST['critique'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Plain text, cleaned by Written_Critiques and escaped wherever it's shown.
+			$removed = isset( $_POST['remove'] ) || '' === Written_Critiques::clean( $text );
+			$result  = ( new Written_Critiques( $this->votes ) )->edit( $competition, $vote_id, $removed ? '' : $text );
+
+			// The page that follows keeps what the admin typed, so they can shorten it.
+			if ( is_wp_error( $result ) && 'critique_too_long' === $result->get_error_code() ) {
+				add_settings_error( 'photo_competition_results', $result->get_error_code(), $result->get_error_message(), 'error' );
+				$this->refused_critique = array( $vote_id => $text );
+				return;
+			}
+
+			$this->notice_and_redirect(
+				'photo_competition_results',
+				$result,
+				'critique_saved',
+				$removed ? __( 'Critique removed.', 'photo-competition-manager' ) : __( 'Critique saved.', 'photo-competition-manager' ),
+				$details_url
+			);
 		}
 
 		if ( 'export_results_csv' === $action ) {
@@ -873,13 +918,37 @@ class Results_Controller {
 		$image_url = $this->entries->urls( $competition, $image )['thumb'];
 
 		$vote_rows = array();
+		$critiques = array();
 		$labels    = $this->votes->voter_labels( $votes );
 		foreach ( $votes as $key => $vote ) {
+			if ( null !== $vote->critique ) {
+				$critiques[] = array(
+					'id'        => (int) $vote->id,
+					'judge'     => $labels[ $key ],
+					'text'      => $this->refused_critique[ (int) $vote->id ] ?? $vote->critique,
+					'edited_at' => $vote->critique_edited_at ? $this->format_datetime( $vote->critique_edited_at ) : '',
+					'save_url'  => wp_nonce_url(
+						add_query_arg(
+							array(
+								'action'   => 'edit_critique',
+								'image'    => $image_id,
+								'critique' => (int) $vote->id,
+							),
+							$this->results_url( (int) $competition->id )
+						),
+						'photo_competition_edit_critique_' . (int) $vote->id
+					),
+				);
+			}
 			$vote_rows[] = array(
 				'voter_name' => $labels[ $key ],
 				'score'      => $vote->score,
 				'created_at' => $this->format_datetime( $vote->created_at ),
 			);
+		}
+
+		if ( $critiques ) {
+			$this->enqueue_confirm_script();
 		}
 
 		return $this->render_template(
@@ -895,6 +964,7 @@ class Results_Controller {
 				'image_number'   => $image->random_number,
 				'statistics'     => $statistics,
 				'vote_rows'      => $vote_rows,
+				'critiques'      => $critiques,
 			)
 		);
 	}
