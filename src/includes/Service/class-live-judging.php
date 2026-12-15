@@ -71,9 +71,7 @@ final class Live_Judging {
 	 * @return bool
 	 */
 	public static function enabled( object $competition ): bool {
-		$voting = Competition_Settings::get_voting_config( Competition_Settings::parse_without_pages( $competition->settings ) );
-
-		return ! empty( $voting['live_judging'] ) && Ballots::is_judged( $competition );
+		return Ballots::judges_setting( $competition, 'live_judging' );
 	}
 
 	/**

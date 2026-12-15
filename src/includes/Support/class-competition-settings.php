@@ -203,6 +203,7 @@ class Competition_Settings {
 				'ui_type'             => 'default',
 				'several_categories'  => false, // Whether several categories can take votes at once.
 				'live_judging'        => false, // Whether judges score each image as the slideshow shows it. Only when judges score.
+				'written_critiques'   => false, // Whether judges write a critique of each image. Only when judges score, and not live.
 				'give_awards'         => false, // Whether the judges give awards. awards() says which.
 			),
 			'slideshow'       => array(
@@ -584,6 +585,11 @@ class Competition_Settings {
 		// The slideshow leads live judging, and it shows one category.
 		if ( ! empty( $settings['voting']['live_judging'] ) && ! empty( $settings['voting']['several_categories'] ) ) {
 			return new WP_Error( 'live_judging_one_category', __( 'Judges score live one category at a time, so "Judges score live" and "Let several categories take votes at once" can\'t both be on.', 'photo-competition-manager' ) );
+		}
+
+		// A judge scoring live has the image only while the slideshow shows it, with no time to write.
+		if ( ! empty( $settings['voting']['live_judging'] ) && ! empty( $settings['voting']['written_critiques'] ) ) {
+			return new WP_Error( 'live_judging_no_critiques', __( 'Judges scoring live have no time to write, so "Judges score live" and "Judges write critiques" can\'t both be on.', 'photo-competition-manager' ) );
 		}
 
 		return self::validate( $settings, false );

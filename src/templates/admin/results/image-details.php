@@ -14,6 +14,7 @@
  * $data['image_number']   int    Image's random submission number.
  * $data['statistics']     array{count:int,average:float,median:float,min:float,max:float,std_dev:float} Vote statistics.
  * $data['vote_rows']      array<int, array{voter_name: string, score: float, created_at: string}> Individual votes, pre-formatted; empty renders the "no votes" message instead of a table.
+ * $data['critiques']      array<int, array{id: int, judge: string, text: string, edited_at: string, save_url: string}> What judges wrote, as plain text; edited_at is '' until an admin edits one. No section when empty.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -84,6 +85,27 @@ if ( ! empty( $data['vote_rows'] ) ) {
 	echo '</table>';
 } else {
 	echo '<p>' . esc_html__( 'No votes recorded for this image.', 'photo-competition-manager' ) . '</p>';
+}
+
+if ( $data['critiques'] ) {
+	echo '<h2>' . esc_html__( 'Critiques', 'photo-competition-manager' ) . '</h2>';
+	echo '<p>' . esc_html__( 'The entrant reads these once results are published, without the judges\' names. They aren\'t told when you edit or remove one. The original isn\'t kept.', 'photo-competition-manager' ) . '</p>';
+
+	foreach ( $data['critiques'] as $critique ) {
+		$field_id = 'critique-' . $critique['id'];
+
+		echo '<form method="post" action="' . esc_url( $critique['save_url'] ) . '" style="margin-bottom: 20px;">';
+		echo '<p><label for="' . esc_attr( $field_id ) . '" style="font-weight: 600;">' . esc_html( $critique['judge'] ) . '</label>';
+		if ( '' !== $critique['edited_at'] ) {
+			/* translators: %s: date and time */
+			echo ' <span class="description">' . esc_html( sprintf( __( 'Edited %s', 'photo-competition-manager' ), $critique['edited_at'] ) ) . '</span>';
+		}
+		echo '</p>';
+		echo '<textarea id="' . esc_attr( $field_id ) . '" name="critique" rows="6" class="large-text">' . esc_textarea( $critique['text'] ) . '</textarea>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save', 'photo-competition-manager' ) . '</button> ';
+		echo '<button type="submit" name="remove" value="1" class="button photo-comp-delete" data-confirm="' . esc_attr__( 'Remove this critique for good?', 'photo-competition-manager' ) . '">' . esc_html__( 'Remove', 'photo-competition-manager' ) . '</button></p>';
+		echo '</form>';
+	}
 }
 
 echo '</div>';

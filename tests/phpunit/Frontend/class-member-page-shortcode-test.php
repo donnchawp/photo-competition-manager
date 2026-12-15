@@ -9,6 +9,8 @@ namespace PhotoCompetitionManager\Tests\Frontend;
 
 use PhotoCompetitionManager\Frontend\Member_Page_Shortcode;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Service\Announcements;
 use PhotoCompetitionManager\Service\Competition_Archive;
@@ -18,6 +20,7 @@ use PhotoCompetitionManager\Service\Member_Visibility;
 use PhotoCompetitionManager\Tests\Admin\Redirect_Exception;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
 
@@ -228,6 +231,20 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Your entries', $by_date );
 		$this->assertLessThan( strpos( $by_date, 'Spring' ), strpos( $by_date, 'Autumn' ), 'newest first by default' );
 		$this->assertLessThan( strpos( $by_position, 'Autumn' ), strpos( $by_position, 'Spring' ), 'best position first when asked' );
+	}
+
+	public function test_a_member_reads_what_each_judge_wrote_as_plain_text_without_their_name(): void {
+		$entry       = $this->ann_entry();
+		$competition = (int) ( new Images_Repository() )->find( $entry )->competition_id;
+		$judges      = new Judges_Repository();
+		Vote_Fixtures::cast_by_judge( $competition, 'colour', $judges->create( 'Judy', 'judy@example.com' ), array( $entry => 4 ), '', array( $entry => "<b>Lovely</b>\nlight" ) );
+		Vote_Fixtures::cast_by_judge( $competition, 'colour', $judges->create( 'Punch', 'punch@example.com' ), array( $entry => 3 ), '', array( $entry => 'Too dark' ) );
+		Workflow_Fixtures::publish_results( $competition );
+
+		$html = $this->open( $this->ann_key() );
+
+		$this->assertSame( 1, preg_match( '#<p>&lt;b&gt;Lovely&lt;/b&gt;<br />\s*light</p>\s*<p>Too dark</p>#', $html ) );
+		$this->assertDoesNotMatchRegularExpression( '/judy|punch/i', $html );
 	}
 
 	/**

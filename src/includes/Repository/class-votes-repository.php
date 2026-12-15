@@ -94,22 +94,24 @@ class Votes_Repository extends Abstract_Repository {
 	}
 
 	/**
-	 * Record a judge's ballot: all of its votes, or none.
+	 * Record a judge's ballot: all of its votes with their critiques, or none.
 	 *
 	 * @since 0.4.0
+	 * @since 0.8.0 Takes the critiques.
 	 *
-	 * @param int            $competition_id Competition ID.
-	 * @param string         $category       Category slug.
-	 * @param int            $judge_id       Judge ID.
-	 * @param array<int,int> $scores         Image ID => score.
+	 * @param int               $competition_id Competition ID.
+	 * @param string            $category       Category slug.
+	 * @param int               $judge_id       Judge ID.
+	 * @param array<int,int>    $scores         Image ID => score.
+	 * @param array<int,string> $critiques      Image ID => critique, for images with a score.
 	 * @return int|WP_Error Number of votes recorded, or error.
 	 */
-	public function create_judge_ballot( int $competition_id, string $category, int $judge_id, array $scores ) {
+	public function create_judge_ballot( int $competition_id, string $category, int $judge_id, array $scores, array $critiques = array() ) {
 		if ( $judge_id <= 0 ) {
 			return new WP_Error( 'missing_judge_id', __( 'Judge ID is required.', 'photo-competition-manager' ) );
 		}
 
-		return $this->insert_ballot( $competition_id, $category, 'judge_id', (string) $judge_id, $scores );
+		return $this->insert_ballot( $competition_id, $category, 'judge_id', (string) $judge_id, $scores, $critiques );
 	}
 
 	/**
@@ -169,14 +171,15 @@ class Votes_Repository extends Abstract_Repository {
 	 *
 	 * @since 0.4.0
 	 *
-	 * @param int            $competition_id Competition ID.
-	 * @param string         $category       Category slug.
-	 * @param string         $voter_column   voting_token_id, voter_name or judge_id.
-	 * @param string         $voter          The voter's token ID, name or judge ID.
-	 * @param array<int,int> $scores         Image ID => score.
+	 * @param int               $competition_id Competition ID.
+	 * @param string            $category       Category slug.
+	 * @param string            $voter_column   voting_token_id, voter_name or judge_id.
+	 * @param string            $voter          The voter's token ID, name or judge ID.
+	 * @param array<int,int>    $scores         Image ID => score.
+	 * @param array<int,string> $critiques      Image ID => critique.
 	 * @return int|WP_Error Number of votes recorded, or error.
 	 */
-	private function insert_ballot( int $competition_id, string $category, string $voter_column, string $voter, array $scores ) {
+	private function insert_ballot( int $competition_id, string $category, string $voter_column, string $voter, array $scores, array $critiques = array() ) {
 		global $wpdb;
 
 		if ( empty( $scores ) ) {
@@ -191,15 +194,15 @@ class Votes_Repository extends Abstract_Repository {
 		$values = array( $this->table(), $voter_column );
 		$now    = utc_time();
 		foreach ( $scores as $image_id => $score ) {
-			$rows[] = '(%d, %s, %s, %d, %d, %s)';
-			array_push( $values, $competition_id, $category, $voter, (int) $image_id, (int) $score, $now );
+			$rows[] = "(%d, %s, %s, %d, %d, NULLIF(%s, ''), %s)";
+			array_push( $values, $competition_id, $category, $voter, (int) $image_id, (int) $score, $critiques[ $image_id ] ?? '', $now );
 		}
 
 		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One row of placeholders per vote; the count matches at runtime.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $rows only holds literal placeholders.
 		$inserted = $wpdb->query(
 			$wpdb->prepare(
-				'INSERT INTO %i (competition_id, category, %i, image_id, score, created_at)
+				'INSERT INTO %i (competition_id, category, %i, image_id, score, critique, created_at)
 				VALUES ' . implode( ', ', $rows ) . '
 				ON DUPLICATE KEY UPDATE id = id',
 				$values
@@ -261,6 +264,71 @@ class Votes_Repository extends Abstract_Repository {
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		return $wpdb->get_results( $sql );
+	}
+
+	/**
+	 * The critiques judges wrote about some images, without saying who wrote them.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array<int|string> $image_ids Image IDs.
+	 * @return array<int, string[]> Image ID => its critiques, oldest first. An image without any is left out.
+	 */
+	public function critiques_for_images( array $image_ids ): array {
+		global $wpdb;
+
+		if ( ! $image_ids ) {
+			return array();
+		}
+
+		$ids = implode( ',', array_fill( 0, count( $image_ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $ids holds only placeholders, one per image.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT image_id, critique FROM %i WHERE image_id IN ({$ids}) AND critique IS NOT NULL ORDER BY id", $this->table(), ...array_values( $image_ids ) ) );
+
+		$critiques = array();
+		foreach ( (array) $rows as $row ) {
+			$critiques[ (int) $row->image_id ][] = (string) $row->critique;
+		}
+
+		return $critiques;
+	}
+
+	/**
+	 * A vote a judge wrote a critique with.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int $vote_id Vote ID.
+	 * @return object|null The vote, or null when it's gone or the judge wrote nothing.
+	 */
+	public function find_with_critique( int $vote_id ): ?object {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d AND critique IS NOT NULL', $this->table(), $vote_id ) );
+	}
+
+	/**
+	 * Replace the critique a judge wrote with a vote, and note when.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int    $vote_id  Vote ID.
+	 * @param string $critique Critique, or '' to remove it.
+	 * @return bool Whether it was saved.
+	 */
+	public function update_critique( int $vote_id, string $critique ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->update(
+			$this->table(),
+			array(
+				'critique'           => '' === $critique ? null : $critique,
+				'critique_edited_at' => utc_time(),
+			),
+			array( 'id' => $vote_id )
+		);
 	}
 
 	/**

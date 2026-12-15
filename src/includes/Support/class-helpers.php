@@ -127,6 +127,18 @@ function site_name(): string {
 }
 
 /**
+ * A list of image numbers as a message names them, e.g. "#4, #7".
+ *
+ * @since 0.8.0
+ *
+ * @param array<int|string> $numbers Image numbers.
+ * @return string
+ */
+function image_number_list( array $numbers ): string {
+	return implode( ', ', array_map( fn( $number ) => '#' . $number, $numbers ) );
+}
+
+/**
  * Sign the payload of a link's key, with the site's salts. The signature is
  * only good for one purpose, and only on this site: sites on a network share
  * the salts, so the site's ID is signed too.

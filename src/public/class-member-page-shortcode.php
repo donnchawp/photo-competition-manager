@@ -363,7 +363,7 @@ class Member_Page_Shortcode {
 		<?php endif; ?>
 		<ul class="photo-comp-member-entries">
 			<?php foreach ( $entries as $entry ) : ?>
-				<li class="photo-comp-member-entry">
+				<li class="photo-comp-member-entry<?php echo $entry->critiques ? ' has-critiques' : ''; ?>">
 					<?php if ( '' !== $entry->thumb ) : ?>
 						<a href="<?php echo esc_url( $entry->full ); ?>" target="_blank" rel="noopener noreferrer">
 							<img src="<?php echo esc_url( $entry->thumb ); ?>" alt="<?php echo esc_attr( $entry->competition_title . ' — ' . $entry->category ); ?>" loading="lazy" />
@@ -388,6 +388,14 @@ class Member_Page_Shortcode {
 								echo esc_html( sprintf( __( 'Position %1$d in %2$s, total score %3$d', 'photo-competition-manager' ), $entry->position, $entry->grade, $entry->score ) );
 								?>
 							</span>
+						<?php endif; ?>
+						<?php if ( $entry->critiques ) : ?>
+							<div class="photo-comp-member-critiques">
+								<strong><?php esc_html_e( 'What the judges wrote', 'photo-competition-manager' ); ?></strong>
+								<?php foreach ( $entry->critiques as $critique ) : ?>
+									<p><?php echo nl2br( esc_html( $critique ) ); ?></p>
+								<?php endforeach; ?>
+							</div>
 						<?php endif; ?>
 						<?php if ( null !== $shown && $entry->may_show ) : ?>
 							<?php

@@ -69,9 +69,10 @@ class Vote_Fixtures {
 	 * @param int            $judge_id       Judge ID.
 	 * @param array<int,int> $scores         Image ID => score.
 	 * @param string         $cast_at        Vote time (UTC, Y-m-d H:i:s); now when empty.
+	 * @param string[]       $critiques      Image ID => critique.
 	 */
-	public static function cast_by_judge( int $competition_id, string $category, int $judge_id, array $scores, string $cast_at = '' ): void {
-		$result = ( new Votes_Repository() )->create_judge_ballot( $competition_id, $category, $judge_id, $scores );
+	public static function cast_by_judge( int $competition_id, string $category, int $judge_id, array $scores, string $cast_at = '', array $critiques = array() ): void {
+		$result = ( new Votes_Repository() )->create_judge_ballot( $competition_id, $category, $judge_id, $scores, $critiques );
 		self::record( $result, $competition_id, $category, array( 'judge_id' => $judge_id ), $scores, $cast_at );
 	}
 

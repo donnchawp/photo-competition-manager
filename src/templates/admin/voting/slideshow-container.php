@@ -22,6 +22,7 @@ defined( 'ABSPATH' ) || exit;
 					<div class="slideshow-live-total" style="display: none;"><?php esc_html_e( 'Total score', 'photo-competition-manager' ); ?> <span class="live-total"></span></div>
 				</div>
 			</div>
+			<div class="slideshow-critiques" hidden></div>
 			<div class="slideshow-progress">
 				<div class="progress-bar" style="width: 0%;"></div>
 			</div>

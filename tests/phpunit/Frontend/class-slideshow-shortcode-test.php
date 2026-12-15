@@ -11,7 +11,9 @@ use PhotoCompetitionManager\Frontend\Slideshow_Shortcode;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
@@ -267,6 +269,83 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Critique slideshow before and after results are published, with one image a judge wrote about and one nobody did.
+	 *
+	 * @testWith ["critique"]
+	 *           ["done"]
+	 *
+	 * @param string $stage The category's stage.
+	 */
+	public function test_the_critique_slideshow_shows_what_judges_wrote_without_saying_who( string $stage ): void {
+		list( $written, $bare ) = $this->write_critique( $stage );
+
+		$response = $this->fetch_images( 'slideshow-comp', array( 'critiques' => '1' ) );
+
+		$this->assertTrue( $response['success'] );
+		$critiques = array_column( $response['data']['images'], 'critiques', 'id' );
+		$this->assertSame( array( '<b>Lovely</b> light' ), $critiques[ $written ] );
+		$this->assertSame( array(), $critiques[ $bare ] );
+		$this->assertStringNotContainsString( 'Judy', wp_json_encode( $response ) );
+		$this->assertSame( array( 'id', 'url', 'random_number', 'position', 'critiques' ), array_keys( $response['data']['images'][0] ), 'and nothing else' );
+	}
+
+	/**
+	 * @testWith ["not_started"]
+	 *           ["voting"]
+	 *           ["slideshow_shown"]
+	 *
+	 * @param string $stage The category's stage.
+	 */
+	public function test_critiques_are_refused_until_voting_has_closed_in_the_category( string $stage ): void {
+		$this->write_critique( $stage );
+
+		$response = $this->fetch_images( 'slideshow-comp', array( 'critiques' => '1' ) );
+
+		$this->assertFalse( $response['success'] );
+		$this->assertStringNotContainsString( 'Lovely', wp_json_encode( $response ) );
+	}
+
+	public function test_no_other_slideshow_has_critiques(): void {
+		$this->write_critique( Competition_Workflow::STAGE_DONE );
+
+		$this->assertStringNotContainsString( 'Lovely', wp_json_encode( $this->fetch_images( 'slideshow-comp' ) ) );
+		$this->assertStringNotContainsString( 'Lovely', wp_json_encode( $this->fetch_score_slides() ) );
+	}
+
+	public function test_the_critique_slideshow_is_as_before_when_judges_dont_write_critiques(): void {
+		$this->write_critique( Competition_Workflow::STAGE_VOTING, false );
+
+		$this->assertSame( $this->fetch_images( 'slideshow-comp' ), $this->fetch_images( 'slideshow-comp', array( 'critiques' => '1' ) ) );
+	}
+
+	/**
+	 * Two colour entries in a judged competition, the first with a critique from a judge called Judy.
+	 *
+	 * @param string $stage   The category's stage.
+	 * @param bool   $setting Whether judges write critiques.
+	 * @return int[] The entries' IDs.
+	 */
+	private function write_critique( string $stage, bool $setting = true ): array {
+		$ids = array( $this->add_entry( 1 ), $this->add_entry( 2 ) );
+		array_map( array( $this, 'write_entry_files' ), $ids );
+
+		$this->finish_voting(
+			array( 'colour' => array_combine( $ids, array( 1, 2 ) ) ),
+			array(
+				'voting' => array(
+					'auth_mode'         => 'judges',
+					'written_critiques' => $setting,
+				),
+			),
+			array( 'colour' => $stage )
+		);
+		$judge = ( new Judges_Repository() )->create( 'Judy', 'judy@example.com' );
+		( new Votes_Repository() )->create_judge_ballot( $this->competition_id, 'colour', $judge, array_fill_keys( $ids, 4 ), array( $ids[0] => '<b>Lovely</b> light' ) );
+
+		return $ids;
+	}
+
+	/**
 	 * Add an entry with a file and votes.
 	 *
 	 * @param string $category Category slug.
@@ -352,13 +431,14 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 	/**
 	 * Call the slideshow's image fetch as the admin screen does, and decode its JSON.
 	 *
-	 * @param string $posted_slug Competition slug the browser sends.
+	 * @param string                $posted_slug Competition slug the browser sends.
+	 * @param array<string, string> $extra       Anything else it sends.
 	 * @return array<string, mixed>
 	 */
-	private function fetch_images( string $posted_slug ): array {
+	private function fetch_images( string $posted_slug, array $extra = array() ): array {
 		return $this->call_ajax(
 			'handle_get_images',
-			array(
+			$extra + array(
 				'nonce'            => wp_create_nonce( 'photo_comp_admin_slideshow' ),
 				'competition_id'   => (string) $this->competition_id,
 				'competition_slug' => $posted_slug,

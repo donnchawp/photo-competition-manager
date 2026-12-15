@@ -15,6 +15,7 @@ use PhotoCompetitionManager\Tests\Entry_Files;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 use WP_UnitTestCase;
 
@@ -195,5 +196,31 @@ class Member_Entries_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $entries[ $entry ]->position );
 		$this->assertSame( '', $entries[ $entry ]->thumb );
 		$this->assertNotSame( '', $entries[ $live_entry ]->thumb );
+	}
+
+	public function test_critiques_show_only_on_the_members_own_entries_and_only_while_results_are_published(): void {
+		$competition = $this->competition( 'january', gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) );
+		$no_grade    = Member_Fixtures::insert_with_grade( 'Cal', 'cal@example.com', '' );
+		$ann         = Entry_Fixtures::insert_entry( $competition, 'colour', $this->ann, array() );
+		$bob         = Entry_Fixtures::insert_entry( $competition, 'colour', $this->bob, array() );
+		$cal         = Entry_Fixtures::insert_entry( $competition, 'colour', $no_grade, array() );
+		$scores      = array_fill_keys( array( $ann, $bob, $cal ), 4 );
+		Vote_Fixtures::cast_by_judge( $competition, 'colour', 5, $scores, '', array( $ann => 'For Ann', $cal => 'For Cal' ) );
+		Vote_Fixtures::cast_by_judge( $competition, 'colour', 6, $scores, '', array( $ann => 'More for Ann' ) );
+		$shown = fn( int $member_id ): array => $this->entries( $member_id )[0]->critiques;
+
+		$this->assertSame( array(), $shown( $this->ann ), 'before' );
+
+		Workflow_Fixtures::publish_results( $competition );
+		$this->assertSame( array( 'For Ann', 'More for Ann' ), $shown( $this->ann ) );
+		$this->assertSame( array(), $shown( $this->bob ) );
+		$this->assertSame( array( 'For Cal' ), $shown( $no_grade ), 'without a grade' );
+
+		$this->assertTrue( ( new Competition_Workflow() )->unpublish_results( $competition ) );
+		$this->assertSame( array(), $shown( $this->ann ), 'hidden again' );
+
+		Workflow_Fixtures::publish_results( $competition );
+		$this->competitions->archive( $competition );
+		$this->assertSame( array( 'For Ann', 'More for Ann' ), $shown( $this->ann ), 'archived' );
 	}
 }

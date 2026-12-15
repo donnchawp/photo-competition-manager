@@ -625,7 +625,7 @@ class Ballots_Test extends WP_UnitTestCase {
 		$votes_table = ( new Votes_Repository() )->table();
 		$break_vote  = function ( $query ) use ( $votes_table, $second ) {
 			$is_votes_insert = 0 === strpos( $query, "INSERT INTO `{$votes_table}`" );
-			return $is_votes_insert && preg_match( "/, {$second}, 8, '/", $query ) ? 'INSERT INTO no_such_table VALUES (1)' : $query;
+			return $is_votes_insert && preg_match( "/, {$second}, 8, /", $query ) ? 'INSERT INTO no_such_table VALUES (1)' : $query;
 		};
 		add_filter( 'query', $break_vote );
 		$suppress = $wpdb->suppress_errors( true );

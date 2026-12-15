@@ -5,7 +5,8 @@
  * Reads $data keys: comp_id, category_slug, category_label,
  * total_categories, image_count, prereq_refusal, current_step,
  * steps (keyed by the step number the workflow knows them by; one with a
- * duration and start_label offers a slideshow, and a live one leads the judges), open_voting_hint, voting_open_here,
+ * duration and start_label offers a slideshow, a live one leads the judges, and one
+ * with critiques shows what the judges wrote), open_voting_hint, voting_open_here,
  * open_voting_url, close_voting_url, reset_panel (HTML, empty when Reset
  * isn't offered).
  *
@@ -107,7 +108,7 @@ $position = 0; // The number shown, which counts only the steps listed.
 											<?php endif; ?>
 											<button type="button" class="button <?php echo $is_main ? 'button-primary ' : ''; ?><?php echo $is_live ? 'photo-comp-start-live' : 'photo-competition-manager-start-slideshow'; ?>"
 												data-competition-id="<?php echo esc_attr( $data['comp_id'] ); ?>"
-												data-category="<?php echo esc_attr( $data['category_slug'] ); ?>">
+												data-category="<?php echo esc_attr( $data['category_slug'] ); ?>"<?php echo empty( $step['critiques'] ) ? '' : ' data-critiques="1"'; ?>>
 												<?php echo esc_html( $step['start_label'] ); ?>
 												&#9654;
 											</button>

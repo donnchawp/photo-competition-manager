@@ -98,8 +98,12 @@ One voter's scores for every entry in one category of a competition, their own e
 _Avoid_: Votes (for the set), submission
 
 **Draft ballot**:
-A judge's scores for a category, saved as they work and not yet submitted. It counts for nothing and only the judge sees what's in it; admins see how many images are scored. In live judging the draft holds the scores as they're given: the room sees each image's total, and closing voting makes the drafts ballots.
+A judge's scores and written critiques for a category, saved as they work and not yet submitted. It counts for nothing and only the judge sees what's in it; admins see how many images are scored. In live judging the draft holds the scores as they're given: the room sees each image's total, and closing voting makes the drafts ballots.
 _Avoid_: Partial ballot, unsubmitted votes
+
+**Written critique**:
+What a judge writes about one image while scoring it, when the competition's **Judges write critiques** setting is on. Optional for each image. The entrant reads it once results are published, and the room sees it in the Critique slideshow, never with the judge's name. An admin can edit or remove it.
+_Avoid_: Critique (alone; that's the stage), comment, feedback
 
 **Live judging**:
 Scoring in front of an audience, when a judged competition's **Judges score live** setting is on. One category is judged at a time, and the slideshow leads: each judge's link shows the image on screen, and the slideshow waits until every judge has scored it, then shows its total score. A judge can change their score while that image is on screen. The room sees which judges have scored, by number, never their scores or whose image it is. Closing voting makes the scores final.
