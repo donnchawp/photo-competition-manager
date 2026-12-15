@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
@@ -135,6 +136,38 @@ class Judge_Export_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'Lovely', $exported['Critique'] );
 		$this->assertSame( ( new Votes_Repository() )->find_by_image( $janes )[0]->critique_edited_at, $exported['Critique edited by the club'] );
+	}
+
+	public function test_exporting_a_judge_gives_the_scores_and_critiques_they_havent_submitted(): void {
+		$competition_id = $this->create_competition( 'judge-export-drafts', 'Spring Open' );
+		$janes          = $this->create_entry( $competition_id, 'colour', 'Jane Doe', 'Sunset Over Kinsale' );
+		$marys          = $this->create_entry( $competition_id, 'colour', 'Mary Byrne', 'Fastnet Rock' );
+		$judy           = (int) $this->judges->create( 'Judy Kelly', 'judy@example.com' );
+		$drafts         = new Draft_Scores_Repository();
+		$drafts->save( $competition_id, 'colour', $judy, $janes, 7 );
+		$drafts->save_critique( $competition_id, 'colour', $judy, $janes, "Nice\nsky" );
+		$drafts->save_critique( $competition_id, 'colour', $judy, $marys, 'Crop tighter' );
+		$drafts->save( $competition_id, 'colour', (int) $this->judges->create( 'Punch', 'punch@example.com' ), $janes, 2 );
+
+		$items    = $this->export( 'judy@example.com' );
+		$exported = array_column( $this->only( $items, 'photo-competition-judge-drafts' ), null, 'Image number' );
+		$images   = new Images_Repository();
+
+		$this->assertSame(
+			array(
+				'Competition'  => 'Spring Open',
+				'Category'     => 'Colour',
+				'Image number' => (string) $images->find( $janes )->random_number,
+				'Score'        => '7',
+				'Critique'     => "Nice<br />\nsky",
+			),
+			$exported[ $images->find( $janes )->random_number ]
+		);
+		$this->assertSame( '', $exported[ $images->find( $marys )->random_number ]['Score'] );
+		$this->assertSame( 'Crop tighter', $exported[ $images->find( $marys )->random_number ]['Critique'] );
+		$this->assertCount( 2, $exported );
+		$this->assertSame( array(), $this->only( $items, 'photo-competition-judge-scores' ) );
+		$this->assertDoesNotMatchRegularExpression( '/jane|mary|sunset|fastnet|punch/i', (string) wp_json_encode( $items ) );
 	}
 
 	public function test_exporting_an_address_with_no_judge_gives_nothing(): void {

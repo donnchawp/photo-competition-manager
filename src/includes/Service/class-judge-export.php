@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -29,7 +30,7 @@ class Judge_Export {
 	 * What each page exports, in order: one kind of data for every judge
 	 * record holding the address.
 	 */
-	const PAGES = array( 'judge_items', 'judging_items', 'score_items' );
+	const PAGES = array( 'judge_items', 'judging_items', 'score_items', 'draft_items' );
 
 	/**
 	 * Judges repository.
@@ -189,6 +190,28 @@ class Judge_Export {
 				__( 'Scores and critiques submitted', 'photo-competition-manager' ),
 				'photo-competition-judge-score-' . $vote->id,
 				$fields
+			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * The scores and critiques the judges saved in their draft ballots and
+	 * haven't submitted. A cleared or never-given score is empty.
+	 *
+	 * @param array<int, object> $judges Judge records.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function draft_items( array $judges ): array {
+		$items = array();
+
+		foreach ( ( new Draft_Scores_Repository() )->find_by_judges( wp_list_pluck( $judges, 'id' ) ) as $draft ) {
+			$items[] = Member_Export::item(
+				'photo-competition-judge-drafts',
+				__( 'Scores and critiques not submitted', 'photo-competition-manager' ),
+				'photo-competition-judge-draft-' . $draft->id,
+				$this->scored_fields( $draft )
 			);
 		}
 
