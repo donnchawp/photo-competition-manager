@@ -197,7 +197,7 @@ The Results screen also downloads a competition's results as a CSV.
 
 = How does the plugin handle members' personal data? =
 
-Members and judges are included in **Tools → Export Personal Data** and **Tools → Erase Personal Data**. Erasing a member deletes their record, entries, links and log entries. Their votes still count, and the plugin removes their name from votes it can match to them. An export includes what judges wrote about the member's images, without saying who wrote it.
+Members and judges are included in **Tools → Export Personal Data** and **Tools → Erase Personal Data**. Erasing a member deletes their record, entries, links and log entries. Their votes still count, and the plugin removes their name from votes it can match to them. An export includes what judges wrote about the member's images, without saying who wrote it. A judge's export includes the competitions they judge and the scores and critiques they gave, submitted or not, with each image's number but nothing about who entered it.
 
 When members vote with the club password, exports and erasures match the name typed to the member's current name, ignoring case, accents and surrounding spaces. A vote under a different or earlier name won't appear in the export and keeps the name typed after erasure. If two people share a name, the plugin can't tell their votes apart. Votes cast with emailed voting links are unaffected.
 
