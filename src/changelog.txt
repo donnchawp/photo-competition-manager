@@ -16,6 +16,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * New setting, **Judges write critiques**, on the competition type form and a competition's Settings tab, for judged competitions. It's off by default, can't change once voting has started or while there are votes, and can't be used with **Judges score live**
   * With it on, judges can write up to 1,000 characters about any image while they score it. Critiques are optional, are saved as judges type, and are submitted with the scores
   * Entrants read the critiques of their own images on their member page and in the Detailed results email, once results are published. The Critique slideshow shows them beside each image, after voting closes in that category. Neither says which judge wrote what
+  * In the slideshow, long critiques shrink to fit beside the image. If they still don't fit, Down and Page Down show the rest, and Up and Page Up go back
   * You can edit or remove a critique from the image's details on the Results screen. The original isn't kept, and the entrant isn't told
   * A member's data export includes the critiques of their images, and the suggested privacy policy text mentions them. If you've copied that text into your own policy, check **Settings → Privacy → Policy Guide** for the new wording
 * **Judges' personal data**
