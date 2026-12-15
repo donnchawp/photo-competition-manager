@@ -139,6 +139,35 @@ class Competition_Judges_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * Some judges' assignments, without their link tokens.
+	 *
+	 * @since 0.8.0
+	 * @param int[] $judge_ids Judge IDs.
+	 * @return object[] Objects with judge_id, competition_id and sent_at.
+	 */
+	public function find_by_judges( array $judge_ids ): array {
+		global $wpdb;
+
+		$judge_ids = array_values( array_unique( array_map( 'intval', $judge_ids ) ) );
+		if ( ! $judge_ids ) {
+			return array();
+		}
+		$ids = implode( ',', array_fill( 0, count( $judge_ids ), '%d' ) );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $ids holds only placeholders, one per judge.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT judge_id, competition_id, sent_at FROM %i WHERE judge_id IN ({$ids}) ORDER BY competition_id, judge_id",
+				$this->table(),
+				...$judge_ids
+			)
+		);
+		// phpcs:enable
+
+		return $rows ? $rows : array();
+	}
+
+	/**
 	 * Find an assignment by its link token.
 	 *
 	 * @since 0.4.0
