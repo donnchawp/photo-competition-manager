@@ -149,9 +149,9 @@ class Judge_Export {
 		foreach ( ( new Competition_Judges_Repository() )->find_by_judges( wp_list_pluck( $judges, 'id' ) ) as $row ) {
 			$competition = $this->competition( (int) $row->competition_id );
 			$fields      = array(
-				__( 'Competition', 'photo-competition-manager' )     => $competition ? $this->labels->title_for_everyone( $competition ) : '',
-				__( 'Opens', 'photo-competition-manager' )           => $competition ? $competition->open_date : '',
-				__( 'Closes', 'photo-competition-manager' )          => $competition ? $competition->close_date : '',
+				__( 'Competition', 'photo-competition-manager' ) => $competition ? $this->labels->title_for_everyone( $competition ) : '',
+				__( 'Opens', 'photo-competition-manager' ) => $competition ? $competition->open_date : '',
+				__( 'Closes', 'photo-competition-manager' ) => $competition ? $competition->close_date : '',
 				__( 'Judge link sent', 'photo-competition-manager' ) => $row->sent_at ? __( 'Yes', 'photo-competition-manager' ) : __( 'No', 'photo-competition-manager' ),
 			);
 			if ( $row->sent_at ) {
@@ -230,11 +230,11 @@ class Judge_Export {
 		$category    = $competition ? Competition_Settings::find_category( Competition_Settings::parse( $competition->settings ), (string) $row->category ) : null;
 
 		return array(
-			__( 'Competition', 'photo-competition-manager' )  => $competition ? $this->labels->title_for_everyone( $competition ) : '',
-			__( 'Category', 'photo-competition-manager' )     => $category['label'] ?? (string) $row->category,
+			__( 'Competition', 'photo-competition-manager' ) => $competition ? $this->labels->title_for_everyone( $competition ) : '',
+			__( 'Category', 'photo-competition-manager' ) => $category['label'] ?? (string) $row->category,
 			__( 'Image number', 'photo-competition-manager' ) => (string) $row->image_number,
-			__( 'Score', 'photo-competition-manager' )        => (string) $row->score,
-			__( 'Critique', 'photo-competition-manager' )     => nl2br( esc_html( (string) $row->critique ) ),
+			__( 'Score', 'photo-competition-manager' )    => (string) $row->score,
+			__( 'Critique', 'photo-competition-manager' ) => nl2br( esc_html( (string) $row->critique ) ),
 		);
 	}
 
