@@ -12,6 +12,8 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Support\Competition_Settings;
 
 /**
  * WordPress's personal data exporter for judges: what the club holds about the
@@ -27,7 +29,7 @@ class Judge_Export {
 	 * What each page exports, in order: one kind of data for every judge
 	 * record holding the address.
 	 */
-	const PAGES = array( 'judge_items', 'judging_items' );
+	const PAGES = array( 'judge_items', 'judging_items', 'score_items' );
 
 	/**
 	 * Judges repository.
@@ -164,6 +166,53 @@ class Judge_Export {
 		}
 
 		return $items;
+	}
+
+	/**
+	 * The scores and critiques the judges submitted. A critique an admin
+	 * edited is the edited text, with when: the original isn't kept.
+	 *
+	 * @param array<int, object> $judges Judge records.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function score_items( array $judges ): array {
+		$items = array();
+
+		foreach ( ( new Votes_Repository() )->find_cast_by_judges( wp_list_pluck( $judges, 'id' ) ) as $vote ) {
+			$fields = $this->scored_fields( $vote );
+			if ( $vote->critique_edited_at ) {
+				$fields[ __( 'Critique edited by the club', 'photo-competition-manager' ) ] = $vote->critique_edited_at;
+			}
+
+			$items[] = Member_Export::item(
+				'photo-competition-judge-scores',
+				__( 'Scores and critiques submitted', 'photo-competition-manager' ),
+				'photo-competition-judge-score-' . $vote->id,
+				$fields
+			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * What a judge gave an image: where it was, its number as they saw it, the
+	 * score and the critique, as escaped text that keeps its line breaks.
+	 *
+	 * @param object $row Vote or draft score, with competition_id, category, image_number, score and critique.
+	 * @return array<string, string>
+	 */
+	private function scored_fields( object $row ): array {
+		$competition = $this->competition( (int) $row->competition_id );
+		$category    = $competition ? Competition_Settings::find_category( Competition_Settings::parse( $competition->settings ), (string) $row->category ) : null;
+
+		return array(
+			__( 'Competition', 'photo-competition-manager' )  => $competition ? $this->labels->title_for_everyone( $competition ) : '',
+			__( 'Category', 'photo-competition-manager' )     => $category['label'] ?? (string) $row->category,
+			__( 'Image number', 'photo-competition-manager' ) => (string) $row->image_number,
+			__( 'Score', 'photo-competition-manager' )        => (string) $row->score,
+			__( 'Critique', 'photo-competition-manager' )     => nl2br( esc_html( (string) $row->critique ) ),
+		);
 	}
 
 	/**

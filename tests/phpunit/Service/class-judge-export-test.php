@@ -9,7 +9,12 @@ namespace PhotoCompetitionManager\Tests\Service;
 
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
+use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
+use PhotoCompetitionManager\Service\Written_Critiques;
+use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use WP_UnitTestCase;
 
@@ -79,6 +84,59 @@ class Judge_Export_Test extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_exporting_a_judge_gives_their_scores_and_critiques_without_entrants_or_other_judges(): void {
+		$competition_id = $this->create_competition( 'judge-export-votes', 'Spring Open' );
+		$janes          = $this->create_entry( $competition_id, 'colour', 'Jane Doe', 'Sunset Over Kinsale' );
+		$johns          = $this->create_entry( $competition_id, 'mono', 'John Murphy', 'Old Head Lighthouse' );
+		$judy           = (int) $this->judges->create( 'Judy Kelly', 'judy@example.com' );
+		$punch          = (int) $this->judges->create( 'Punch', 'punch@example.com' );
+		Vote_Fixtures::cast_by_judge( $competition_id, 'colour', $judy, array( $janes => 8 ), '', array( $janes => "<b>Lovely</b>\nlight" ) );
+		Vote_Fixtures::cast_by_judge( $competition_id, 'mono', $judy, array( $johns => 6 ) );
+		Vote_Fixtures::cast_by_judge( $competition_id, 'colour', $punch, array( $janes => 3 ), '', array( $janes => 'Too dark for Punch' ) );
+
+		$items    = $this->export( 'judy@example.com' );
+		$exported = array_column( $this->only( $items, 'photo-competition-judge-scores' ), null, 'Category' );
+
+		$this->assertEqualSets( array( 'Colour', 'Mono' ), array_keys( $exported ) );
+		$this->assertSame(
+			array(
+				'Competition'  => 'Spring Open',
+				'Category'     => 'Colour',
+				'Image number' => (string) ( new Images_Repository() )->find( $janes )->random_number,
+				'Score'        => '8',
+				'Critique'     => "&lt;b&gt;Lovely&lt;/b&gt;<br />\nlight",
+			),
+			$exported['Colour']
+		);
+		$this->assertSame( '6', $exported['Mono']['Score'] );
+		$this->assertSame( '', $exported['Mono']['Critique'] );
+		$this->assertDoesNotMatchRegularExpression( '/jane|john|sunset|lighthouse|punch/i', (string) wp_json_encode( $items ) );
+
+		// As the judge reads it, in the page WordPress makes of the export.
+		require_once ABSPATH . 'wp-admin/includes/privacy-tools.php';
+		$page = wp_privacy_generate_personal_data_export_group_html(
+			array(
+				'group_label' => 'Scores',
+				'items'       => array_column( array_filter( $items, fn( $item ) => 'photo-competition-judge-scores' === $item['group_id'] ), 'data' ),
+			)
+		);
+		$this->assertMatchesRegularExpression( '#<td>&lt;b&gt;Lovely&lt;/b&gt;<br ?/?>\s*light</td>#', $page );
+	}
+
+	public function test_exporting_a_judge_says_when_an_admin_edited_their_critique(): void {
+		$competition_id = $this->create_competition( 'judge-export-edited', 'Spring Open' );
+		$janes          = $this->create_entry( $competition_id, 'colour', 'Jane Doe', 'Sunset Over Kinsale' );
+		$judy           = (int) $this->judges->create( 'Judy Kelly', 'judy@example.com' );
+		Vote_Fixtures::cast_by_judge( $competition_id, 'colour', $judy, array( $janes => 8 ), '', array( $janes => 'Lovely light' ) );
+		$vote = ( new Votes_Repository() )->find_by_image( $janes )[0];
+		$this->assertTrue( ( new Written_Critiques() )->edit( ( new Competitions_Repository() )->find( $competition_id ), (int) $vote->id, 'Lovely' ) );
+
+		$exported = $this->only( $this->export( 'judy@example.com' ), 'photo-competition-judge-scores' )[0];
+
+		$this->assertSame( 'Lovely', $exported['Critique'] );
+		$this->assertSame( ( new Votes_Repository() )->find_by_image( $janes )[0]->critique_edited_at, $exported['Critique edited by the club'] );
+	}
+
 	public function test_exporting_an_address_with_no_judge_gives_nothing(): void {
 		$this->judges->create( 'Judy Kelly', 'judy@example.com' );
 
@@ -122,6 +180,35 @@ class Judge_Export_Test extends WP_UnitTestCase {
 						),
 					),
 				),
+			)
+		);
+	}
+
+	/**
+	 * Create a member's entry.
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param string $category       Category slug.
+	 * @param string $member_name    The entrant's name.
+	 * @param string $title          The image's title, as its file name.
+	 * @return int Entry ID.
+	 */
+	private function create_entry( int $competition_id, string $category, string $member_name, string $title ): int {
+		$member_id = (int) ( new Members_Repository() )->create(
+			array(
+				'name'  => $member_name,
+				'email' => sanitize_title( $member_name ) . '@example.com',
+				'grade' => 'beginner',
+			)
+		);
+
+		return (int) ( new Images_Repository() )->create(
+			array(
+				'competition_id' => $competition_id,
+				'member_id'      => $member_id,
+				'category'       => $category,
+				'filename'       => sanitize_title( $title ) . '.jpg',
+				'photographer'   => $member_name,
 			)
 		);
 	}
