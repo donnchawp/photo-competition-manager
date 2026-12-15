@@ -10,11 +10,9 @@ namespace PhotoCompetitionManager\Service;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competition_Judges_Repository;
-use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
-use PhotoCompetitionManager\Support\Competition_Settings;
 
 /**
  * WordPress's personal data exporter for judges: what the club holds about the
@@ -40,25 +38,11 @@ class Judge_Export {
 	private $judges;
 
 	/**
-	 * Competitions repository.
+	 * The competitions the items are about.
 	 *
-	 * @var Competitions_Repository
+	 * @var Export_Competitions
 	 */
 	private $competitions;
-
-	/**
-	 * Competitions already loaded, by ID; null for one that's gone.
-	 *
-	 * @var array<int, object|null>
-	 */
-	private $competition_cache = array();
-
-	/**
-	 * Competition grade names and titles.
-	 *
-	 * @var Competition_Labels
-	 */
-	private $labels;
 
 	/**
 	 * Constructor.
@@ -67,8 +51,7 @@ class Judge_Export {
 	 */
 	public function __construct( ?Judges_Repository $judges = null ) {
 		$this->judges       = $judges ?? new Judges_Repository();
-		$this->competitions = new Competitions_Repository();
-		$this->labels       = new Competition_Labels();
+		$this->competitions = new Export_Competitions();
 	}
 
 	/**
@@ -147,9 +130,9 @@ class Judge_Export {
 		$items = array();
 
 		foreach ( ( new Competition_Judges_Repository() )->find_by_judges( wp_list_pluck( $judges, 'id' ) ) as $row ) {
-			$competition = $this->competition( (int) $row->competition_id );
+			$competition = $this->competitions->find( (int) $row->competition_id );
 			$fields      = array(
-				__( 'Competition', 'photo-competition-manager' ) => $competition ? $this->labels->title_for_everyone( $competition ) : '',
+				__( 'Competition', 'photo-competition-manager' ) => $this->competitions->title( $competition ),
 				__( 'Opens', 'photo-competition-manager' ) => $competition ? $competition->open_date : '',
 				__( 'Closes', 'photo-competition-manager' ) => $competition ? $competition->close_date : '',
 				__( 'Judge link sent', 'photo-competition-manager' ) => $row->sent_at ? __( 'Yes', 'photo-competition-manager' ) : __( 'No', 'photo-competition-manager' ),
@@ -226,29 +209,10 @@ class Judge_Export {
 	 * @return array<string, string>
 	 */
 	private function scored_fields( object $row ): array {
-		$competition = $this->competition( (int) $row->competition_id );
-		$category    = $competition ? Competition_Settings::find_category( Competition_Settings::parse( $competition->settings ), (string) $row->category ) : null;
-
-		return array(
-			__( 'Competition', 'photo-competition-manager' ) => $competition ? $this->labels->title_for_everyone( $competition ) : '',
-			__( 'Category', 'photo-competition-manager' ) => $category['label'] ?? (string) $row->category,
+		return $this->competitions->fields( $this->competitions->find( (int) $row->competition_id ), (string) $row->category ) + array(
 			__( 'Image number', 'photo-competition-manager' ) => (string) $row->image_number,
 			__( 'Score', 'photo-competition-manager' )    => (string) $row->score,
 			__( 'Critique', 'photo-competition-manager' ) => nl2br( esc_html( (string) $row->critique ) ),
 		);
-	}
-
-	/**
-	 * A competition, archived or not, loaded once per export page.
-	 *
-	 * @param int $competition_id Competition ID.
-	 * @return object|null
-	 */
-	private function competition( int $competition_id ) {
-		if ( ! array_key_exists( $competition_id, $this->competition_cache ) ) {
-			$this->competition_cache[ $competition_id ] = $this->competitions->find( $competition_id, true );
-		}
-
-		return $this->competition_cache[ $competition_id ];
 	}
 }

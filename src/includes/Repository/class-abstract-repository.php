@@ -56,6 +56,20 @@ abstract class Abstract_Repository {
 	}
 
 	/**
+	 * IDs for an IN list, with its placeholders.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array $ids IDs.
+	 * @return array{0: int[], 1: string} The distinct IDs as integers, and one %d per ID.
+	 */
+	protected static function id_list( array $ids ): array {
+		$ids = array_values( array_unique( array_map( 'intval', $ids ) ) );
+
+		return array( $ids, implode( ',', array_fill( 0, count( $ids ), '%d' ) ) );
+	}
+
+	/**
 	 * Retrieve table suffix (without prefix).
 	 *
 	 * @return string

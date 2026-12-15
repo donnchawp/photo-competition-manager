@@ -9,7 +9,6 @@ namespace PhotoCompetitionManager\Service;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
-use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Logs_Repository;
@@ -50,25 +49,11 @@ class Member_Export {
 	private $members;
 
 	/**
-	 * Competitions repository.
+	 * The competitions the items are about.
 	 *
-	 * @var Competitions_Repository
+	 * @var Export_Competitions
 	 */
 	private $competitions;
-
-	/**
-	 * Competitions already loaded, by ID; null for one that's gone.
-	 *
-	 * @var array<int, object|null>
-	 */
-	private $competition_cache = array();
-
-	/**
-	 * Competition and category fields already built, by competition ID and category.
-	 *
-	 * @var array<string, array<string, string>>
-	 */
-	private $competition_fields_cache = array();
 
 	/**
 	 * The club's grades as slug => label, once looked up.
@@ -91,8 +76,8 @@ class Member_Export {
 	 */
 	public function __construct( ?Members_Repository $members = null ) {
 		$this->members      = $members ?? new Members_Repository();
-		$this->competitions = new Competitions_Repository();
 		$this->labels       = new Competition_Labels();
+		$this->competitions = new Export_Competitions( $this->labels );
 	}
 
 	/**
@@ -192,8 +177,8 @@ class Member_Export {
 		_prime_post_caches( array_filter( array_map( 'intval', wp_list_pluck( $rows, 'original_attachment_id' ) ) ), false, true );
 
 		foreach ( $rows as $entry ) {
-			$competition = $this->competition( (int) $entry->competition_id );
-			$fields      = $this->competition_fields( $competition, (string) $entry->category ) + array(
+			$competition = $this->competitions->find( (int) $entry->competition_id );
+			$fields      = $this->competitions->fields( $competition, (string) $entry->category ) + array(
 				__( 'Entry ID', 'photo-competition-manager' ) => $entry->id,
 				__( 'Uploaded', 'photo-competition-manager' ) => $entry->created_at,
 				__( 'Status', 'photo-competition-manager' ) => Images_Repository::entry_status_label( (string) $entry->entry_status ),
@@ -240,7 +225,7 @@ class Member_Export {
 
 		foreach ( $members as $member ) {
 			foreach ( $entrants->find_by_member( (int) $member->id ) as $row ) {
-				$competition = $this->competition( (int) $row->competition_id );
+				$competition = $this->competitions->find( (int) $row->competition_id );
 				if ( ! $competition || ! Competition_Entry::has_fee( $competition ) ) {
 					continue;
 				}
@@ -278,11 +263,11 @@ class Member_Export {
 					'photo-competition-results',
 					__( 'Competition results', 'photo-competition-manager' ),
 					'photo-competition-result-' . $row->id,
-					$this->competition_fields( $this->competition( (int) $row->competition_id ), (string) $row->category ) + array(
+					$this->competitions->fields( $this->competitions->find( (int) $row->competition_id ), (string) $row->category ) + array(
 						__( 'Entry ID', 'photo-competition-manager' )    => (string) $row->entry_id,
 						__( 'Total score', 'photo-competition-manager' ) => $row->total_score,
 						__( 'Votes', 'photo-competition-manager' )       => $row->vote_count,
-						__( 'Grade', 'photo-competition-manager' )       => $this->competition_grade_label( $this->competition( (int) $row->competition_id ), (string) $row->grade ),
+						__( 'Grade', 'photo-competition-manager' )       => $this->competition_grade_label( $this->competitions->find( (int) $row->competition_id ), (string) $row->grade ),
 						__( 'Position', 'photo-competition-manager' )    => $row->position,
 					)
 				);
@@ -315,7 +300,7 @@ class Member_Export {
 						'photo-competition-critiques',
 						__( 'Critiques of competition entries', 'photo-competition-manager' ),
 						'photo-competition-critique-' . $entry->id . '-' . $index,
-						$this->competition_fields( $this->competition( (int) $entry->competition_id ), (string) $entry->category ) + array(
+						$this->competitions->fields( $this->competitions->find( (int) $entry->competition_id ), (string) $entry->category ) + array(
 							__( 'Entry ID', 'photo-competition-manager' ) => $entry->id,
 							__( 'Critique', 'photo-competition-manager' ) => nl2br( esc_html( $critique ) ),
 						)
@@ -366,7 +351,7 @@ class Member_Export {
 				'photo-competition-votes',
 				__( 'Votes cast', 'photo-competition-manager' ),
 				'photo-competition-vote-' . $vote->id,
-				$this->competition_fields( $this->competition( (int) $vote->competition_id ), (string) $vote->category ) + array(
+				$this->competitions->fields( $this->competitions->find( (int) $vote->competition_id ), (string) $vote->category ) + array(
 					__( 'Entry ID', 'photo-competition-manager' ) => $vote->image_id,
 					__( 'Score', 'photo-competition-manager' )    => $vote->score,
 				)
@@ -440,48 +425,6 @@ class Member_Export {
 	 */
 	private function competition_grade_label( $competition, string $grade ): string {
 		return $competition ? $this->labels->grade_label( $competition, $grade ) : $this->grade_label( $grade );
-	}
-
-	/**
-	 * A competition, archived or not, loaded once per export page.
-	 *
-	 * @param int $competition_id Competition ID.
-	 * @return object|null
-	 */
-	private function competition( int $competition_id ) {
-		if ( ! array_key_exists( $competition_id, $this->competition_cache ) ) {
-			$this->competition_cache[ $competition_id ] = $this->competitions->find( $competition_id, true );
-		}
-
-		return $this->competition_cache[ $competition_id ];
-	}
-
-	/**
-	 * The competition's title and the category's label, for an item about one.
-	 *
-	 * @param object|null $competition Competition record, or null if it's gone.
-	 * @param string      $category    Category slug.
-	 * @return array<string, string>
-	 */
-	private function competition_fields( $competition, string $category ): array {
-		if ( ! $competition ) {
-			return array(
-				__( 'Competition', 'photo-competition-manager' ) => '',
-				__( 'Category', 'photo-competition-manager' ) => $category,
-			);
-		}
-
-		$key = $competition->id . ' ' . $category;
-		if ( ! isset( $this->competition_fields_cache[ $key ] ) ) {
-			$found = Competition_Settings::find_category( Competition_Settings::parse( $competition->settings ), $category );
-
-			$this->competition_fields_cache[ $key ] = array(
-				__( 'Competition', 'photo-competition-manager' ) => $this->labels->title_for_everyone( $competition ),
-				__( 'Category', 'photo-competition-manager' ) => $found['label'] ?? $category,
-			);
-		}
-
-		return $this->competition_fields_cache[ $key ];
 	}
 
 	/**
