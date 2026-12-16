@@ -604,6 +604,13 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_multiple_open_notice( $open_competitions, true );
 
+		// PROTOTYPE (throwaway): the competition progress bar, shown only with ?variant=.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG && isset( $_GET['variant'] ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo $this->render_template( 'admin/voting/prototype-progress-bar.php', $this->prototype_progress_data( $active_competition ) );
+		}
+
 		$images = $this->workflow->judged_entries( $active_competition );
 
 		// Check every entrant has a grade from the club's list.
@@ -1041,6 +1048,137 @@ class Voting_Controller {
 				'show_results_url'   => $show_results_url,
 				'hide_results_url'   => $hide_results_url,
 			)
+		);
+	}
+
+	/**
+	 * PROTOTYPE (throwaway): the steps of a competition's life, and which one it's at.
+	 * ?step=N pretends the competition is at step N, so every state can be seen without changing anything.
+	 *
+	 * @param object $competition Competition row.
+	 * @return array
+	 */
+	private function prototype_progress_data( object $competition ): array {
+		$id       = (int) $competition->id;
+		$wf       = $this->workflow;
+		$entries  = $wf->judged_entries( $competition );
+		$cats     = Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) );
+		$with     = array_count_values( wp_list_pluck( $entries, 'category' ) );
+		$cat_done = 0;
+		$cat_all  = 0;
+		foreach ( $cats as $cat ) {
+			if ( empty( $with[ $cat['slug'] ?? '' ] ) ) {
+				continue;
+			}
+			++$cat_all;
+			if ( Competition_Workflow::STAGE_DONE === $wf->stage( $competition, $cat['slug'] ) ) {
+				++$cat_done;
+			}
+		}
+		$members   = count( array_unique( wp_list_pluck( $entries, 'member_id' ) ) );
+		$sent_at   = $wf->upload_links_sent_on_open_at( $competition );
+		$closed    = $wf->uploads_closed( $competition );
+		$published = $wf->results_published( $competition );
+		$nonce_url = static fn( array $args, string $nonce ) => wp_nonce_url( add_query_arg( $args, admin_url( 'admin.php' ) ), $nonce );
+
+		$steps = array(
+			1 => array(
+				'label'  => __( 'Create the competition' ),
+				'short'  => __( 'Create' ),
+				'hint'   => __( 'Its title, type and dates.' ),
+				'detail' => sprintf( 'Opened %s · closes %s', \PhotoCompetitionManager\Support\format_site_date( $competition->open_date ), \PhotoCompetitionManager\Support\format_site_date( $competition->close_date ) ),
+				'done'   => true,
+				'action' => array( __( 'Edit' ), add_query_arg( array( 'page' => 'photo-competition-manager', 'action' => 'edit', 'competition' => $id ), admin_url( 'admin.php' ) ) ),
+			),
+			2 => array(
+				'label'  => __( 'Send upload emails' ),
+				'short'  => __( 'Upload emails' ),
+				'hint'   => __( 'Email each member their private upload link. Send it again nearer the deadline as a reminder.' ),
+				'detail' => $sent_at ? 'Sent ' . \PhotoCompetitionManager\Support\format_site_date( $sent_at ) : 'Not sent from here yet',
+				'done'   => null !== $sent_at || $closed,
+				'action' => array( __( 'Send Upload Emails' ), $nonce_url( array( 'page' => 'photo-competition-manager', 'action' => 'send_emails', 'competition' => $id ), 'photo_competition_send_emails_' . $id ) ),
+			),
+			3 => array(
+				'label'  => __( 'Close uploads' ),
+				'short'  => __( 'Close uploads' ),
+				'hint'   => __( 'When the upload deadline passes. Nobody can add or change images after this, and voting can start.' ),
+				'detail' => sprintf( '%d entries from %d members so far', count( $entries ), $members ),
+				'done'   => $closed,
+				'action' => array( __( 'Close Uploads' ), $nonce_url( array( 'page' => 'photo-competition-manager-voting', 'action' => 'toggle_uploads', 'competition' => $id, 'ref_page' => 'voting' ), 'photo_competition_toggle_uploads_' . $id ) ),
+			),
+			4 => array(
+				'label'    => __( 'Finalise entries' ),
+				'short'    => __( 'Finalise' ),
+				'hint'     => __( 'Optional. Fixes the running order, for example to sort prints before the night. Skip it for digital-only competitions.' ),
+				'detail'   => $wf->is_finalised( $competition ) ? 'Finalised' : 'Not finalised',
+				'done'     => $wf->is_finalised( $competition ),
+				'optional' => true,
+				'action'   => array( __( 'Finalise Entries' ), Finalise_Entries_Controller::url( $id ) ),
+			),
+			5 => array(
+				'label'  => __( 'Vote, one category at a time' ),
+				'short'  => __( 'Voting' ),
+				'hint'   => __( 'In each category below: open voting, show the slideshow, close voting, then the critique.' ),
+				'detail' => sprintf( '%d of %d categories done', $cat_done, $cat_all ),
+				'done'   => $cat_all > 0 && $cat_done === $cat_all,
+				'action' => array( __( 'Go to the categories' ), '#focus-panel' ),
+			),
+			6 => array(
+				'label'  => __( 'Publish results' ),
+				'short'  => __( 'Results' ),
+				'hint'   => __( 'Once every category is done. Members see the results on the results page and their own page.' ),
+				'detail' => $published ? 'Published' : 'Hidden',
+				'done'   => $published,
+				'action' => array( __( 'Go to Publish Results' ), '#focus-panel' ),
+			),
+			7 => array(
+				'label'  => __( 'Close the competition' ),
+				'short'  => __( 'Close' ),
+				'hint'   => __( 'Happens by itself on the close date. Closing ends voting too, so it should be after competition night.' ),
+				'detail' => 'Closes ' . \PhotoCompetitionManager\Support\format_site_date( $competition->close_date ),
+				'done'   => false,
+				'action' => array( __( 'Close Competition' ), $nonce_url( array( 'page' => 'photo-competition-manager', 'action' => 'close_competition', 'competition' => $id ), 'photo_competition_close_' . $id ) ),
+			),
+		);
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$forced = isset( $_GET['step'] ) ? max( 1, min( 7, absint( $_GET['step'] ) ) ) : 0;
+		if ( $forced ) {
+			foreach ( $steps as $n => &$s ) {
+				if ( empty( $s['optional'] ) ) {
+					$s['done'] = $n < $forced;
+				}
+			}
+			unset( $s );
+		}
+
+		$current = 7;
+		foreach ( $steps as $n => $s ) {
+			if ( ! $s['done'] && empty( $s['optional'] ) ) {
+				$current = $n;
+				break;
+			}
+		}
+		foreach ( $steps as $n => &$s ) {
+			if ( $s['done'] ) {
+				$s['state'] = 'done';
+			} elseif ( $n === $current ) {
+				$s['state'] = 'current';
+			} elseif ( ! empty( $s['optional'] ) && 5 === $current && 0 === $cat_done ) {
+				$s['state'] = 'available';
+			} elseif ( ! empty( $s['optional'] ) && $n < $current ) {
+				$s['state'] = 'skipped';
+			} else {
+				$s['state'] = 'todo';
+			}
+		}
+		unset( $s );
+
+		return array(
+			'variant' => strtoupper( sanitize_key( wp_unslash( $_GET['variant'] ?? 'a' ) ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput
+			'steps'   => $steps,
+			'current' => $current,
+			'forced'  => $forced,
 		);
 	}
 
