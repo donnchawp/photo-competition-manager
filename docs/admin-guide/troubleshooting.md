@@ -18,6 +18,12 @@ If your problem isn't here, look at **Competitions → Logs**. It records every 
 
 Remember a competition closes at the very start of its close date, so last month's competition can close on the same day the new one opens.
 
+### "The close date must be after the open date."
+
+**Why:** The close date is on or before the open date, so the competition would never be open. A close date on the same day as the open date is refused too. If you changed only one of the dates, it's compared with the other date already saved.
+
+**What to do:** Pick a close date after the open date and save again. The form keeps what you typed, so you only need to fix the date. To close a competition now, set its close date to today (its open date must be earlier) or press **Close Competition** on its row in the list.
+
 ### "More than one competition is open: …"
 
 **Why:** Competitions saved by older versions of the plugin may still overlap. Voting Controls, the upload page and the voting page all use the one that opened most recently.

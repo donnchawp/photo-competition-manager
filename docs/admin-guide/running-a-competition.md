@@ -43,6 +43,7 @@ The competition takes a copy of its type's categories and settings. Change them 
 
 - Only one competition can be open at a time. If the dates you enter overlap another competition, you get "These dates overlap ..., and only one competition can be open at a time. Change its dates or close it first." with a link to the other competition.
 - Only the part from now on is checked, so competitions that overlapped in the past don't block each other.
+- The close date must come after the open date. A close date on or before the open date, the same day included, is refused with "The close date must be after the open date." The form keeps what you typed so you can fix the date.
 - A blank open date means the competition is open straight away. A blank close date means it never closes, so it overlaps every competition after it.
 - Dates are whole days. The competition opens and closes at midnight UTC at the start of the day you pick (1am in Irish summer time).
 
