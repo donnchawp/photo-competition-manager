@@ -231,16 +231,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->create( $data ) );
 
 			if ( is_wp_error( $result ) ) {
-				$this->keep_typed(
-					'create',
-					array(
-						'title'      => $title,
-						'slug'       => $slug_raw,
-						'type_id'    => absint( $this->get_post_string( 'competition_type' ) ),
-						'open_date'  => $open_date_raw,
-						'close_date' => $close_date_raw,
-					)
-				);
+				$this->keep_form_draft( 'competition', 'create', $this->typed_from_post() );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -289,16 +280,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->update( $competition_id, $data ) );
 
 			if ( is_wp_error( $result ) ) {
-				$this->keep_typed(
-					(string) $competition_id,
-					array(
-						'title'      => $title,
-						'slug'       => $slug_raw,
-						'type_id'    => $data['type_id'] ?? null,
-						'open_date'  => $open_date_raw,
-						'close_date' => $close_date_raw,
-					)
-				);
+				$this->keep_form_draft( 'competition', (string) $competition_id, $this->typed_from_post() );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -1301,7 +1283,7 @@ class Competitions_Controller {
 		$types   = $this->types->all();
 		$type    = array_column( $types, null, 'id' )[ (int) $competition->type_id ] ?? null;
 		$several = count( $types ) > 1;
-		$typed   = $this->typed_values( (string) $competition->id );
+		$typed   = $this->take_form_draft( 'competition', (string) $competition->id ) ?? array();
 
 		return $this->render_template(
 			'admin/competitions/general-form.php',
@@ -1758,51 +1740,32 @@ class Competitions_Controller {
 			array(
 				'label_format' => $this->get_ui_date_label(),
 				'types'        => count( $types ) > 1 ? $types : array(),
-				'typed'        => $this->typed_values( 'create' ),
+				'typed'        => $this->take_form_draft( 'competition', 'create' ) ?? array(),
 			)
 		);
 	}
 
 	/**
-	 * Keep what the admin typed into a refused competition form for the
-	 * screen the redirect lands on, so they can correct it instead of
-	 * typing it again.
+	 * What the admin typed into the create or edit competition form, to show
+	 * again when the save is refused.
 	 *
 	 * @since 0.8.0
 	 *
-	 * @param string                    $form   'create', or the ID of the competition being edited.
-	 * @param array<string, int|string> $values Typed values: title, slug, type_id, open_date and close_date.
-	 * @return void
+	 * @return array<string, int|string> Title, slug, open_date and close_date as typed, and type_id when a type was chosen.
 	 */
-	private function keep_typed( string $form, array $values ): void {
-		set_transient(
-			'photo_comp_competition_form_' . get_current_user_id(),
-			array(
-				'form'   => $form,
-				'values' => array_filter( $values, 'is_scalar' ),
-			),
-			30
+	private function typed_from_post(): array {
+		$typed = array(
+			'title'      => sanitize_text_field( $this->get_post_string( 'competition_title' ) ),
+			'slug'       => $this->get_post_string( 'competition_slug' ),
+			'open_date'  => $this->get_post_string( 'competition_open_date' ),
+			'close_date' => $this->get_post_string( 'competition_close_date' ),
 		);
-	}
 
-	/**
-	 * The values kept from a refused competition form, once.
-	 *
-	 * @since 0.8.0
-	 *
-	 * @param string $form 'create', or the ID of the competition being edited.
-	 * @return array<string, int|string> Typed values, or empty when that form wasn't refused.
-	 */
-	private function typed_values( string $form ): array {
-		$key  = 'photo_comp_competition_form_' . get_current_user_id();
-		$kept = get_transient( $key );
-
-		if ( ! is_array( $kept ) ) {
-			return array();
+		// Only posted when the club has several types, and not once there are entries.
+		if ( '' !== $this->get_post_string( 'competition_type' ) ) {
+			$typed['type_id'] = absint( $this->get_post_string( 'competition_type' ) );
 		}
 
-		delete_transient( $key );
-
-		return ( $kept['form'] ?? '' ) === $form ? (array) $kept['values'] : array();
+		return $typed;
 	}
 }

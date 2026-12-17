@@ -384,6 +384,61 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * Keep what the current user typed into a refused form, so the form the
+	 * redirect lands on shows it again instead of the saved values.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string               $name   Which kind of form, e.g. 'type' or 'competition'.
+	 * @param string               $form   Which form of that kind: 'create', or the ID being edited.
+	 * @param array<string, mixed> $values What was typed.
+	 * @return void
+	 */
+	private function keep_form_draft( string $name, string $form, array $values ): void {
+		set_transient(
+			$this->form_draft_key( $name ),
+			array(
+				'form'   => $form,
+				'values' => $values,
+			),
+			5 * MINUTE_IN_SECONDS
+		);
+	}
+
+	/**
+	 * Take the current user's refused form of a kind, once.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string $name Which kind of form, as passed to keep_form_draft().
+	 * @param string $form Which form of that kind is being shown.
+	 * @return array<string, mixed>|null What was typed, or null when that form wasn't refused.
+	 */
+	private function take_form_draft( string $name, string $form ): ?array {
+		$draft = get_transient( $this->form_draft_key( $name ) );
+
+		if ( ! is_array( $draft ) ) {
+			return null;
+		}
+
+		delete_transient( $this->form_draft_key( $name ) );
+
+		return ( $draft['form'] ?? null ) === $form ? (array) $draft['values'] : null;
+	}
+
+	/**
+	 * The transient holding the current user's refused form of a kind.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string $name Which kind of form.
+	 * @return string
+	 */
+	private function form_draft_key( string $name ): string {
+		return 'photo_comp_' . $name . '_draft_' . get_current_user_id();
+	}
+
+	/**
 	 * Queue an outcome as a notice and redirect: its error, or the success message.
 	 *
 	 * @since 0.4.0
