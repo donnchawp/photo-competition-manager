@@ -81,7 +81,7 @@ A competition whose entries an admin has fixed after uploads closed and before a
 _Avoid_: Run order (that's the list finalising saves), locking
 
 **Competition phase**:
-Where a competition is in its life: Scheduled, Accepting uploads, Uploads closed, Results published, Closed or Archived. It's Closed from its close date. The edit form has only the day, so setting an open competition's close date to today or earlier closes it when the form is saved, and saving the form with the day unchanged keeps the time it closed.
+Where a competition is in its life: Scheduled, Accepting uploads, Uploads closed, Results published, Closed or Archived. It's Closed from its close date. A close date must come after the open date, or the competition would never be open, so saving one on or before it is refused; a competition may have no close date. The edit form has only the day, so setting an open competition's close date to today or earlier closes it when the form is saved, and saving the form with the day unchanged keeps the time it closed.
 _Avoid_: Status, state
 
 ### Voting

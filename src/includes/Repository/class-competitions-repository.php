@@ -337,13 +337,35 @@ class Competitions_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * Build the error returned when a competition would close on or before it opens.
+	 *
+	 * Such a competition goes straight from Scheduled to Closed, so it never
+	 * takes uploads or votes. A missing date can't be out of order.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string|null $open_date  Normalised open date, or null.
+	 * @param string|null $close_date Normalised close date, or null.
+	 * @return WP_Error|null
+	 */
+	private function dates_error( ?string $open_date, ?string $close_date ): ?WP_Error {
+		if ( null === $open_date || null === $close_date || $close_date > $open_date ) {
+			return null;
+		}
+
+		return new WP_Error( 'invalid_dates', __( 'The close date must be after the open date.', 'photo-competition-manager' ) );
+	}
+
+	/**
 	 * Create a competition.
 	 *
-	 * Refuses dates that overlap another competition with a
+	 * Refuses a close date on or before the open date with an 'invalid_dates'
+	 * error, dates that overlap another competition with a
 	 * 'competition_overlap' error, and a missing type with 'invalid_type'.
 	 *
 	 * @since 0.4.0 Needs a `type_id`, and takes an `entry_mode` ('all' or 'selected', default 'all').
 	 * @since 0.6.0 Takes `entry_fee`, `payment_instructions`, `registration_open` and `registration_closes`.
+	 * @since 0.8.0 Refuses a close date on or before the open date.
 	 *
 	 * @param array<string, mixed> $data Competition data.
 	 * @return int|WP_Error
@@ -375,10 +397,10 @@ class Competitions_Repository extends Abstract_Repository {
 
 		$open_date  = $this->normalize_date( $data['open_date'] ?? null );
 		$close_date = $this->normalize_date( $data['close_date'] ?? null );
-		$overlap    = $this->overlap_error( $open_date, $close_date );
+		$dates      = $this->dates_error( $open_date, $close_date ) ?? $this->overlap_error( $open_date, $close_date );
 
-		if ( $overlap ) {
-			return $overlap;
+		if ( $dates ) {
+			return $dates;
 		}
 
 		$now = utc_time();
@@ -430,14 +452,17 @@ class Competitions_Repository extends Abstract_Repository {
 	/**
 	 * Update a competition.
 	 *
-	 * When the dates change, refuses dates that overlap another competition
-	 * with a 'competition_overlap' error. A `type_id` that names no type is
+	 * When the dates change, refuses a close date on or before the open date
+	 * with 'invalid_dates', comparing a date sent alone with the other one
+	 * saved, and dates that overlap another competition with a
+	 * 'competition_overlap' error. A `type_id` that names no type is
 	 * refused with 'invalid_type', and one that changes while the competition
 	 * has entries with 'type_locked'. A changed type replaces the competition's categories and
 	 * type settings with the new type's, keeping its page links.
 	 *
 	 * @since 0.4.0 Takes `type_id` and `entry_mode`.
 	 * @since 0.6.0 Takes `entry_fee`, `payment_instructions`, `registration_open` and `registration_closes`.
+	 * @since 0.8.0 Refuses a close date on or before the open date.
 	 *
 	 * @param int                  $id   Competition ID.
 	 * @param array<string, mixed> $data Updated data.
@@ -476,10 +501,10 @@ class Competitions_Repository extends Abstract_Repository {
 		$close_date = array_key_exists( 'close_date', $data ) ? $this->normalize_date( $data['close_date'] ) : $current->close_date;
 
 		if ( array_key_exists( 'open_date', $data ) || array_key_exists( 'close_date', $data ) ) {
-			$overlap = $this->overlap_error( $open_date, $close_date, $id );
+			$dates = $this->dates_error( $open_date, $close_date ) ?? $this->overlap_error( $open_date, $close_date, $id );
 
-			if ( $overlap ) {
-				return $overlap;
+			if ( $dates ) {
+				return $dates;
 			}
 		}
 

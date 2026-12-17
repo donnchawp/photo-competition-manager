@@ -231,6 +231,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->create( $data ) );
 
 			if ( is_wp_error( $result ) ) {
+				$this->keep_form_draft( 'competition', 'create', $this->typed_values( $title, $slug_raw, $open_date_raw, $close_date_raw, $type ? (int) $type->id : null ) );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -279,6 +280,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->update( $competition_id, $data ) );
 
 			if ( is_wp_error( $result ) ) {
+				$this->keep_form_draft( 'competition', (string) $competition_id, $this->typed_values( $title, $slug_raw, $open_date_raw, $close_date_raw, $data['type_id'] ?? null ) );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -1281,20 +1283,21 @@ class Competitions_Controller {
 		$types   = $this->types->all();
 		$type    = array_column( $types, null, 'id' )[ (int) $competition->type_id ] ?? null;
 		$several = count( $types ) > 1;
+		$typed   = $this->take_form_draft( 'competition', (string) $competition->id ) ?? array();
 
 		return $this->render_template(
 			'admin/competitions/general-form.php',
 			array(
 				'types'            => $several ? $types : array(),
-				'type_id'          => (int) $competition->type_id,
+				'type_id'          => (int) ( $typed['type_id'] ?? $competition->type_id ),
 				'type_name'        => $type ? $type->name : '',
 				'type_locked'      => $several && $this->competitions->has_entries( (int) $competition->id ),
 				'competition_id'   => (int) $competition->id,
-				'title'            => $competition->title,
-				'slug'             => $competition->slug,
+				'title'            => $typed['title'] ?? $competition->title,
+				'slug'             => $typed['slug'] ?? $competition->slug,
 				'label_format'     => $this->get_ui_date_label(),
-				'open_date_value'  => $this->format_date_for_input( $competition->open_date ),
-				'close_date_value' => $this->format_date_for_input( $competition->close_date ),
+				'open_date_value'  => $typed['open_date'] ?? $this->format_date_for_input( $competition->open_date ),
+				'close_date_value' => $typed['close_date'] ?? $this->format_date_for_input( $competition->close_date ),
 			)
 		);
 	}
@@ -1737,7 +1740,36 @@ class Competitions_Controller {
 			array(
 				'label_format' => $this->get_ui_date_label(),
 				'types'        => count( $types ) > 1 ? $types : array(),
+				'typed'        => $this->take_form_draft( 'competition', 'create' ) ?? array(),
 			)
 		);
+	}
+
+	/**
+	 * What the admin typed into the create or edit competition form, to show
+	 * again when the save is refused.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string   $title      Sanitised title.
+	 * @param string   $slug       Slug as typed.
+	 * @param string   $open_date  Open date as typed.
+	 * @param string   $close_date Close date as typed.
+	 * @param int|null $type_id    Chosen type, or null when none was chosen.
+	 * @return array<string, int|string> Title, slug, open_date and close_date, and type_id when a type was chosen.
+	 */
+	private function typed_values( string $title, string $slug, string $open_date, string $close_date, ?int $type_id ): array {
+		$typed = array(
+			'title'      => $title,
+			'slug'       => $slug,
+			'open_date'  => $open_date,
+			'close_date' => $close_date,
+		);
+
+		if ( null !== $type_id ) {
+			$typed['type_id'] = $type_id;
+		}
+
+		return $typed;
 	}
 }
