@@ -1264,4 +1264,23 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->workflow->can_show_scores( $this->row( $id ) ) );
 	}
+
+	public function test_upload_emails_count_as_sent_when_they_went_out_as_uploads_opened(): void {
+		$id = $this->create_competition();
+		$this->assertNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+
+		$this->workflow->record_upload_links_sent_on_open( $id );
+
+		$this->assertNotNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+	}
+
+	public function test_upload_emails_count_as_sent_when_sent_with_the_send_upload_emails_link(): void {
+		$id = $this->create_competition();
+
+		$this->workflow->record_upload_emails_sent( $id );
+
+		$this->assertNotNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+		// Sending them by hand doesn't stop the automatic send on opening.
+		$this->assertNull( $this->workflow->upload_links_sent_on_open_at( $this->row( $id ) ) );
+	}
 }
