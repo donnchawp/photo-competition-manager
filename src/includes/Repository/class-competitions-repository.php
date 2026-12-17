@@ -337,6 +337,26 @@ class Competitions_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * Build the error returned when a competition would close on or before it opens.
+	 *
+	 * Such a competition goes straight from Scheduled to Closed, so it never
+	 * takes uploads or votes. A missing date can't be out of order.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string|null $open_date  Normalised open date, or null.
+	 * @param string|null $close_date Normalised close date, or null.
+	 * @return WP_Error|null
+	 */
+	private function dates_error( ?string $open_date, ?string $close_date ): ?WP_Error {
+		if ( null === $open_date || null === $close_date || $close_date > $open_date ) {
+			return null;
+		}
+
+		return new WP_Error( 'invalid_dates', __( 'The close date must be after the open date.', 'photo-competition-manager' ) );
+	}
+
+	/**
 	 * Create a competition.
 	 *
 	 * Refuses dates that overlap another competition with a
@@ -375,10 +395,10 @@ class Competitions_Repository extends Abstract_Repository {
 
 		$open_date  = $this->normalize_date( $data['open_date'] ?? null );
 		$close_date = $this->normalize_date( $data['close_date'] ?? null );
-		$overlap    = $this->overlap_error( $open_date, $close_date );
+		$dates      = $this->dates_error( $open_date, $close_date ) ?? $this->overlap_error( $open_date, $close_date );
 
-		if ( $overlap ) {
-			return $overlap;
+		if ( $dates ) {
+			return $dates;
 		}
 
 		$now = utc_time();

@@ -765,6 +765,74 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 		$this->assertTrue( $repository->update( $open_id, array( 'close_date' => utc_time() ) ) );
 	}
 
+	// ---------------------------------------------------------------
+	// The close date comes after the open date: create(), update()
+	// ---------------------------------------------------------------
+
+	/**
+	 * A competition that closes before it opens is never open, so it never
+	 * takes uploads or votes (#431).
+	 */
+	public function test_create_refuses_close_date_before_open_date(): void {
+		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
+
+		$result = $repository->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'Backwards',
+				'open_date'  => '2027-03-10',
+				'close_date' => '2027-03-01',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'invalid_dates', $result->get_error_code() );
+		$this->assertNull( $repository->find_by_slug( 'backwards' ) );
+	}
+
+	/**
+	 * Opening and closing at the same moment leaves no time open either.
+	 */
+	public function test_create_refuses_close_date_equal_to_open_date(): void {
+		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
+
+		$result = $repository->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'Same Day',
+				'open_date'  => '2027-03-10',
+				'close_date' => '2027-03-10',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'invalid_dates', $result->get_error_code() );
+	}
+
+	public function test_create_accepts_close_date_after_open_date_and_no_close_date(): void {
+		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
+
+		$this->assertIsInt(
+			$repository->create(
+				array(
+					'type_id'    => Type_Fixtures::id(),
+					'title'      => 'Valid',
+					'open_date'  => '2027-03-01',
+					'close_date' => '2027-03-02',
+				)
+			)
+		);
+		$this->assertIsInt(
+			$repository->create(
+				array(
+					'type_id'   => Type_Fixtures::id(),
+					'title'     => 'Open Ended',
+					'open_date' => '2027-04-01',
+				)
+			)
+		);
+	}
+
 	public function test_restore_accepts_competition_ending_when_another_opens(): void {
 		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
 		$hand_over  = utc_time( 20 * DAY_IN_SECONDS );
