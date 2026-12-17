@@ -809,6 +809,93 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 		$this->assertSame( 'invalid_dates', $result->get_error_code() );
 	}
 
+	public function test_update_refuses_close_date_before_open_date(): void {
+		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
+		$id         = $repository->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'March',
+				'open_date'  => '2027-03-01',
+				'close_date' => '2027-03-10',
+			)
+		);
+
+		$result = $repository->update(
+			$id,
+			array(
+				'open_date'  => '2027-03-10',
+				'close_date' => '2027-03-01',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'invalid_dates', $result->get_error_code() );
+		$this->assertSame( '2027-03-01 00:00:00', $repository->find( $id )->open_date );
+	}
+
+	/**
+	 * A date sent alone is checked against the other one already saved.
+	 */
+	public function test_update_refuses_one_date_that_puts_the_dates_out_of_order(): void {
+		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
+		$id         = $repository->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'March',
+				'open_date'  => '2027-03-01',
+				'close_date' => '2027-03-10',
+			)
+		);
+
+		$this->assertSame( 'invalid_dates', $repository->update( $id, array( 'open_date' => '2027-03-10' ) )->get_error_code() );
+		$this->assertSame( 'invalid_dates', $repository->update( $id, array( 'close_date' => '2027-02-20' ) )->get_error_code() );
+	}
+
+	/**
+	 * Setting an open competition's close date to today closes it (Phase in
+	 * CONTEXT.md). It opened earlier, so that is still after its open date.
+	 */
+	public function test_update_lets_an_open_competition_close_today(): void {
+		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
+		$id         = $repository->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'Open',
+				'open_date'  => utc_time( -3 * DAY_IN_SECONDS ),
+				'close_date' => utc_time( 10 * DAY_IN_SECONDS ),
+			)
+		);
+
+		$this->assertTrue( $repository->update( $id, array( 'close_date' => utc_time() ) ) );
+		$this->assertSame( array(), $repository->all_open() );
+	}
+
+	/**
+	 * A competition saved backwards before this check can still have its
+	 * settings or workflow saved; only saving its dates is refused.
+	 */
+	public function test_update_without_dates_saves_a_competition_stored_backwards(): void {
+		global $wpdb;
+
+		$repository = new Competitions_Repository( $wpdb );
+		$wpdb->insert(
+			$repository->table(),
+			array(
+				'title'      => 'Backwards',
+				'slug'       => 'backwards',
+				'type_id'    => Type_Fixtures::id(),
+				'open_date'  => '2027-03-10 00:00:00',
+				'close_date' => '2027-03-01 00:00:00',
+				'created_at' => utc_time(),
+				'updated_at' => utc_time(),
+			)
+		);
+		$id = (int) $wpdb->insert_id;
+
+		$this->assertTrue( $repository->update( $id, array( 'title' => 'Renamed' ) ) );
+		$this->assertSame( 'invalid_dates', $repository->update( $id, array( 'open_date' => '2027-03-11' ) )->get_error_code() );
+	}
+
 	public function test_create_accepts_close_date_after_open_date_and_no_close_date(): void {
 		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
 
