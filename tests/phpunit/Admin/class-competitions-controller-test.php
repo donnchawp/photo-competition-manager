@@ -681,6 +681,41 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="competition_title"][@value="March Renamed"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="competition_open_date"][@value="2027-03-10"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="competition_close_date"][@value="2027-03-01"]' ) );
+
+		// Only the next screen gets them; after that the edit form shows the saved values.
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="competition_title"][@value="March"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="competition_title"][@value="March Renamed"]' ) );
+	}
+
+	/**
+	 * What was typed into one competition's refused edit form doesn't show
+	 * up on another competition's edit form.
+	 */
+	public function test_refused_edit_form_values_stay_off_another_competitions_edit_form(): void {
+		$id    = $this->create_competition( 'March', 'march', '2027-03-01 00:00:00', '2027-03-20 00:00:00' );
+		$other = $this->create_competition( 'April', 'april', '2027-04-01 00:00:00', '2027-04-20 00:00:00' );
+
+		$this->post_update(
+			$id,
+			array(
+				'competition_title'      => 'March Renamed',
+				'competition_open_date'  => '2027-03-10',
+				'competition_close_date' => '2027-03-01',
+			)
+		);
+
+		$this->reset_request();
+		$this->set_query( array( 'action' => 'edit', 'competition' => $other ) );
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="competition_title"][@value="April"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="competition_title"][@value="March Renamed"]' ) );
 	}
 
 	/**
