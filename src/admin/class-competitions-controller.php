@@ -231,6 +231,16 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->create( $data ) );
 
 			if ( is_wp_error( $result ) ) {
+				$this->keep_typed(
+					'create',
+					array(
+						'title'      => $title,
+						'slug'       => $slug_raw,
+						'type_id'    => absint( $this->get_post_string( 'competition_type' ) ),
+						'open_date'  => $open_date_raw,
+						'close_date' => $close_date_raw,
+					)
+				);
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -279,6 +289,16 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->update( $competition_id, $data ) );
 
 			if ( is_wp_error( $result ) ) {
+				$this->keep_typed(
+					(string) $competition_id,
+					array(
+						'title'      => $title,
+						'slug'       => $slug_raw,
+						'type_id'    => $data['type_id'] ?? null,
+						'open_date'  => $open_date_raw,
+						'close_date' => $close_date_raw,
+					)
+				);
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -1281,20 +1301,21 @@ class Competitions_Controller {
 		$types   = $this->types->all();
 		$type    = array_column( $types, null, 'id' )[ (int) $competition->type_id ] ?? null;
 		$several = count( $types ) > 1;
+		$typed   = $this->typed_values( (string) $competition->id );
 
 		return $this->render_template(
 			'admin/competitions/general-form.php',
 			array(
 				'types'            => $several ? $types : array(),
-				'type_id'          => (int) $competition->type_id,
+				'type_id'          => (int) ( $typed['type_id'] ?? $competition->type_id ),
 				'type_name'        => $type ? $type->name : '',
 				'type_locked'      => $several && $this->competitions->has_entries( (int) $competition->id ),
 				'competition_id'   => (int) $competition->id,
-				'title'            => $competition->title,
-				'slug'             => $competition->slug,
+				'title'            => $typed['title'] ?? $competition->title,
+				'slug'             => $typed['slug'] ?? $competition->slug,
 				'label_format'     => $this->get_ui_date_label(),
-				'open_date_value'  => $this->format_date_for_input( $competition->open_date ),
-				'close_date_value' => $this->format_date_for_input( $competition->close_date ),
+				'open_date_value'  => $typed['open_date'] ?? $this->format_date_for_input( $competition->open_date ),
+				'close_date_value' => $typed['close_date'] ?? $this->format_date_for_input( $competition->close_date ),
 			)
 		);
 	}
@@ -1737,7 +1758,51 @@ class Competitions_Controller {
 			array(
 				'label_format' => $this->get_ui_date_label(),
 				'types'        => count( $types ) > 1 ? $types : array(),
+				'typed'        => $this->typed_values( 'create' ),
 			)
 		);
+	}
+
+	/**
+	 * Keep what the admin typed into a refused competition form for the
+	 * screen the redirect lands on, so they can correct it instead of
+	 * typing it again.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string                    $form   'create', or the ID of the competition being edited.
+	 * @param array<string, int|string> $values Typed values: title, slug, type_id, open_date and close_date.
+	 * @return void
+	 */
+	private function keep_typed( string $form, array $values ): void {
+		set_transient(
+			'photo_comp_competition_form_' . get_current_user_id(),
+			array(
+				'form'   => $form,
+				'values' => array_filter( $values, 'is_scalar' ),
+			),
+			30
+		);
+	}
+
+	/**
+	 * The values kept from a refused competition form, once.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string $form 'create', or the ID of the competition being edited.
+	 * @return array<string, int|string> Typed values, or empty when that form wasn't refused.
+	 */
+	private function typed_values( string $form ): array {
+		$key  = 'photo_comp_competition_form_' . get_current_user_id();
+		$kept = get_transient( $key );
+
+		if ( ! is_array( $kept ) ) {
+			return array();
+		}
+
+		delete_transient( $key );
+
+		return ( $kept['form'] ?? '' ) === $form ? (array) $kept['values'] : array();
 	}
 }
