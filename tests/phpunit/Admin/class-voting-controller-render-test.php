@@ -145,7 +145,9 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-category-tabs")]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="photo-comp-finalise-link"]/a[contains(@href, "competition=' . $comp_id . '")]' ) );
+		// The competition's steps still show, with what to do next.
+		$this->assertSame( 1, $this->count_matching( $html, '//ol[contains(@class, "photo-comp-progress-steps")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="photo-comp-progress-next"]//a[contains(@href, "competition=' . $comp_id . '")]' ) );
 	}
 
 	public function test_render_happy_path(): void {
@@ -1154,7 +1156,8 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/Ann<\/td>\s*<td>Scored</', $html );
 		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Draft: 1 of 1 scored</', $html );
 		$this->assertMatchesRegularExpression( '/Cat<\/td>\s*<td>Draft: 0 of 1 scored</', $html );
-		$this->assertStringNotContainsString( '>7<', $html );
+		// The progress guide numbers its seventh step 7; that isn't a score.
+		$this->assertStringNotContainsString( '>7<', preg_replace( '#<ol class="photo-comp-progress-steps">.*?</ol>#s', '', $html ) );
 	}
 
 	/**

@@ -1,11 +1,64 @@
 <div class="photo-comp-voting-controls wrap">
 <h1>Voting Controls</h1>
+<div class="photo-comp-progress">
+<a class="photo-comp-progress-toggle" href="http://example.org/wp-admin/admin-post.php?action=photo_comp_progress_guide&amp;show=0&amp;_wpnonce=NONCE">Hide</a>
+<ol class="photo-comp-progress-steps">
+<li class="is-done photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">
+<span class="dashicons dashicons-yes">
+</span>
+</span>
+<span class="photo-comp-progress-name">Create</span>
+<span class="screen-reader-text">Done</span>
+<span class="photo-comp-progress-detail">Open</span>
+</li>
+<li aria-current="step" class="is-current photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">2</span>
+<span class="photo-comp-progress-name">Upload emails</span>
+<span class="screen-reader-text">Current step</span>
+<span class="photo-comp-progress-detail">Not sent yet</span>
+</li>
+<li class="is-todo photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">3</span>
+<span class="photo-comp-progress-name">Close uploads</span>
+<span class="screen-reader-text">To do</span>
+<span class="photo-comp-progress-detail">2 entries from 1 member</span>
+</li>
+<li class="is-optional photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">4</span>
+<span class="photo-comp-progress-name">Finalise</span>
+<span class="screen-reader-text">Optional</span>
+<span class="photo-comp-progress-detail">Only needed if you print entries or want fixed image numbers.</span>
+</li>
+<li class="is-todo photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">5</span>
+<span class="photo-comp-progress-name">Voting</span>
+<span class="screen-reader-text">To do</span>
+<span class="photo-comp-progress-detail">0 of 2 categories done</span>
+</li>
+<li class="is-todo photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">6</span>
+<span class="photo-comp-progress-name">Results</span>
+<span class="screen-reader-text">To do</span>
+<span class="photo-comp-progress-detail">Not published yet</span>
+</li>
+<li class="is-todo photo-comp-progress-step">
+<span aria-hidden="true" class="photo-comp-progress-dot">7</span>
+<span class="photo-comp-progress-name">Close</span>
+<span class="screen-reader-text">To do</span>
+<span class="photo-comp-progress-detail">No close date</span>
+</li>
+</ol>
+<div class="photo-comp-progress-next">
+<p>
+<strong>Next:</strong> Send upload emails. Each entrant gets their private upload link. Send them again nearer the deadline as a reminder.</p>
+<a class="button button-primary" href="http://example.org/wp-admin/admin.php?page=photo-competition-manager&amp;action=send_emails&amp;competition=ID&amp;_wpnonce=NONCE">Send Upload Emails</a>
+</div>
+</div>
 <div class="notice notice-warning">
 <p>Missing pages: <strong>Voting, Results</strong>. Voting controls require these pages to be created. <a href="http://example.org/wp-admin/admin.php?page=photo-competition-manager-setup">Run Setup Wizard</a> | <a href="http://example.org/wp-admin/admin.php?page=photo-competition-manager-settings">Configure in Settings</a>
 </p>
 </div>
-<p class="photo-comp-finalise-link">Entries aren&#039;t finalised. Finalise them to fix the run order, such as for sorting prints. <a href="http://example.org/wp-admin/admin.php?page=photo-competition-manager-finalise&amp;competition=ID">Finalise entries</a>
-</p>
 <div class="photo-comp-status-bar postbox">
 <div class="inside" style="margin: 0; padding: 10px 14px">
 <div class="status-bar-layout">

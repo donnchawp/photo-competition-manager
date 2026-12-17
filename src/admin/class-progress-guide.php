@@ -1,0 +1,502 @@
+<?php
+/**
+ * The competition progress guide on the admin screens.
+ *
+ * @package PhotoCompetitionManager\Admin
+ */
+
+namespace PhotoCompetitionManager\Admin;
+
+defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
+
+use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Service\Ballots;
+use PhotoCompetitionManager\Service\Competition_Labels;
+use PhotoCompetitionManager\Service\Competition_Progress;
+use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Service\Live_Judging;
+
+use function PhotoCompetitionManager\Support\format_site_date;
+use function PhotoCompetitionManager\Support\render_template;
+use function PhotoCompetitionManager\Support\utc_time;
+
+/**
+ * Show the open competition's steps, and what to do next: as a row of steps
+ * at the top of Voting Controls, and as one line on the plugin's other pages.
+ *
+ * @since 0.8.0
+ */
+class Progress_Guide {
+
+	/**
+	 * The admin-post action, and its nonce, that hides or shows the guide.
+	 */
+	const ACTION = 'photo_comp_progress_guide';
+
+	/**
+	 * User meta saying the admin hid the guide.
+	 */
+	const HIDDEN_META = 'photo_comp_progress_guide_hidden';
+
+	/**
+	 * The Voting Controls page, which shows the row of steps instead of the line.
+	 */
+	const VOTING_PAGE = 'photo-competition-manager-voting';
+
+	/**
+	 * Competitions repository.
+	 *
+	 * @var Competitions_Repository
+	 */
+	private $competitions;
+
+	/**
+	 * Competition workflow.
+	 *
+	 * @var Competition_Workflow
+	 */
+	private $workflow;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param Competitions_Repository $competitions Competitions repository.
+	 */
+	public function __construct( Competitions_Repository $competitions ) {
+		$this->competitions = $competitions;
+		$this->workflow     = new Competition_Workflow( $competitions );
+	}
+
+	/**
+	 * Attach hooks.
+	 *
+	 * @return void
+	 */
+	public function register(): void {
+		add_action( 'admin_notices', array( $this, 'render_notice' ) );
+		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle_toggle' ) );
+	}
+
+	/**
+	 * Print the guide's line on the plugin's pages other than Voting Controls.
+	 *
+	 * @return void
+	 */
+	public function render_notice(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which page is showing.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+
+		if ( ! str_starts_with( $page, 'photo-competition-manager' ) || self::VOTING_PAGE === $page ) {
+			return;
+		}
+
+		if ( ! current_user_can( 'manage_photo_competitions' ) || $this->is_hidden() ) {
+			return;
+		}
+
+		$competition = $this->competitions->find_current_active();
+
+		if ( ! $competition ) {
+			echo $this->render_next_scheduled(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			return;
+		}
+
+		// The multiple-open notice says what to do then.
+		if ( count( $this->competitions->all_open() ) > 1 ) {
+			return;
+		}
+
+		$guide = $this->guide( $competition, false );
+
+		echo render_template( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			'admin/progress/line.php',
+			array(
+				'line'        => $guide['line'],
+				'button'      => $guide['line_button'],
+				'toggle_url'  => $this->toggle_url( false ),
+				'toggle_text' => __( 'Hide', 'photo-competition-manager' ),
+			)
+		);
+	}
+
+	/**
+	 * The guide at the top of Voting Controls: the row of steps, or the one
+	 * line it folds into once the admin hides it.
+	 *
+	 * @param object $competition The open competition.
+	 * @return string
+	 */
+	public function render_for_voting_controls( object $competition ): string {
+		$guide = $this->guide( $competition, true );
+
+		if ( $this->is_hidden() ) {
+			return render_template(
+				'admin/progress/line.php',
+				array(
+					'line'        => $guide['folded'],
+					'button'      => $guide['button'],
+					'toggle_url'  => $this->toggle_url( true ),
+					'toggle_text' => __( 'Show', 'photo-competition-manager' ),
+				)
+			);
+		}
+
+		$guide['hide_url'] = $this->toggle_url( false );
+
+		return render_template( 'admin/progress/guide.php', $guide );
+	}
+
+	/**
+	 * Hide or show the guide for the current admin, then go back.
+	 *
+	 * @return void
+	 */
+	public function handle_toggle(): void {
+		if ( ! current_user_can( 'manage_photo_competitions' ) ) {
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'photo-competition-manager' ) );
+		}
+
+		check_admin_referer( self::ACTION );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked above.
+		$show = isset( $_GET['show'] ) && '1' === sanitize_key( wp_unslash( $_GET['show'] ) );
+
+		if ( $show ) {
+			delete_user_meta( get_current_user_id(), self::HIDDEN_META );
+		} else {
+			update_user_meta( get_current_user_id(), self::HIDDEN_META, 1 );
+		}
+
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=' . self::VOTING_PAGE ) );
+		exit;
+	}
+
+	/**
+	 * Whether the current admin hid the guide.
+	 *
+	 * @return bool
+	 */
+	private function is_hidden(): bool {
+		return (bool) get_user_meta( get_current_user_id(), self::HIDDEN_META, true );
+	}
+
+	/**
+	 * The link that hides or shows the guide.
+	 *
+	 * @param bool $show Whether it shows the guide.
+	 * @return string
+	 */
+	private function toggle_url( bool $show ): string {
+		return wp_nonce_url(
+			add_query_arg(
+				array(
+					'action' => self::ACTION,
+					'show'   => $show ? '1' : '0',
+				),
+				admin_url( 'admin-post.php' )
+			),
+			self::ACTION
+		);
+	}
+
+	/**
+	 * The line naming the next competition to open, when none is open.
+	 *
+	 * @return string Rendered HTML, or '' when none is scheduled.
+	 */
+	private function render_next_scheduled(): string {
+		$now = utc_time();
+		foreach ( $this->competitions->all_unclosed_by_open_date() as $competition ) {
+			if ( null === $competition->open_date || $competition->open_date <= $now ) {
+				continue;
+			}
+
+			return render_template(
+				'admin/progress/line.php',
+				array(
+					'line'        => sprintf(
+						/* translators: 1: competition title, 2: date uploads open */
+						__( 'Next competition: %1$s. Uploads open %2$s.', 'photo-competition-manager' ),
+						( new Competition_Labels() )->title_for_everyone( $competition ),
+						format_site_date( $competition->open_date )
+					),
+					'button'      => null,
+					'toggle_url'  => $this->toggle_url( false ),
+					'toggle_text' => __( 'Hide', 'photo-competition-manager' ),
+				)
+			);
+		}
+
+		return '';
+	}
+
+	/**
+	 * Everything the guide shows for a competition.
+	 *
+	 * @param object $competition     The open competition.
+	 * @param bool   $voting_controls Whether it's for Voting Controls, where
+	 *                                each step's button does the step; elsewhere
+	 *                                it goes to the page that does it.
+	 * @return array{steps: array<int, array{number: int, name: string, state: string, detail: string}>, next: string, button: array{label: string, url: string}|null, finalise: array{label: string, url: string}|null, line: string, folded: string, line_button: array{label: string, url: string}|null}
+	 */
+	private function guide( object $competition, bool $voting_controls ): array {
+		$facts   = ( new Competition_Progress( $this->workflow ) )->facts( $competition );
+		$states  = Competition_Progress::states( $facts );
+		$current = Competition_Progress::current( $states );
+		$names   = $this->names();
+
+		$steps = array();
+		foreach ( $states as $step => $state ) {
+			$steps[] = array(
+				'number' => Competition_Progress::number( $step ),
+				'name'   => $names[ $step ],
+				'state'  => $state,
+				'detail' => $this->detail( $step, $state, $competition, $facts ),
+			);
+		}
+
+		$number = Competition_Progress::number( $current );
+
+		return array(
+			'steps'       => $steps,
+			'next'        => $this->next( $current, $competition ),
+			'button'      => $this->button( $current, $competition, true ),
+			// Finalising is worth offering beside the voting step, until voting starts.
+			'finalise'    => 'voting' === $current && Competition_Progress::OPTIONAL === $states['finalise']
+				? array(
+					'label' => __( 'Finalise Entries', 'photo-competition-manager' ),
+					'url'   => Finalise_Entries_Controller::url( (int) $competition->id ),
+				)
+				: null,
+			'line'        => sprintf(
+				/* translators: 1: competition title, 2: step number, 3: number of steps, 4: step name */
+				__( '%1$s, step %2$d of %3$d: %4$s', 'photo-competition-manager' ),
+				( new Competition_Labels() )->title_for_everyone( $competition ),
+				$number,
+				count( Competition_Progress::STEPS ),
+				$names[ $current ]
+			),
+			'folded'      => sprintf(
+				/* translators: 1: step number, 2: number of steps, 3: step name */
+				__( 'Step %1$d of %2$d: %3$s', 'photo-competition-manager' ),
+				$number,
+				count( Competition_Progress::STEPS ),
+				$names[ $current ]
+			),
+			'line_button' => $voting_controls ? null : $this->button( $current, $competition, false ),
+		);
+	}
+
+	/**
+	 * Each step's short name.
+	 *
+	 * @return array<string, string>
+	 */
+	private function names(): array {
+		return array(
+			'create'        => __( 'Create', 'photo-competition-manager' ),
+			'upload_emails' => __( 'Upload emails', 'photo-competition-manager' ),
+			'close_uploads' => __( 'Close uploads', 'photo-competition-manager' ),
+			'finalise'      => __( 'Finalise', 'photo-competition-manager' ),
+			'voting'        => __( 'Voting', 'photo-competition-manager' ),
+			'results'       => __( 'Results', 'photo-competition-manager' ),
+			'close'         => __( 'Close', 'photo-competition-manager' ),
+		);
+	}
+
+	/**
+	 * The grey line under a step's name.
+	 *
+	 * @param string               $step        Step.
+	 * @param string               $state       Its state.
+	 * @param object               $competition Competition row.
+	 * @param array<string, mixed> $facts       From Competition_Progress::facts().
+	 * @return string
+	 */
+	private function detail( string $step, string $state, object $competition, array $facts ): string {
+		switch ( $step ) {
+			case 'create':
+				return $competition->open_date
+					/* translators: %s: date */
+					? sprintf( __( 'Opened %s', 'photo-competition-manager' ), format_site_date( $competition->open_date ) )
+					: __( 'Open', 'photo-competition-manager' );
+
+			case 'upload_emails':
+				$sent_at = $this->workflow->upload_emails_sent_at( $competition );
+				return $sent_at
+					/* translators: %s: date */
+					? sprintf( __( 'Sent %s', 'photo-competition-manager' ), format_site_date( $sent_at ) )
+					: __( 'Not sent yet', 'photo-competition-manager' );
+
+			case 'close_uploads':
+				return sprintf(
+					/* translators: 1: number of entries, as in 3 entries, 2: number of members, as in 2 members */
+					__( '%1$s from %2$s', 'photo-competition-manager' ),
+					/* translators: %d: number of entries */
+					sprintf( _n( '%d entry', '%d entries', $facts['entries'], 'photo-competition-manager' ), $facts['entries'] ),
+					/* translators: %d: number of members */
+					sprintf( _n( '%d member', '%d members', $facts['entrants'], 'photo-competition-manager' ), $facts['entrants'] )
+				);
+
+			case 'finalise':
+				if ( Competition_Progress::DONE === $state ) {
+					return __( 'Finalised', 'photo-competition-manager' );
+				}
+				return Competition_Progress::SKIPPED === $state
+					? __( 'Skipped', 'photo-competition-manager' )
+					: __( 'Only needed if you print entries or want fixed image numbers.', 'photo-competition-manager' );
+
+			case 'voting':
+				return sprintf(
+					/* translators: 1: categories done, 2: categories with entries */
+					_n( '%1$d of %2$d category done', '%1$d of %2$d categories done', $facts['categories'], 'photo-competition-manager' ),
+					$facts['categories_done'],
+					$facts['categories']
+				);
+
+			case 'results':
+				return $facts['results_published']
+					? __( 'Published', 'photo-competition-manager' )
+					: __( 'Not published yet', 'photo-competition-manager' );
+
+			default:
+				return $competition->close_date
+					/* translators: %s: date */
+					? sprintf( __( 'Closes %s', 'photo-competition-manager' ), format_site_date( $competition->close_date ) )
+					: __( 'No close date', 'photo-competition-manager' );
+		}
+	}
+
+	/**
+	 * The "Next:" sentence for the current step.
+	 *
+	 * @param string $step        The current step.
+	 * @param object $competition Competition row.
+	 * @return string
+	 */
+	private function next( string $step, object $competition ): string {
+		switch ( $step ) {
+			case 'upload_emails':
+				return __( 'Send upload emails. Each entrant gets their private upload link. Send them again nearer the deadline as a reminder.', 'photo-competition-manager' );
+
+			case 'close_uploads':
+				return __( 'Close uploads when the upload deadline passes. Nobody can add or change images after that, and voting can start.', 'photo-competition-manager' );
+
+			case 'voting':
+				if ( Live_Judging::enabled( $competition ) ) {
+					return __( 'Live judging. In the steps below, open voting and show each image while the judges score it. Close Voting ends it.', 'photo-competition-manager' );
+				}
+				if ( Ballots::is_judged( $competition ) ) {
+					return __( 'Judging. In the steps below, open voting so the judges can score on their links, then use Close Voting once they have all submitted.', 'photo-competition-manager' );
+				}
+				return __( 'Voting. In the steps below, open voting for members, then use Close Voting when they have voted.', 'photo-competition-manager' );
+
+			case 'results':
+				return __( 'Publish results. Every category is done, so the results are ready for members to see.', 'photo-competition-manager' );
+
+			default:
+				return $competition->close_date
+					/* translators: %s: date */
+					? sprintf( __( 'Close. The competition closes by itself on %s.', 'photo-competition-manager' ), format_site_date( $competition->close_date ) )
+					: __( 'Close. The competition has no close date, so close it from the Competitions page when you are done.', 'photo-competition-manager' );
+		}
+	}
+
+	/**
+	 * The current step's button.
+	 *
+	 * On Voting Controls it does the step. Elsewhere it goes to the page that
+	 * does it, except for upload emails, whose button sends them as the
+	 * Competitions page's link does.
+	 *
+	 * @param string $step            The current step.
+	 * @param object $competition     Competition row.
+	 * @param bool   $voting_controls Whether it's for Voting Controls.
+	 * @return array{label: string, url: string}|null Null when the step has none.
+	 */
+	private function button( string $step, object $competition, bool $voting_controls ): ?array {
+		$id          = (int) $competition->id;
+		$voting_page = admin_url( 'admin.php?page=' . self::VOTING_PAGE );
+
+		switch ( $step ) {
+			case 'upload_emails':
+				return array(
+					'label' => __( 'Send Upload Emails', 'photo-competition-manager' ),
+					'url'   => wp_nonce_url(
+						add_query_arg(
+							array(
+								'page'        => 'photo-competition-manager',
+								'action'      => 'send_emails',
+								'competition' => $id,
+							),
+							admin_url( 'admin.php' )
+						),
+						'photo_competition_send_emails_' . $id
+					),
+				);
+
+			case 'close_uploads':
+				return $voting_controls
+					? array(
+						'label' => __( 'Close Uploads', 'photo-competition-manager' ),
+						'url'   => wp_nonce_url(
+							add_query_arg(
+								array(
+									'page'        => 'photo-competition-manager',
+									'action'      => 'toggle_uploads',
+									'competition' => $id,
+									'ref_page'    => 'voting',
+								),
+								admin_url( 'admin.php' )
+							),
+							'photo_competition_toggle_uploads_' . $id
+						),
+					)
+					: array(
+						'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),
+						'url'   => $voting_page,
+					);
+
+			case 'voting':
+				return $voting_controls
+					? array(
+						'label' => __( 'Go to the steps', 'photo-competition-manager' ),
+						'url'   => '#focus-panel',
+					)
+					: array(
+						'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),
+						'url'   => $voting_page,
+					);
+
+			case 'results':
+				return $voting_controls
+					? array(
+						'label' => __( 'Publish Results', 'photo-competition-manager' ),
+						'url'   => wp_nonce_url(
+							add_query_arg(
+								array(
+									'page'        => self::VOTING_PAGE,
+									'action'      => 'show_results',
+									'competition' => $id,
+								),
+								admin_url( 'admin.php' )
+							),
+							'photo_competition_show_results_' . $id
+						),
+					)
+					: array(
+						'label' => __( 'Go to Results', 'photo-competition-manager' ),
+						'url'   => add_query_arg(
+							array(
+								'page'        => 'photo-competition-manager-results',
+								'competition' => $id,
+							),
+							admin_url( 'admin.php' )
+						),
+					);
+
+			default:
+				return null;
+		}
+	}
+}

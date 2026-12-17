@@ -826,3 +826,130 @@
 .slideshow-live-total .live-total {
 	font-size: 2.5rem;
 }
+
+/* Competition progress guide (#432): the steps of the open competition. */
+.photo-comp-progress {
+	position: relative;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	padding: 18px 20px 14px;
+	margin: 12px 0 16px;
+}
+
+.photo-comp-progress-toggle {
+	font-size: 12px;
+}
+
+.photo-comp-progress > .photo-comp-progress-toggle {
+	position: absolute;
+	top: 8px;
+	right: 12px;
+}
+
+.photo-comp-progress-steps {
+	display: flex;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.photo-comp-progress-step {
+	flex: 1;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	margin: 0;
+	padding: 0 4px;
+	font-size: 12px;
+	color: #646970;
+}
+
+.photo-comp-progress-step::before {
+	content: "";
+	position: absolute;
+	top: 15px;
+	left: -50%;
+	width: 100%;
+	height: 2px;
+	background: #dcdcde;
+}
+
+.photo-comp-progress-step:first-child::before {
+	display: none;
+}
+
+.photo-comp-progress-step.is-done::before,
+.photo-comp-progress-step.is-current::before,
+.photo-comp-progress-step.is-skipped::before {
+	background: #00a32a;
+}
+
+.photo-comp-progress-dot {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	margin-bottom: 6px;
+	border: 2px solid #dcdcde;
+	border-radius: 50%;
+	background: #fff;
+	box-sizing: border-box;
+	font-weight: 600;
+	color: #646970;
+}
+
+.photo-comp-progress-dot .dashicons {
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.is-done .photo-comp-progress-dot {
+	background: #00a32a;
+	border-color: #00a32a;
+	color: #fff;
+}
+
+.is-current .photo-comp-progress-dot {
+	background: #2271b1;
+	border-color: #2271b1;
+	color: #fff;
+	box-shadow: 0 0 0 4px #c5d9ed;
+}
+
+.is-optional .photo-comp-progress-dot,
+.is-skipped .photo-comp-progress-dot {
+	border-style: dashed;
+}
+
+.photo-comp-progress-name {
+	font-weight: 600;
+}
+
+.is-current .photo-comp-progress-name {
+	color: #1d2327;
+}
+
+.photo-comp-progress-detail {
+	margin-top: 2px;
+	font-size: 11px;
+	color: #646970;
+}
+
+.photo-comp-progress-next {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	margin-top: 16px;
+	padding-top: 14px;
+	border-top: 1px solid #f0f0f1;
+}
+
+.photo-comp-progress-next p {
+	flex: 1;
+	margin: 0;
+}
