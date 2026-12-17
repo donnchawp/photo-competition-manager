@@ -231,7 +231,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->create( $data ) );
 
 			if ( is_wp_error( $result ) ) {
-				$this->keep_form_draft( 'competition', 'create', $this->typed_from_post() );
+				$this->keep_form_draft( 'competition', 'create', $this->typed_values( $title, $slug_raw, $open_date_raw, $close_date_raw, $type ? (int) $type->id : null ) );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -280,7 +280,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->update( $competition_id, $data ) );
 
 			if ( is_wp_error( $result ) ) {
-				$this->keep_form_draft( 'competition', (string) $competition_id, $this->typed_from_post() );
+				$this->keep_form_draft( 'competition', (string) $competition_id, $this->typed_values( $title, $slug_raw, $open_date_raw, $close_date_raw, $data['type_id'] ?? null ) );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -1751,19 +1751,23 @@ class Competitions_Controller {
 	 *
 	 * @since 0.8.0
 	 *
-	 * @return array<string, int|string> Title, slug, open_date and close_date as typed, and type_id when a type was chosen.
+	 * @param string   $title      Sanitised title.
+	 * @param string   $slug       Slug as typed.
+	 * @param string   $open_date  Open date as typed.
+	 * @param string   $close_date Close date as typed.
+	 * @param int|null $type_id    Chosen type, or null when none was chosen.
+	 * @return array<string, int|string> Title, slug, open_date and close_date, and type_id when a type was chosen.
 	 */
-	private function typed_from_post(): array {
+	private function typed_values( string $title, string $slug, string $open_date, string $close_date, ?int $type_id ): array {
 		$typed = array(
-			'title'      => sanitize_text_field( $this->get_post_string( 'competition_title' ) ),
-			'slug'       => $this->get_post_string( 'competition_slug' ),
-			'open_date'  => $this->get_post_string( 'competition_open_date' ),
-			'close_date' => $this->get_post_string( 'competition_close_date' ),
+			'title'      => $title,
+			'slug'       => $slug,
+			'open_date'  => $open_date,
+			'close_date' => $close_date,
 		);
 
-		// Only posted when the club has several types, and not once there are entries.
-		if ( '' !== $this->get_post_string( 'competition_type' ) ) {
-			$typed['type_id'] = absint( $this->get_post_string( 'competition_type' ) );
+		if ( null !== $type_id ) {
+			$typed['type_id'] = $type_id;
 		}
 
 		return $typed;
