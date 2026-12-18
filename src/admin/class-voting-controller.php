@@ -595,6 +595,8 @@ class Voting_Controller {
 		if ( ! $active_competition ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_template( 'admin/voting/notice-no-open-competitions.php' );
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo ( new Progress_Guide( $this->competitions, $this->workflow ) )->render_without_open_competition();
 			return;
 		}
 
@@ -606,10 +608,6 @@ class Voting_Controller {
 
 		$images = $this->workflow->judged_entries( $active_competition );
 
-		// The competition's steps, and what to do next.
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo ( new Progress_Guide( $this->competitions, $this->workflow ) )->render_for_voting_controls( $active_competition, $images );
-
 		// Check every entrant has a grade from the club's list.
 		$members_without_grades = $this->check_ungraded_entrants( $images );
 		if ( ! empty( $members_without_grades ) ) {
@@ -618,6 +616,11 @@ class Voting_Controller {
 			echo $this->render_template( 'admin/voting/notice-members-without-grades.php', $notice_data );
 			return; // Stop rendering the rest of the page.
 		}
+
+		// The competition's steps, and what to do next. After the check
+		// above, as its voting button goes to the steps card below.
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		echo ( new Progress_Guide( $this->competitions, $this->workflow ) )->render_for_voting_controls( $active_competition, $images );
 
 		$active_settings = Competition_Settings::parse( $active_competition->settings );
 

@@ -16,6 +16,7 @@ require_once __DIR__ . '/class-admin-controller-test-case.php';
 use PhotoCompetitionManager\Admin\Admin_Screen;
 use PhotoCompetitionManager\Admin\Progress_Guide;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 
@@ -170,5 +171,71 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 		}
 
 		$this->assertNotSame( '', $this->line_text( $this->notices_on( 'photo-competition-manager-members' ) ) );
+	}
+
+	public function test_the_line_sends_the_admin_to_competitions_for_upload_emails_rather_than_sending_them(): void {
+		$this->create_competition( 'Spring Open' );
+
+		$html = $this->notices_on( 'photo-competition-manager-members' );
+
+		$this->assertStringContainsString( 'step 2 of 7: Upload emails', $this->line_text( $html ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@href, "send_emails")]' ), 'One click on a banner mustn\'t email every entrant.' );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@class, "button") and contains(@href, "page=photo-competition-manager") and not(contains(@href, "page=photo-competition-manager-"))]' ) );
+	}
+
+	public function test_the_line_has_no_button_on_the_page_that_does_the_step(): void {
+		$this->create_competition( 'Spring Open' );
+
+		$html = $this->notices_on( 'photo-competition-manager' );
+
+		$this->assertStringContainsString( 'step 2 of 7: Upload emails', $this->line_text( $html ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@class, "button")]' ) );
+	}
+
+	public function test_a_competition_that_leaves_unpaid_entrants_out_is_sent_to_finalise_before_voting(): void {
+		$id = $this->create_competition( 'Spring Open' );
+		$this->competitions->update(
+			$id,
+			array(
+				'entry_mode' => 'selected',
+				'entry_fee'  => '€10',
+			)
+		);
+		( new Competition_Entry() )->set_leave_out_unpaid( $this->competitions->find( $id ), true );
+		( new Competition_Workflow() )->close_uploads( $id );
+
+		$html = $this->notices_on( 'photo-competition-manager-members' );
+
+		$this->assertStringContainsString( 'Spring Open, step 4 of 7: Finalise', $this->line_text( $html ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@href, "page=photo-competition-manager-finalise")]' ) );
+
+		$row = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
+		$this->assertStringNotContainsString( 'Only needed if', wp_strip_all_tags( $row ), 'Finalising is needed here, not optional.' );
+	}
+
+	public function test_upload_emails_done_by_closing_uploads_does_not_say_not_sent_yet(): void {
+		$id = $this->create_competition( 'Spring Open' );
+		( new Competition_Workflow() )->close_uploads( $id );
+
+		$row = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
+
+		$this->assertStringNotContainsString( 'Not sent yet', wp_strip_all_tags( $row ) );
+	}
+
+	public function test_with_none_open_a_hidden_guide_can_still_be_shown_again(): void {
+		$this->set_query( array( 'show' => '0' ) );
+		$this->set_query_nonce( Progress_Guide::ACTION );
+		$this->capture_redirect(
+			function () {
+				( new Progress_Guide( $this->competitions ) )->handle_toggle();
+			}
+		);
+		$this->reset_request();
+
+		$guide = new Progress_Guide( $this->competitions );
+		$this->assertSame( 1, $this->count_matching( $guide->render_without_open_competition(), '//a[contains(@href, "show=1")]' ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( '', $guide->render_without_open_competition(), 'Nothing to show for an admin who didn\'t hide it.' );
 	}
 }

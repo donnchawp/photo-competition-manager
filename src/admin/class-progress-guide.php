@@ -118,7 +118,13 @@ class Progress_Guide {
 			$this->names()[ $current ]
 		);
 
-		echo $this->render_line( $line, $this->button( $current, $competition, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		$button = $this->button( $current, $competition, false );
+		// No button to the page the admin is already on.
+		if ( $button && $page === $this->page_of( $button['url'] ) ) {
+			$button = null;
+		}
+
+		echo $this->render_line( $line, $button ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 	}
 
 	/**
@@ -179,6 +185,21 @@ class Progress_Guide {
 	}
 
 	/**
+	 * What Voting Controls shows of the guide when no competition is open: a
+	 * Show link for an admin who hid it, since the plugin's other pages then
+	 * show nothing, or nothing.
+	 *
+	 * @return string
+	 */
+	public function render_without_open_competition(): string {
+		if ( ! $this->is_hidden() ) {
+			return '';
+		}
+
+		return $this->render_line( __( 'The competition steps are hidden.', 'photo-competition-manager' ), null, true );
+	}
+
+	/**
 	 * Hide or show the guide for the current admin, then go back.
 	 *
 	 * @return void
@@ -229,6 +250,18 @@ class Progress_Guide {
 			),
 			self::ACTION
 		);
+	}
+
+	/**
+	 * The plugin page a link goes to.
+	 *
+	 * @param string $url Link.
+	 * @return string The page's slug, or '' for none.
+	 */
+	private function page_of( string $url ): string {
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $args );
+
+		return isset( $args['page'] ) ? (string) $args['page'] : '';
 	}
 
 	/**
@@ -331,9 +364,13 @@ class Progress_Guide {
 
 			case 'upload_emails':
 				$sent_at = $facts['upload_emails_sent_at'];
-				return $sent_at
+				if ( $sent_at ) {
 					/* translators: %s: date */
-					? sprintf( __( 'Sent %s', 'photo-competition-manager' ), format_site_date( $sent_at ) )
+					return sprintf( __( 'Sent %s', 'photo-competition-manager' ), format_site_date( $sent_at ) );
+				}
+				// Done without sending them: uploads closed first.
+				return Competition_Progress::DONE === $state
+					? __( 'Uploads closed', 'photo-competition-manager' )
 					: __( 'Not sent yet', 'photo-competition-manager' );
 
 			case 'close_uploads':
@@ -349,6 +386,9 @@ class Progress_Guide {
 			case 'finalise':
 				if ( Competition_Progress::DONE === $state ) {
 					return __( 'Finalised', 'photo-competition-manager' );
+				}
+				if ( $facts['finalise_required'] ) {
+					return __( 'Needed: this competition leaves unpaid entrants out of judging.', 'photo-competition-manager' );
 				}
 				return Competition_Progress::SKIPPED === $state
 					? __( 'Skipped', 'photo-competition-manager' )
@@ -390,6 +430,9 @@ class Progress_Guide {
 			case 'close_uploads':
 				return __( 'Close uploads when the upload deadline passes. Nobody can add or change images after that, and voting can start.', 'photo-competition-manager' );
 
+			case 'finalise':
+				return __( 'Finalise entries. This competition leaves unpaid entrants out of judging, so voting can\'t start until its entries are finalised.', 'photo-competition-manager' );
+
 			case 'voting':
 				if ( Live_Judging::enabled( $competition ) ) {
 					return __( 'Live judging. In the steps below, open voting and show each image while the judges score it. Close Voting ends it.', 'photo-competition-manager' );
@@ -413,9 +456,9 @@ class Progress_Guide {
 	/**
 	 * The current step's button.
 	 *
-	 * On Voting Controls it does the step. Elsewhere it goes to the page that
-	 * does it, except for upload emails, whose button sends them as the
-	 * Competitions page's link does.
+	 * On Voting Controls it does the step, or goes to the page that does it.
+	 * Elsewhere it goes to the page that does it: a button on every page
+	 * mustn't email every entrant in one click.
 	 *
 	 * @param string $step            The current step.
 	 * @param object $competition     Competition row.
@@ -428,9 +471,20 @@ class Progress_Guide {
 
 		switch ( $step ) {
 			case 'upload_emails':
+				return $voting_controls
+					? array(
+						'label' => __( 'Send Upload Emails', 'photo-competition-manager' ),
+						'url'   => $this->action_url( 'photo-competition-manager', 'send_emails', $id ),
+					)
+					: array(
+						'label' => __( 'Go to Competitions', 'photo-competition-manager' ),
+						'url'   => admin_url( 'admin.php?page=photo-competition-manager' ),
+					);
+
+			case 'finalise':
 				return array(
-					'label' => __( 'Send Upload Emails', 'photo-competition-manager' ),
-					'url'   => $this->action_url( 'photo-competition-manager', 'send_emails', $id ),
+					'label' => __( 'Finalise Entries', 'photo-competition-manager' ),
+					'url'   => Finalise_Entries_Controller::url( $id ),
 				);
 
 			case 'close_uploads':

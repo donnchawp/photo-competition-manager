@@ -35,6 +35,7 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 				'upload_emails_sent_at' => null,
 				'uploads_closed'        => false,
 				'finalised'             => false,
+				'finalise_required'     => false,
 				'voting_started'        => false,
 				'categories'            => 2,
 				'categories_done'       => 0,
@@ -79,6 +80,21 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'optional', $states['finalise'] );
 		$this->assertSame( 'current', $states['voting'] );
+	}
+
+	public function test_finalise_is_a_required_step_when_the_competition_leaves_unpaid_entrants_out(): void {
+		// Voting can't start until entries are finalised then.
+		$states = Competition_Progress::states(
+			$this->facts(
+				array(
+					'uploads_closed'    => true,
+					'finalise_required' => true,
+				)
+			)
+		);
+
+		$this->assertSame( 'current', $states['finalise'] );
+		$this->assertSame( 'todo', $states['voting'] );
 	}
 
 	public function test_finalise_is_skipped_once_voting_starts_without_it(): void {
