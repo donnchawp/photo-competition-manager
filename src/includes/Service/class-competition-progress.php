@@ -59,7 +59,8 @@ class Competition_Progress {
 		$with_entries    = $this->workflow->categories_with_entries( $competition, $entries );
 		$categories_done = 0;
 		foreach ( array_keys( $with_entries ) as $slug ) {
-			if ( Competition_Workflow::STAGE_DONE === $this->workflow->stage( $competition, (string) $slug ) ) {
+			// Closed voting is enough: results can be published without critiques.
+			if ( $this->workflow->has_voting_closed( $competition, (string) $slug ) ) {
 				++$categories_done;
 			}
 		}

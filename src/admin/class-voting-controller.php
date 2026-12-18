@@ -649,6 +649,11 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_unpaid_notice( $active_competition, $images );
 
+		if ( $this->workflow->is_finalised( $active_competition ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_template( 'admin/voting/run-order-link.php', array( 'url' => Finalise_Entries_Controller::url( (int) $active_competition->id ) ) );
+		}
+
 		// The Results and Top 3 buttons carry the share link, so they work
 		// while the club's results are private. It shows results before
 		// they're published too, so the admin can check them first.

@@ -1456,41 +1456,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * The Send Upload Emails row link records when it was used, so the
-	 * progress guide counts upload emails as sent (#432).
-	 */
-	public function test_send_emails_records_when_upload_emails_were_sent(): void {
-		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => 'https://example.com/upload/' ) ) ) );
-		$id = $this->create_competition( 'Open Comp', 'open-comp' );
-		( new Members_Repository() )->create(
-			array(
-				'name'   => 'Member One',
-				'email'  => 'member-one@example.com',
-				'grade'  => 'beginner',
-				'active' => 1,
-			)
-		);
-		$workflow = new Competition_Workflow();
-		$this->assertNull( $workflow->upload_emails_sent_at( ( new Competitions_Repository() )->find( $id ) ) );
-
-		$this->set_query(
-			array(
-				'action'      => 'send_emails',
-				'competition' => $id,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_send_emails_' . $id );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertNotNull( $workflow->upload_emails_sent_at( ( new Competitions_Repository() )->find( $id ) ) );
-	}
-
-	/**
 	 * Sending reminder emails on a closed competition surfaces the not-open error.
 	 */
 	public function test_send_emails_competition_not_open(): void {

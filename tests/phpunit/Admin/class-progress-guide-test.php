@@ -18,6 +18,8 @@ use PhotoCompetitionManager\Admin\Progress_Guide;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Service\Upload_Link_Service;
+use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 
 use function PhotoCompetitionManager\Support\utc_time;
@@ -95,7 +97,7 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 
 	public function test_another_plugin_page_shows_the_current_step_and_links_to_the_page_that_does_it(): void {
 		$id = $this->create_competition( 'Spring Open' );
-		( new Competition_Workflow() )->record_upload_emails_sent( $id );
+		( new Upload_Link_Service() )->record_sent( $id, Member_Fixtures::insert_with_grade( 'Ann Entrant', 'ann@example.com', 'beginner' ) );
 
 		$html = $this->notices_on( 'photo-competition-manager-members' );
 

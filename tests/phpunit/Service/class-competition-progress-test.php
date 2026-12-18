@@ -220,4 +220,27 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 		$this->assertSame( 2, $facts['entrants'] );
 		$this->assertSame( 'done', Competition_Progress::states( $facts )['voting'] );
 	}
+
+	/**
+	 * Publishing results needs voting closed, not the critique shown, so a
+	 * club that skips critiques must still get past the voting step.
+	 */
+	public function test_a_category_counts_as_done_once_its_voting_has_closed_without_a_critique(): void {
+		$competitions = new Competitions_Repository();
+		$id           = (int) $competitions->create(
+			array(
+				'type_id'    => Type_Fixtures::id(),
+				'title'      => 'Progress',
+				'slug'       => 'progress',
+				'open_date'  => utc_time( -DAY_IN_SECONDS ),
+				'close_date' => utc_time( DAY_IN_SECONDS ),
+			)
+		);
+		Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array() );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_CRITIQUE );
+
+		$facts = ( new Competition_Progress() )->facts( $competitions->find( $id ) );
+
+		$this->assertSame( 'done', Competition_Progress::states( $facts )['voting'] );
+	}
 }

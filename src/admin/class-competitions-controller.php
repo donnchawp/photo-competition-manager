@@ -489,8 +489,6 @@ class Competitions_Controller {
 					$this->redirect_with_settings_errors( $this->dashboard_url() );
 				}
 
-				$this->workflow->record_upload_emails_sent( $competition_id );
-
 				wp_safe_redirect( add_query_arg( 'job_id', $job_id, $this->dashboard_url() ) );
 				exit;
 			}

@@ -12,6 +12,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
+use PhotoCompetitionManager\Admin\Progress_Guide;
 use PhotoCompetitionManager\Admin\Voting_Controller;
 use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -1326,5 +1327,33 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'Missing pages', $html );
+	}
+
+	/**
+	 * Once entries are finalised, Voting Controls still links to the run
+	 * order the club sorts prints by, with the steps guide shown or hidden (#432).
+	 */
+	public function test_render_links_the_run_order_once_entries_are_finalised(): void {
+		$comp_id = $this->seed_competition(
+			array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+				),
+			)
+		);
+		Entry_Fixtures::insert_scored_entry( $comp_id, 'colour', 'Ada', 'beginner', array() );
+		$workflow = new Competition_Workflow( $this->competitions );
+		$this->assertTrue( $workflow->close_uploads( $comp_id ) );
+		$this->assertTrue( $workflow->finalise_entries( $comp_id ) );
+		$run_order = '//a[contains(@href, "page=photo-competition-manager-finalise")][normalize-space(.)="Run order"]';
+
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), $run_order ) );
+
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin );
+		update_user_meta( $admin, Progress_Guide::HIDDEN_META, '1' );
+
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), $run_order ) );
 	}
 }

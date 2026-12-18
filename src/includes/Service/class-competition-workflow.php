@@ -15,6 +15,7 @@ use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -1389,7 +1390,7 @@ class Competition_Workflow {
 
 	/**
 	 * When upload emails last went out: automatically as uploads opened, or
-	 * from the Send Upload Emails link, whichever was later. In UTC.
+	 * any upload link emailed since, by any route. In UTC.
 	 *
 	 * @since 0.8.0
 	 *
@@ -1397,7 +1398,7 @@ class Competition_Workflow {
 	 * @return string|null Null when they never have.
 	 */
 	public function upload_emails_sent_at( object $competition ): ?string {
-		$times = array_filter( array( $this->upload_links_sent_on_open_at( $competition ), $this->state( $competition )['upload_emails_sent'] ) );
+		$times = array_filter( array( $this->upload_links_sent_on_open_at( $competition ), ( new Upload_Token_Repository() )->last_sent_at( (int) $competition->id ) ) );
 
 		return $times ? max( $times ) : null;
 	}
@@ -1423,25 +1424,6 @@ class Competition_Workflow {
 		}
 
 		return $with;
-	}
-
-	/**
-	 * Record that an admin sent upload emails with the Send Upload Emails link.
-	 *
-	 * @since 0.8.0
-	 *
-	 * @param int $competition_id Competition ID.
-	 * @return true|WP_Error
-	 */
-	public function record_upload_emails_sent( int $competition_id ) {
-		return $this->transition(
-			$competition_id,
-			fn() => true,
-			function ( array $state ) {
-				$state['upload_emails_sent'] = utc_time();
-				return $state;
-			}
-		);
 	}
 
 	/**
@@ -1929,7 +1911,7 @@ class Competition_Workflow {
 	 * Read the stored workflow, filling in a new competition's empty state.
 	 *
 	 * @param object $competition Competition row.
-	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, upload_links_sent_on_open: string|null, upload_emails_sent: string|null, announced: array{at: string, job_id: string, count: int, earlier: array<int, array{at: string, count: int}>}|null, finalised: bool, run: array<string, array<int, int>>, left_out: int[], awards: array<int, string>, awards_locked: bool, awards_grades: array<int, string>, awards_undo: array{category: string, grade: string, awards: array<int, string|null>}|null}
+	 * @return array{uploads_closed: bool, results_published: bool, stages: array<string, string>, links_sent: array<string, string>, upload_links_sent_on_open: string|null, announced: array{at: string, job_id: string, count: int, earlier: array<int, array{at: string, count: int}>}|null, finalised: bool, run: array<string, array<int, int>>, left_out: int[], awards: array<int, string>, awards_locked: bool, awards_grades: array<int, string>, awards_undo: array{category: string, grade: string, awards: array<int, string|null>}|null}
 	 */
 	private function state( object $competition ): array {
 		$stored = json_decode( (string) ( $competition->workflow ?? '' ), true );
@@ -1972,7 +1954,6 @@ class Competition_Workflow {
 			'stages'                    => $stages,
 			'links_sent'                => $links_sent,
 			'upload_links_sent_on_open' => is_string( $stored['upload_links_sent_on_open'] ?? null ) ? $stored['upload_links_sent_on_open'] : null,
-			'upload_emails_sent'        => is_string( $stored['upload_emails_sent'] ?? null ) ? $stored['upload_emails_sent'] : null,
 			'announced'                 => is_array( $stored['announced'] ?? null ) ? $stored['announced'] : null,
 			'finalised'                 => $finalised,
 			'run'                       => $run,
