@@ -38,11 +38,6 @@ class Progress_Guide {
 	const HIDDEN_META = 'photo_comp_progress_guide_hidden';
 
 	/**
-	 * The Voting Controls page, which shows the row of steps instead of the line.
-	 */
-	const VOTING_PAGE = 'photo-competition-manager-voting';
-
-	/**
 	 * Competitions repository.
 	 *
 	 * @var Competitions_Repository
@@ -73,8 +68,37 @@ class Progress_Guide {
 	 * @return void
 	 */
 	public function register(): void {
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_styles' ) );
 		add_action( 'admin_notices', array( $this, 'render_notice' ) );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle_toggle' ) );
+	}
+
+	/**
+	 * Load the guide's styles on the plugin's pages, where it shows.
+	 *
+	 * @return void
+	 */
+	public function enqueue_styles(): void {
+		if ( ! str_starts_with( self::page(), 'photo-competition-manager' ) ) {
+			return;
+		}
+
+		wp_enqueue_style(
+			'photo-competition-manager-admin-progress',
+			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-progress.css',
+			array(),
+			PHOTO_COMPETITION_MANAGER_VERSION
+		);
+	}
+
+	/**
+	 * The plugin page showing, from the request.
+	 *
+	 * @return string The page's slug, or '' when there's none.
+	 */
+	private static function page(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which page is showing.
+		return isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 	}
 
 	/**
@@ -83,10 +107,9 @@ class Progress_Guide {
 	 * @return void
 	 */
 	public function render_notice(): void {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which page is showing.
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		$page = self::page();
 
-		if ( ! str_starts_with( $page, 'photo-competition-manager' ) || self::VOTING_PAGE === $page ) {
+		if ( ! str_starts_with( $page, 'photo-competition-manager' ) || Voting_Controller::PAGE === $page ) {
 			return;
 		}
 
@@ -109,14 +132,7 @@ class Progress_Guide {
 		$competition = $open[0];
 		$current     = $this->progress( $competition )['current'];
 
-		$line = sprintf(
-			/* translators: 1: competition title, 2: step number, 3: number of steps, 4: step name */
-			__( '%1$s, step %2$d of %3$d: %4$s', 'photo-competition-manager' ),
-			( new Competition_Labels() )->title_for_everyone( $competition ),
-			Competition_Progress::number( $current ),
-			count( Competition_Progress::STEPS ),
-			$this->names()[ $current ]
-		);
+		$line = $this->step_label( $current, ( new Competition_Labels() )->title_for_everyone( $competition ) );
 
 		$button = $this->button( $current, $competition, false );
 		// No button to the page the admin is already on.
@@ -143,17 +159,7 @@ class Progress_Guide {
 		$button   = $this->button( $current, $competition, true );
 
 		if ( $this->is_hidden() ) {
-			return $this->render_line(
-				sprintf(
-					/* translators: 1: step number, 2: number of steps, 3: step name */
-					__( 'Step %1$d of %2$d: %3$s', 'photo-competition-manager' ),
-					Competition_Progress::number( $current ),
-					count( Competition_Progress::STEPS ),
-					$names[ $current ]
-				),
-				$button,
-				true
-			);
+			return $this->render_line( $this->step_label( $current ), $button, true );
 		}
 
 		$steps = array();
@@ -220,7 +226,7 @@ class Progress_Guide {
 			update_user_meta( get_current_user_id(), self::HIDDEN_META, 1 );
 		}
 
-		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=' . self::VOTING_PAGE ) );
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=' . Voting_Controller::PAGE ) );
 		exit;
 	}
 
@@ -326,6 +332,26 @@ class Progress_Guide {
 			'states'  => $states,
 			'current' => Competition_Progress::current( $states ),
 		);
+	}
+
+	/**
+	 * Where the competition is, as one line: "Step 3 of 7: Close uploads",
+	 * after the competition's title when there is one.
+	 *
+	 * @param string      $step  The current step.
+	 * @param string|null $title The competition's title, or null to leave it out.
+	 * @return string
+	 */
+	private function step_label( string $step, ?string $title = null ): string {
+		$number = Competition_Progress::number( $step );
+		$count  = count( Competition_Progress::STEPS );
+		$name   = $this->names()[ $step ];
+
+		return null === $title
+			/* translators: 1: step number, 2: number of steps, 3: step name */
+			? sprintf( __( 'Step %1$d of %2$d: %3$s', 'photo-competition-manager' ), $number, $count, $name )
+			/* translators: 1: competition title, 2: step number, 3: number of steps, 4: step name */
+			: sprintf( __( '%1$s, step %2$d of %3$d: %4$s', 'photo-competition-manager' ), $title, $number, $count, $name );
 	}
 
 	/**
@@ -467,7 +493,7 @@ class Progress_Guide {
 	 */
 	private function button( string $step, object $competition, bool $voting_controls ): ?array {
 		$id          = (int) $competition->id;
-		$voting_page = admin_url( 'admin.php?page=' . self::VOTING_PAGE );
+		$voting_page = admin_url( 'admin.php?page=' . Voting_Controller::PAGE );
 
 		switch ( $step ) {
 			case 'upload_emails':
@@ -513,7 +539,7 @@ class Progress_Guide {
 				return $voting_controls
 					? array(
 						'label' => __( 'Publish Results', 'photo-competition-manager' ),
-						'url'   => $this->action_url( self::VOTING_PAGE, 'show_results', $id ),
+						'url'   => $this->action_url( Voting_Controller::PAGE, 'show_results', $id ),
 					)
 					: array(
 						'label' => __( 'Go to Results', 'photo-competition-manager' ),

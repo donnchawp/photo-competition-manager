@@ -43,6 +43,11 @@ class Voting_Controller {
 	use Form_Rendering;
 
 	/**
+	 * The page's slug.
+	 */
+	const PAGE = 'photo-competition-manager-voting';
+
+	/**
 	 * The number the workflow steps know each voting stage by. The page counts
 	 * only the steps it lists, so it can show a lower one.
 	 */
@@ -591,12 +596,13 @@ class Voting_Controller {
 
 		// Act on the same competition as the public voting and upload pages.
 		$active_competition = $this->competitions->find_current_active();
+		$guide              = new Progress_Guide( $this->competitions, $this->workflow );
 
 		if ( ! $active_competition ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_template( 'admin/voting/notice-no-open-competitions.php' );
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			echo ( new Progress_Guide( $this->competitions, $this->workflow ) )->render_without_open_competition();
+			echo $guide->render_without_open_competition();
 			return;
 		}
 
@@ -620,7 +626,7 @@ class Voting_Controller {
 		// The competition's steps, and what to do next. After the check
 		// above, as its voting button goes to the steps card below.
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo ( new Progress_Guide( $this->competitions, $this->workflow ) )->render_for_voting_controls( $active_competition, $images );
+		echo $guide->render_for_voting_controls( $active_competition, $images );
 
 		$active_settings = Competition_Settings::parse( $active_competition->settings );
 

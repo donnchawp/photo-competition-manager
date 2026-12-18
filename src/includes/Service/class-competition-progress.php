@@ -89,11 +89,6 @@ class Competition_Progress {
 	 * is a step like the others. Close is never done: a closed competition
 	 * has left the guide. So one step is always current.
 	 *
-	 * The facts are upload_emails_sent_at (when, or null), uploads_closed,
-	 * finalised, finalise_required, voting_started and results_published (bools), categories (how many
-	 * categories have entries) and categories_done (how many of those have
-	 * finished voting).
-	 *
 	 * @param array<string, bool|int|string|null> $facts What has happened, as facts() gives it.
 	 * @return array<string, string> Step => state, in order.
 	 */

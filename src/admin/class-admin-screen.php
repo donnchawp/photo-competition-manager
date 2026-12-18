@@ -279,7 +279,7 @@ class Admin_Screen {
 			__( 'Voting Controls', 'photo-competition-manager' ),
 			__( 'Voting Controls', 'photo-competition-manager' ),
 			'manage_photo_competitions',
-			'photo-competition-manager-voting',
+			Voting_Controller::PAGE,
 			array( $this->voting_controller, 'render' )
 		);
 
