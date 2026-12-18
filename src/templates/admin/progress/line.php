@@ -13,10 +13,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
-echo '<div class="notice notice-info photo-comp-progress-line"><p>';
+// Inline layout: the plugin's stylesheets don't load on every page this shows on.
+echo '<div class="notice notice-info photo-comp-progress-line"><p style="display: flex; align-items: center; gap: 8px;">';
 echo '<strong>' . esc_html( $data['line'] ) . '</strong>';
 if ( ! empty( $data['button'] ) ) {
 	echo ' <a class="button button-small" href="' . esc_url( $data['button']['url'] ) . '">' . esc_html( $data['button']['label'] ) . '</a>';
 }
-echo ' <a class="photo-comp-progress-toggle" href="' . esc_url( $data['toggle_url'] ) . '">' . esc_html( $data['toggle_text'] ) . '</a>';
+echo ' <a class="photo-comp-progress-toggle" style="margin-left: auto;" href="' . esc_url( $data['toggle_url'] ) . '">' . esc_html( $data['toggle_text'] ) . '</a>';
 echo '</p></div>';

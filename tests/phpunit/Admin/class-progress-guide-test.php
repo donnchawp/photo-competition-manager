@@ -149,7 +149,7 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( '', $this->line_text( $this->notices_on( 'photo-competition-manager-members' ) ), 'Hidden: other pages show nothing.' );
 		$folded = $guide->render_for_voting_controls( $this->competitions->find( $id ) );
 		$this->assertSame( 0, $this->count_matching( $folded, '//ol[contains(@class, "photo-comp-progress-steps")]' ), 'Hidden: Voting Controls folds the row.' );
-		$this->assertStringContainsString( 'Step 2 of 7: Upload emails', wp_strip_all_tags( $folded ) );
+		$this->assertStringContainsString( 'Step 2 of 7: Send upload emails', wp_strip_all_tags( $folded ) );
 
 		wp_set_current_user( $other );
 		$this->assertNotSame( '', $this->line_text( $this->notices_on( 'photo-competition-manager-members' ) ), 'Another admin still sees the line.' );
@@ -178,7 +178,7 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->notices_on( 'photo-competition-manager-members' );
 
-		$this->assertStringContainsString( 'step 2 of 7: Upload emails', $this->line_text( $html ) );
+		$this->assertStringContainsString( 'step 2 of 7: Send upload emails', $this->line_text( $html ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@href, "send_emails")]' ), 'One click on a banner mustn\'t email every entrant.' );
 		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@class, "button") and contains(@href, "page=photo-competition-manager") and not(contains(@href, "page=photo-competition-manager-"))]' ) );
 	}
@@ -188,7 +188,7 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->notices_on( 'photo-competition-manager' );
 
-		$this->assertStringContainsString( 'step 2 of 7: Upload emails', $this->line_text( $html ) );
+		$this->assertStringContainsString( 'step 2 of 7: Send upload emails', $this->line_text( $html ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@class, "button")]' ) );
 	}
 

@@ -336,11 +336,11 @@ class Progress_Guide {
 	private function names(): array {
 		return array(
 			'create'        => __( 'Create', 'photo-competition-manager' ),
-			'upload_emails' => __( 'Upload emails', 'photo-competition-manager' ),
+			'upload_emails' => __( 'Send upload emails', 'photo-competition-manager' ),
 			'close_uploads' => __( 'Close uploads', 'photo-competition-manager' ),
 			'finalise'      => __( 'Finalise', 'photo-competition-manager' ),
 			'voting'        => __( 'Voting', 'photo-competition-manager' ),
-			'results'       => __( 'Results', 'photo-competition-manager' ),
+			'results'       => __( 'Publish results', 'photo-competition-manager' ),
 			'close'         => __( 'Close', 'photo-competition-manager' ),
 		);
 	}
