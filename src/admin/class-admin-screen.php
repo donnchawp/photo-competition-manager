@@ -132,6 +132,13 @@ class Admin_Screen {
 	private $email_job_controller;
 
 	/**
+	 * The competition progress guide.
+	 *
+	 * @var Progress_Guide
+	 */
+	private $progress_guide;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Dependencies|null $deps Optional dependencies container.
@@ -164,6 +171,7 @@ class Admin_Screen {
 		$this->logs_controller             = new Logs_Controller( $deps->logs, $deps->competitions );
 		$this->announcements_controller    = new Announcements_Controller( $deps->competitions, $deps->members, $deps->email_job_manager );
 		$this->email_job_controller        = new Email_Job_Controller( $deps->email_job_manager, $deps->competitions );
+		$this->progress_guide              = new Progress_Guide( $deps->competitions );
 	}
 
 	/**
@@ -192,6 +200,9 @@ class Admin_Screen {
 		$this->logs_controller->register();
 		$this->announcements_controller->register();
 		$this->email_job_controller->register();
+
+		// The guide's line shows on every plugin page, from this one hook.
+		$this->progress_guide->register();
 	}
 
 	/**
@@ -268,7 +279,7 @@ class Admin_Screen {
 			__( 'Voting Controls', 'photo-competition-manager' ),
 			__( 'Voting Controls', 'photo-competition-manager' ),
 			'manage_photo_competitions',
-			'photo-competition-manager-voting',
+			Voting_Controller::PAGE,
 			array( $this->voting_controller, 'render' )
 		);
 

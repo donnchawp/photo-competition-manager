@@ -43,6 +43,9 @@ class Uninstaller {
 		wp_unschedule_hook( 'photo_competition_daily_cron' );
 		wp_unschedule_hook( 'photo_comp_send_upload_links_on_open' );
 		wp_unschedule_hook( 'photo_comp_send_email_job' );
+
+		// Each admin's choice to hide the progress guide.
+		delete_metadata( 'user', 0, 'photo_comp_progress_guide_hidden', '', true );
 	}
 
 	/**

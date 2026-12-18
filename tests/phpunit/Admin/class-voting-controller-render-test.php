@@ -12,6 +12,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
+use PhotoCompetitionManager\Admin\Progress_Guide;
 use PhotoCompetitionManager\Admin\Voting_Controller;
 use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -145,7 +146,9 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-category-tabs")]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="photo-comp-finalise-link"]/a[contains(@href, "competition=' . $comp_id . '")]' ) );
+		// The competition's steps still show, with what to do next.
+		$this->assertSame( 1, $this->count_matching( $html, '//ol[contains(@class, "photo-comp-progress-steps")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="photo-comp-progress-next"]//a[contains(@href, "competition=' . $comp_id . '")]' ) );
 	}
 
 	public function test_render_happy_path(): void {
@@ -1154,7 +1157,8 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/Ann<\/td>\s*<td>Scored</', $html );
 		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Draft: 1 of 1 scored</', $html );
 		$this->assertMatchesRegularExpression( '/Cat<\/td>\s*<td>Draft: 0 of 1 scored</', $html );
-		$this->assertStringNotContainsString( '>7<', $html );
+		// The progress guide numbers its seventh step 7; that isn't a score.
+		$this->assertStringNotContainsString( '>7<', preg_replace( '#<ol class="photo-comp-progress-steps">.*?</ol>#s', '', $html ) );
 	}
 
 	/**
@@ -1323,5 +1327,33 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'Missing pages', $html );
+	}
+
+	/**
+	 * Once entries are finalised, Voting Controls still links to the run
+	 * order the club sorts prints by, with the steps guide shown or hidden (#432).
+	 */
+	public function test_render_links_the_run_order_once_entries_are_finalised(): void {
+		$comp_id = $this->seed_competition(
+			array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+				),
+			)
+		);
+		Entry_Fixtures::insert_scored_entry( $comp_id, 'colour', 'Ada', 'beginner', array() );
+		$workflow = new Competition_Workflow( $this->competitions );
+		$this->assertTrue( $workflow->close_uploads( $comp_id ) );
+		$this->assertTrue( $workflow->finalise_entries( $comp_id ) );
+		$run_order = '//a[contains(@href, "page=photo-competition-manager-finalise")][normalize-space(.)="Run order"]';
+
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), $run_order ) );
+
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin );
+		update_user_meta( $admin, Progress_Guide::HIDDEN_META, '1' );
+
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), $run_order ) );
 	}
 }

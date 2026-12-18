@@ -43,6 +43,11 @@ class Voting_Controller {
 	use Form_Rendering;
 
 	/**
+	 * The page's slug.
+	 */
+	const PAGE = 'photo-competition-manager-voting';
+
+	/**
 	 * The number the workflow steps know each voting stage by. The page counts
 	 * only the steps it lists, so it can show a lower one.
 	 */
@@ -591,10 +596,13 @@ class Voting_Controller {
 
 		// Act on the same competition as the public voting and upload pages.
 		$active_competition = $this->competitions->find_current_active();
+		$guide              = new Progress_Guide( $this->competitions, $this->workflow );
 
 		if ( ! $active_competition ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_template( 'admin/voting/notice-no-open-competitions.php' );
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $guide->render_without_open_competition();
 			return;
 		}
 
@@ -614,6 +622,11 @@ class Voting_Controller {
 			echo $this->render_template( 'admin/voting/notice-members-without-grades.php', $notice_data );
 			return; // Stop rendering the rest of the page.
 		}
+
+		// The competition's steps, and what to do next. After the check
+		// above, as its voting button goes to the steps card below.
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		echo $guide->render_for_voting_controls( $active_competition, $images );
 
 		$active_settings = Competition_Settings::parse( $active_competition->settings );
 
@@ -636,14 +649,10 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_unpaid_notice( $active_competition, $images );
 
-		$finalise_link = $this->render_template(
-			'admin/voting/finalise-link.php',
-			array(
-				'url'       => Finalise_Entries_Controller::url( (int) $active_competition->id ),
-				'finalised' => $this->workflow->is_finalised( $active_competition ),
-			)
-		);
-		echo $finalise_link; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		if ( $this->workflow->is_finalised( $active_competition ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_template( 'admin/voting/run-order-link.php', array( 'url' => Finalise_Entries_Controller::url( (int) $active_competition->id ) ) );
+		}
 
 		// The Results and Top 3 buttons carry the share link, so they work
 		// while the club's results are private. It shows results before
@@ -667,18 +676,17 @@ class Voting_Controller {
 		$voting_open_globally = null !== $voting_competition;
 
 		// Build list of the competition's categories with images.
-		$image_counts   = array_count_values( wp_list_pluck( $images, 'category' ) );
+		$with_entries   = $this->workflow->categories_with_entries( $active_competition, $images );
 		$all_categories = array();
 		foreach ( Competition_Settings::get_categories( $active_settings ) as $cat ) {
-			$cat_slug    = $cat['slug'] ?? '';
-			$image_count = $image_counts[ $cat_slug ] ?? 0;
+			$cat_slug = (string) ( $cat['slug'] ?? '' );
 
-			if ( $image_count > 0 ) {
+			if ( isset( $with_entries[ $cat_slug ] ) ) {
 				$all_categories[] = array(
 					'competition' => $active_competition,
 					'settings'    => $active_settings,
 					'category'    => $cat,
-					'image_count' => $image_count,
+					'image_count' => $with_entries[ $cat_slug ],
 					'key'         => $active_competition->id . '_' . $cat_slug,
 				);
 			}
