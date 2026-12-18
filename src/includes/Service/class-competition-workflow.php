@@ -1397,10 +1397,32 @@ class Competition_Workflow {
 	 * @return string|null Null when they never have.
 	 */
 	public function upload_emails_sent_at( object $competition ): ?string {
-		$state = $this->state( $competition );
-		$times = array_filter( array( $state['upload_links_sent_on_open'], $state['upload_emails_sent'] ) );
+		$times = array_filter( array( $this->upload_links_sent_on_open_at( $competition ), $this->state( $competition )['upload_emails_sent'] ) );
 
 		return $times ? max( $times ) : null;
+	}
+
+	/**
+	 * The competition's categories that have entries to vote on, in the
+	 * order the competition lists them, with how many entries each has.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param array<int, object> $entries     Its entries, from judged_entries().
+	 * @return array<string, int> Category slug => number of entries.
+	 */
+	public function categories_with_entries( object $competition, array $entries ): array {
+		$counts = array_count_values( wp_list_pluck( $entries, 'category' ) );
+		$with   = array();
+		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
+			$slug = (string) ( $category['slug'] ?? '' );
+			if ( ! empty( $counts[ $slug ] ) ) {
+				$with[ $slug ] = $counts[ $slug ];
+			}
+		}
+
+		return $with;
 	}
 
 	/**

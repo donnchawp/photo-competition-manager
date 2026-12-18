@@ -9,8 +9,6 @@ namespace PhotoCompetitionManager\Service;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
-use PhotoCompetitionManager\Support\Competition_Settings;
-
 /**
  * Work out a competition's steps, from creating it to closing it, for the
  * guide at the top of the admin screens.
@@ -49,36 +47,32 @@ class Competition_Progress {
 	/**
 	 * What has happened to a competition, for states(), with its entry counts.
 	 *
-	 * @param object $competition Competition row.
-	 * @return array{upload_emails_sent: bool, uploads_closed: bool, finalised: bool, voting_started: bool, categories: int, categories_done: int, results_published: bool, entries: int, entrants: int}
+	 * @param object                  $competition Competition row.
+	 * @param array<int, object>|null $entries     Its entries, from Competition_Workflow::judged_entries(),
+	 *                                             when the caller has them already.
+	 * @return array{upload_emails_sent_at: string|null, uploads_closed: bool, finalised: bool, voting_started: bool, categories: int, categories_done: int, results_published: bool, entries: int, entrants: int}
 	 *         entries and entrants count the entries to be judged and the members who made them.
 	 */
-	public function facts( object $competition ): array {
-		$entries         = $this->workflow->judged_entries( $competition );
-		$with_entries    = array_count_values( wp_list_pluck( $entries, 'category' ) );
-		$categories      = 0;
+	public function facts( object $competition, ?array $entries = null ): array {
+		$entries         = $entries ?? $this->workflow->judged_entries( $competition );
+		$with_entries    = $this->workflow->categories_with_entries( $competition, $entries );
 		$categories_done = 0;
-		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
-			$slug = (string) ( $category['slug'] ?? '' );
-			if ( empty( $with_entries[ $slug ] ) ) {
-				continue;
-			}
-			++$categories;
-			if ( Competition_Workflow::STAGE_DONE === $this->workflow->stage( $competition, $slug ) ) {
+		foreach ( array_keys( $with_entries ) as $slug ) {
+			if ( Competition_Workflow::STAGE_DONE === $this->workflow->stage( $competition, (string) $slug ) ) {
 				++$categories_done;
 			}
 		}
 
 		return array(
-			'upload_emails_sent' => null !== $this->workflow->upload_emails_sent_at( $competition ),
-			'uploads_closed'     => $this->workflow->uploads_closed( $competition ),
-			'finalised'          => $this->workflow->is_finalised( $competition ),
-			'voting_started'     => $this->workflow->has_any_voting_started( $competition ),
-			'categories'         => $categories,
-			'categories_done'    => $categories_done,
-			'results_published'  => $this->workflow->results_published( $competition ),
-			'entries'            => count( $entries ),
-			'entrants'           => count( array_unique( array_map( 'intval', wp_list_pluck( $entries, 'member_id' ) ) ) ),
+			'upload_emails_sent_at' => $this->workflow->upload_emails_sent_at( $competition ),
+			'uploads_closed'        => $this->workflow->uploads_closed( $competition ),
+			'finalised'             => $this->workflow->is_finalised( $competition ),
+			'voting_started'        => $this->workflow->has_any_voting_started( $competition ),
+			'categories'            => count( $with_entries ),
+			'categories_done'       => $categories_done,
+			'results_published'     => $this->workflow->results_published( $competition ),
+			'entries'               => count( $entries ),
+			'entrants'              => count( array_unique( array_map( 'intval', wp_list_pluck( $entries, 'member_id' ) ) ) ),
 		);
 	}
 
@@ -90,18 +84,18 @@ class Competition_Progress {
 	 * it. Close is never done: a closed competition has left the guide. So
 	 * one step is always current.
 	 *
-	 * The facts are upload_emails_sent, uploads_closed, finalised,
-	 * voting_started and results_published (bools), categories (how many
+	 * The facts are upload_emails_sent_at (when, or null), uploads_closed,
+	 * finalised, voting_started and results_published (bools), categories (how many
 	 * categories have entries) and categories_done (how many of those have
 	 * finished voting).
 	 *
-	 * @param array<string, bool|int> $facts What has happened, as facts() gives it.
+	 * @param array<string, bool|int|string|null> $facts What has happened, as facts() gives it.
 	 * @return array<string, string> Step => state, in order.
 	 */
 	public static function states( array $facts ): array {
 		$done = array(
 			'create'        => true,
-			'upload_emails' => $facts['upload_emails_sent'] || $facts['uploads_closed'],
+			'upload_emails' => null !== $facts['upload_emails_sent_at'] || $facts['uploads_closed'],
 			'close_uploads' => $facts['uploads_closed'],
 			'voting'        => $facts['categories'] > 0 && $facts['categories_done'] >= $facts['categories'],
 			'results'       => $facts['results_published'],

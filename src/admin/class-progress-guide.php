@@ -18,7 +18,6 @@ use PhotoCompetitionManager\Service\Live_Judging;
 
 use function PhotoCompetitionManager\Support\format_site_date;
 use function PhotoCompetitionManager\Support\render_template;
-use function PhotoCompetitionManager\Support\utc_time;
 
 /**
  * Show the open competition's steps, and what to do next: as a row of steps
@@ -60,11 +59,12 @@ class Progress_Guide {
 	/**
 	 * Constructor.
 	 *
-	 * @param Competitions_Repository $competitions Competitions repository.
+	 * @param Competitions_Repository   $competitions Competitions repository.
+	 * @param Competition_Workflow|null $workflow     Competition workflow, to share the caller's.
 	 */
-	public function __construct( Competitions_Repository $competitions ) {
+	public function __construct( Competitions_Repository $competitions, ?Competition_Workflow $workflow = null ) {
 		$this->competitions = $competitions;
-		$this->workflow     = new Competition_Workflow( $competitions );
+		$this->workflow     = $workflow ?? new Competition_Workflow( $competitions );
 	}
 
 	/**
@@ -94,56 +94,88 @@ class Progress_Guide {
 			return;
 		}
 
-		$competition = $this->competitions->find_current_active();
+		$open = $this->competitions->all_open();
 
-		if ( ! $competition ) {
+		if ( ! $open ) {
 			echo $this->render_next_scheduled(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			return;
 		}
 
 		// The multiple-open notice says what to do then.
-		if ( count( $this->competitions->all_open() ) > 1 ) {
+		if ( count( $open ) > 1 ) {
 			return;
 		}
 
-		$guide = $this->guide( $competition, false );
+		$competition = $open[0];
+		$current     = $this->progress( $competition )['current'];
 
-		echo render_template( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			'admin/progress/line.php',
-			array(
-				'line'        => $guide['line'],
-				'button'      => $guide['line_button'],
-				'toggle_url'  => $this->toggle_url( false ),
-				'toggle_text' => __( 'Hide', 'photo-competition-manager' ),
-			)
+		$line = sprintf(
+			/* translators: 1: competition title, 2: step number, 3: number of steps, 4: step name */
+			__( '%1$s, step %2$d of %3$d: %4$s', 'photo-competition-manager' ),
+			( new Competition_Labels() )->title_for_everyone( $competition ),
+			Competition_Progress::number( $current ),
+			count( Competition_Progress::STEPS ),
+			$this->names()[ $current ]
 		);
+
+		echo $this->render_line( $line, $this->button( $current, $competition, false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 	}
 
 	/**
 	 * The guide at the top of Voting Controls: the row of steps, or the one
 	 * line it folds into once the admin hides it.
 	 *
-	 * @param object $competition The open competition.
+	 * @param object                  $competition The open competition.
+	 * @param array<int, object>|null $entries     Its entries, from Competition_Workflow::judged_entries(),
+	 *                                             when the caller has them already.
 	 * @return string
 	 */
-	public function render_for_voting_controls( object $competition ): string {
-		$guide = $this->guide( $competition, true );
+	public function render_for_voting_controls( object $competition, ?array $entries = null ): string {
+		$progress = $this->progress( $competition, $entries );
+		$current  = $progress['current'];
+		$names    = $this->names();
+		$button   = $this->button( $current, $competition, true );
 
 		if ( $this->is_hidden() ) {
-			return render_template(
-				'admin/progress/line.php',
-				array(
-					'line'        => $guide['folded'],
-					'button'      => $guide['button'],
-					'toggle_url'  => $this->toggle_url( true ),
-					'toggle_text' => __( 'Show', 'photo-competition-manager' ),
-				)
+			return $this->render_line(
+				sprintf(
+					/* translators: 1: step number, 2: number of steps, 3: step name */
+					__( 'Step %1$d of %2$d: %3$s', 'photo-competition-manager' ),
+					Competition_Progress::number( $current ),
+					count( Competition_Progress::STEPS ),
+					$names[ $current ]
+				),
+				$button,
+				true
 			);
 		}
 
-		$guide['hide_url'] = $this->toggle_url( false );
+		$steps = array();
+		foreach ( $progress['states'] as $step => $state ) {
+			$steps[] = array(
+				'number' => Competition_Progress::number( $step ),
+				'name'   => $names[ $step ],
+				'state'  => $state,
+				'detail' => $this->detail( $step, $state, $competition, $progress['facts'] ),
+			);
+		}
 
-		return render_template( 'admin/progress/guide.php', $guide );
+		return render_template(
+			'admin/progress/guide.php',
+			array(
+				'steps'    => $steps,
+				'next'     => $this->next( $current, $competition ),
+				'button'   => $button,
+				// Finalising is worth offering beside the voting step, until voting starts.
+				'finalise' => 'voting' === $current && Competition_Progress::OPTIONAL === $progress['states']['finalise']
+					? array(
+						'label' => __( 'Finalise Entries', 'photo-competition-manager' ),
+						'url'   => Finalise_Entries_Controller::url( (int) $competition->id ),
+					)
+					: null,
+				'hide_url' => $this->toggle_url( false ),
+			)
+		);
 	}
 
 	/**
@@ -205,25 +237,19 @@ class Progress_Guide {
 	 * @return string Rendered HTML, or '' when none is scheduled.
 	 */
 	private function render_next_scheduled(): string {
-		$now = utc_time();
 		foreach ( $this->competitions->all_unclosed_by_open_date() as $competition ) {
-			if ( null === $competition->open_date || $competition->open_date <= $now ) {
+			if ( Competition_Workflow::PHASE_SCHEDULED !== $this->workflow->phase( $competition ) ) {
 				continue;
 			}
 
-			return render_template(
-				'admin/progress/line.php',
-				array(
-					'line'        => sprintf(
-						/* translators: 1: competition title, 2: date uploads open */
-						__( 'Next competition: %1$s. Uploads open %2$s.', 'photo-competition-manager' ),
-						( new Competition_Labels() )->title_for_everyone( $competition ),
-						format_site_date( $competition->open_date )
-					),
-					'button'      => null,
-					'toggle_url'  => $this->toggle_url( false ),
-					'toggle_text' => __( 'Hide', 'photo-competition-manager' ),
-				)
+			return $this->render_line(
+				sprintf(
+					/* translators: 1: competition title, 2: date uploads open */
+					__( 'Next competition: %1$s. Uploads open %2$s.', 'photo-competition-manager' ),
+					( new Competition_Labels() )->title_for_everyone( $competition ),
+					format_site_date( $competition->open_date )
+				),
+				null
 			);
 		}
 
@@ -231,59 +257,41 @@ class Progress_Guide {
 	}
 
 	/**
-	 * Everything the guide shows for a competition.
+	 * The guide as one line, with a link that hides it, or shows the row of
+	 * steps again.
 	 *
-	 * @param object $competition     The open competition.
-	 * @param bool   $voting_controls Whether it's for Voting Controls, where
-	 *                                each step's button does the step; elsewhere
-	 *                                it goes to the page that does it.
-	 * @return array{steps: array<int, array{number: int, name: string, state: string, detail: string}>, next: string, button: array{label: string, url: string}|null, finalise: array{label: string, url: string}|null, line: string, folded: string, line_button: array{label: string, url: string}|null}
+	 * @param string                                 $line        The line.
+	 * @param array{label: string, url: string}|null $button      Its button.
+	 * @param bool                                   $show_toggle Whether the link shows the guide rather than hides it.
+	 * @return string
 	 */
-	private function guide( object $competition, bool $voting_controls ): array {
-		$facts   = ( new Competition_Progress( $this->workflow ) )->facts( $competition );
-		$states  = Competition_Progress::states( $facts );
-		$current = Competition_Progress::current( $states );
-		$names   = $this->names();
+	private function render_line( string $line, ?array $button, bool $show_toggle = false ): string {
+		return render_template(
+			'admin/progress/line.php',
+			array(
+				'line'        => $line,
+				'button'      => $button,
+				'toggle_url'  => $this->toggle_url( $show_toggle ),
+				'toggle_text' => $show_toggle ? __( 'Show', 'photo-competition-manager' ) : __( 'Hide', 'photo-competition-manager' ),
+			)
+		);
+	}
 
-		$steps = array();
-		foreach ( $states as $step => $state ) {
-			$steps[] = array(
-				'number' => Competition_Progress::number( $step ),
-				'name'   => $names[ $step ],
-				'state'  => $state,
-				'detail' => $this->detail( $step, $state, $competition, $facts ),
-			);
-		}
-
-		$number = Competition_Progress::number( $current );
+	/**
+	 * What has happened to a competition, each step's state, and the current step.
+	 *
+	 * @param object                  $competition The open competition.
+	 * @param array<int, object>|null $entries     Its judged entries, when the caller has them.
+	 * @return array{facts: array<string, mixed>, states: array<string, string>, current: string}
+	 */
+	private function progress( object $competition, ?array $entries = null ): array {
+		$facts  = ( new Competition_Progress( $this->workflow ) )->facts( $competition, $entries );
+		$states = Competition_Progress::states( $facts );
 
 		return array(
-			'steps'       => $steps,
-			'next'        => $this->next( $current, $competition ),
-			'button'      => $this->button( $current, $competition, true ),
-			// Finalising is worth offering beside the voting step, until voting starts.
-			'finalise'    => 'voting' === $current && Competition_Progress::OPTIONAL === $states['finalise']
-				? array(
-					'label' => __( 'Finalise Entries', 'photo-competition-manager' ),
-					'url'   => Finalise_Entries_Controller::url( (int) $competition->id ),
-				)
-				: null,
-			'line'        => sprintf(
-				/* translators: 1: competition title, 2: step number, 3: number of steps, 4: step name */
-				__( '%1$s, step %2$d of %3$d: %4$s', 'photo-competition-manager' ),
-				( new Competition_Labels() )->title_for_everyone( $competition ),
-				$number,
-				count( Competition_Progress::STEPS ),
-				$names[ $current ]
-			),
-			'folded'      => sprintf(
-				/* translators: 1: step number, 2: number of steps, 3: step name */
-				__( 'Step %1$d of %2$d: %3$s', 'photo-competition-manager' ),
-				$number,
-				count( Competition_Progress::STEPS ),
-				$names[ $current ]
-			),
-			'line_button' => $voting_controls ? null : $this->button( $current, $competition, false ),
+			'facts'   => $facts,
+			'states'  => $states,
+			'current' => Competition_Progress::current( $states ),
 		);
 	}
 
@@ -322,7 +330,7 @@ class Progress_Guide {
 					: __( 'Open', 'photo-competition-manager' );
 
 			case 'upload_emails':
-				$sent_at = $this->workflow->upload_emails_sent_at( $competition );
+				$sent_at = $facts['upload_emails_sent_at'];
 				return $sent_at
 					/* translators: %s: date */
 					? sprintf( __( 'Sent %s', 'photo-competition-manager' ), format_site_date( $sent_at ) )
@@ -422,35 +430,14 @@ class Progress_Guide {
 			case 'upload_emails':
 				return array(
 					'label' => __( 'Send Upload Emails', 'photo-competition-manager' ),
-					'url'   => wp_nonce_url(
-						add_query_arg(
-							array(
-								'page'        => 'photo-competition-manager',
-								'action'      => 'send_emails',
-								'competition' => $id,
-							),
-							admin_url( 'admin.php' )
-						),
-						'photo_competition_send_emails_' . $id
-					),
+					'url'   => $this->action_url( 'photo-competition-manager', 'send_emails', $id ),
 				);
 
 			case 'close_uploads':
 				return $voting_controls
 					? array(
 						'label' => __( 'Close Uploads', 'photo-competition-manager' ),
-						'url'   => wp_nonce_url(
-							add_query_arg(
-								array(
-									'page'        => 'photo-competition-manager',
-									'action'      => 'toggle_uploads',
-									'competition' => $id,
-									'ref_page'    => 'voting',
-								),
-								admin_url( 'admin.php' )
-							),
-							'photo_competition_toggle_uploads_' . $id
-						),
+						'url'   => $this->action_url( 'photo-competition-manager', 'toggle_uploads', $id, array( 'ref_page' => 'voting' ) ),
 					)
 					: array(
 						'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),
@@ -472,17 +459,7 @@ class Progress_Guide {
 				return $voting_controls
 					? array(
 						'label' => __( 'Publish Results', 'photo-competition-manager' ),
-						'url'   => wp_nonce_url(
-							add_query_arg(
-								array(
-									'page'        => self::VOTING_PAGE,
-									'action'      => 'show_results',
-									'competition' => $id,
-								),
-								admin_url( 'admin.php' )
-							),
-							'photo_competition_show_results_' . $id
-						),
+						'url'   => $this->action_url( self::VOTING_PAGE, 'show_results', $id ),
 					)
 					: array(
 						'label' => __( 'Go to Results', 'photo-competition-manager' ),
@@ -498,5 +475,31 @@ class Progress_Guide {
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * A nonced link to a competition action on one of the plugin's pages.
+	 *
+	 * @param string                $page   The page's slug.
+	 * @param string                $action The action, which its nonce is named after.
+	 * @param int                   $id     Competition ID.
+	 * @param array<string, string> $extra  More query args.
+	 * @return string
+	 */
+	private function action_url( string $page, string $action, int $id, array $extra = array() ): string {
+		return wp_nonce_url(
+			add_query_arg(
+				array_merge(
+					array(
+						'page'        => $page,
+						'action'      => $action,
+						'competition' => $id,
+					),
+					$extra
+				),
+				admin_url( 'admin.php' )
+			),
+			'photo_competition_' . $action . '_' . $id
+		);
 	}
 }

@@ -32,13 +32,13 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 	private function facts( array $facts = array() ): array {
 		return array_merge(
 			array(
-				'upload_emails_sent' => false,
-				'uploads_closed'     => false,
-				'finalised'          => false,
-				'voting_started'     => false,
-				'categories'         => 2,
-				'categories_done'    => 0,
-				'results_published'  => false,
+				'upload_emails_sent_at' => null,
+				'uploads_closed'        => false,
+				'finalised'             => false,
+				'voting_started'        => false,
+				'categories'            => 2,
+				'categories_done'       => 0,
+				'results_published'     => false,
 			),
 			$facts
 		);
@@ -60,7 +60,7 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 	}
 
 	public function test_upload_emails_are_done_once_sent(): void {
-		$states = Competition_Progress::states( $this->facts( array( 'upload_emails_sent' => true ) ) );
+		$states = Competition_Progress::states( $this->facts( array( 'upload_emails_sent_at' => '2026-12-01 09:00:00' ) ) );
 
 		$this->assertSame( 'done', $states['upload_emails'] );
 		$this->assertSame( 'close_uploads', Competition_Progress::current( $states ) );
@@ -156,11 +156,11 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 		$states = Competition_Progress::states(
 			$this->facts(
 				array(
-					'upload_emails_sent' => true,
-					'uploads_closed'     => true,
-					'voting_started'     => true,
-					'categories_done'    => 2,
-					'results_published'  => true,
+					'upload_emails_sent_at' => '2026-12-01 09:00:00',
+					'uploads_closed'        => true,
+					'voting_started'        => true,
+					'categories_done'       => 2,
+					'results_published'     => true,
 				)
 			)
 		);

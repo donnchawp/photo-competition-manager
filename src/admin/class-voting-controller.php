@@ -604,11 +604,11 @@ class Voting_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_multiple_open_notice( $open_competitions, true );
 
+		$images = $this->workflow->judged_entries( $active_competition );
+
 		// The competition's steps, and what to do next.
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-		echo ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $active_competition );
-
-		$images = $this->workflow->judged_entries( $active_competition );
+		echo ( new Progress_Guide( $this->competitions, $this->workflow ) )->render_for_voting_controls( $active_competition, $images );
 
 		// Check every entrant has a grade from the club's list.
 		$members_without_grades = $this->check_ungraded_entrants( $images );
@@ -662,18 +662,17 @@ class Voting_Controller {
 		$voting_open_globally = null !== $voting_competition;
 
 		// Build list of the competition's categories with images.
-		$image_counts   = array_count_values( wp_list_pluck( $images, 'category' ) );
+		$with_entries   = $this->workflow->categories_with_entries( $active_competition, $images );
 		$all_categories = array();
 		foreach ( Competition_Settings::get_categories( $active_settings ) as $cat ) {
-			$cat_slug    = $cat['slug'] ?? '';
-			$image_count = $image_counts[ $cat_slug ] ?? 0;
+			$cat_slug = (string) ( $cat['slug'] ?? '' );
 
-			if ( $image_count > 0 ) {
+			if ( isset( $with_entries[ $cat_slug ] ) ) {
 				$all_categories[] = array(
 					'competition' => $active_competition,
 					'settings'    => $active_settings,
 					'category'    => $cat,
-					'image_count' => $image_count,
+					'image_count' => $with_entries[ $cat_slug ],
 					'key'         => $active_competition->id . '_' . $cat_slug,
 				);
 			}
