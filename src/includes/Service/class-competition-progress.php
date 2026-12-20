@@ -99,7 +99,8 @@ class Competition_Progress {
 			'upload_emails' => null !== $facts['upload_emails_sent_at'] || $facts['uploads_closed'],
 			'close_uploads' => $facts['uploads_closed'],
 			'finalise'      => $facts['finalised'],
-			'voting'        => $facts['categories'] > 0 && $facts['categories_done'] >= $facts['categories'],
+			// Published results end voting, even in a category that never had any.
+			'voting'        => $facts['results_published'] || ( $facts['categories'] > 0 && $facts['categories_done'] >= $facts['categories'] ),
 			'results'       => $facts['results_published'],
 			'close'         => false,
 		);

@@ -130,11 +130,12 @@ class Progress_Guide {
 		}
 
 		$competition = $open[0];
-		$current     = $this->progress( $competition )['current'];
+		$progress    = $this->progress( $competition );
+		$current     = $progress['current'];
 
 		$line = $this->step_label( $current, ( new Competition_Labels() )->title_for_everyone( $competition ) );
 
-		$button = $this->button( $current, $competition, false );
+		$button = $this->button( $current, $competition, false, $progress['facts'] );
 		// No button to the page the admin is already on.
 		if ( $button && $page === $this->page_of( $button['url'] ) ) {
 			$button = null;
@@ -156,10 +157,17 @@ class Progress_Guide {
 		$progress = $this->progress( $competition, $entries );
 		$current  = $progress['current'];
 		$names    = $this->names();
-		$button   = $this->button( $current, $competition, true );
+		$button   = $this->button( $current, $competition, true, $progress['facts'] );
+		// Finalising is worth offering beside the voting step, until voting starts.
+		$finalise = 'voting' === $current && Competition_Progress::OPTIONAL === $progress['states']['finalise']
+			? array(
+				'label' => __( 'Finalise Entries', 'photo-competition-manager' ),
+				'url'   => Finalise_Entries_Controller::url( (int) $competition->id ),
+			)
+			: null;
 
 		if ( $this->is_hidden() ) {
-			return $this->render_line( $this->step_label( $current ), $button, true );
+			return $this->render_line( $this->step_label( $current ), $button, true, $finalise );
 		}
 
 		$steps = array();
@@ -176,15 +184,9 @@ class Progress_Guide {
 			'admin/progress/guide.php',
 			array(
 				'steps'    => $steps,
-				'next'     => $this->next( $current, $competition ),
+				'next'     => $this->next( $current, $competition, $progress['facts'] ),
 				'button'   => $button,
-				// Finalising is worth offering beside the voting step, until voting starts.
-				'finalise' => 'voting' === $current && Competition_Progress::OPTIONAL === $progress['states']['finalise']
-					? array(
-						'label' => __( 'Finalise Entries', 'photo-competition-manager' ),
-						'url'   => Finalise_Entries_Controller::url( (int) $competition->id ),
-					)
-					: null,
+				'finalise' => $finalise,
 				'hide_url' => $this->toggle_url( false ),
 			)
 		);
@@ -302,14 +304,16 @@ class Progress_Guide {
 	 * @param string                                 $line        The line.
 	 * @param array{label: string, url: string}|null $button      Its button.
 	 * @param bool                                   $show_toggle Whether the link shows the guide rather than hides it.
+	 * @param array{label: string, url: string}|null $finalise    A Finalise Entries button beside it, while that's optional.
 	 * @return string
 	 */
-	private function render_line( string $line, ?array $button, bool $show_toggle = false ): string {
+	private function render_line( string $line, ?array $button, bool $show_toggle = false, ?array $finalise = null ): string {
 		return render_template(
 			'admin/progress/line.php',
 			array(
 				'line'        => $line,
 				'button'      => $button,
+				'finalise'    => $finalise,
 				'toggle_url'  => $this->toggle_url( $show_toggle ),
 				'toggle_text' => $show_toggle ? __( 'Show', 'photo-competition-manager' ) : __( 'Hide', 'photo-competition-manager' ),
 			)
@@ -444,11 +448,12 @@ class Progress_Guide {
 	/**
 	 * The "Next:" sentence for the current step.
 	 *
-	 * @param string $step        The current step.
-	 * @param object $competition Competition row.
+	 * @param string               $step        The current step.
+	 * @param object               $competition Competition row.
+	 * @param array<string, mixed> $facts       From Competition_Progress::facts().
 	 * @return string
 	 */
-	private function next( string $step, object $competition ): string {
+	private function next( string $step, object $competition, array $facts ): string {
 		switch ( $step ) {
 			case 'upload_emails':
 				return __( 'Send upload emails. Each entrant gets their private upload link. Send them again nearer the deadline as a reminder.', 'photo-competition-manager' );
@@ -460,6 +465,9 @@ class Progress_Guide {
 				return __( 'Finalise entries. This competition leaves unpaid entrants out of judging, so voting can\'t start until its entries are finalised.', 'photo-competition-manager' );
 
 			case 'voting':
+				if ( 0 === $facts['categories'] ) {
+					return __( 'Nothing to vote on: no category has entries. Close the competition from the Competitions page when you are done.', 'photo-competition-manager' );
+				}
 				if ( Live_Judging::enabled( $competition ) ) {
 					return __( 'Live judging. In the steps below, open voting and show each image while the judges score it. Close Voting ends it.', 'photo-competition-manager' );
 				}
@@ -486,12 +494,13 @@ class Progress_Guide {
 	 * Elsewhere it goes to the page that does it: a button on every page
 	 * mustn't email every entrant in one click.
 	 *
-	 * @param string $step            The current step.
-	 * @param object $competition     Competition row.
-	 * @param bool   $voting_controls Whether it's for Voting Controls.
+	 * @param string               $step            The current step.
+	 * @param object               $competition     Competition row.
+	 * @param bool                 $voting_controls Whether it's for Voting Controls.
+	 * @param array<string, mixed> $facts           From Competition_Progress::facts().
 	 * @return array{label: string, url: string}|null Null when the step has none.
 	 */
-	private function button( string $step, object $competition, bool $voting_controls ): ?array {
+	private function button( string $step, object $competition, bool $voting_controls, array $facts ): ?array {
 		$id          = (int) $competition->id;
 		$voting_page = admin_url( 'admin.php?page=' . Voting_Controller::PAGE );
 
@@ -525,6 +534,10 @@ class Progress_Guide {
 					);
 
 			case 'voting':
+				// Voting Controls draws no steps card without entries.
+				if ( 0 === $facts['categories'] ) {
+					return null;
+				}
 				return $voting_controls
 					? array(
 						'label' => __( 'Go to the steps', 'photo-competition-manager' ),

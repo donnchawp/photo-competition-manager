@@ -19,6 +19,7 @@ use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Service\Competition_Entry;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Upload_Link_Service;
+use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 
@@ -222,6 +223,26 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 		$row = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
 
 		$this->assertStringNotContainsString( 'Not sent yet', wp_strip_all_tags( $row ) );
+	}
+
+	public function test_a_hidden_guide_still_offers_finalise_entries_before_voting_starts(): void {
+		$id = $this->create_competition( 'Spring Open' );
+		Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array() );
+		( new Competition_Workflow() )->close_uploads( $id );
+		update_user_meta( get_current_user_id(), Progress_Guide::HIDDEN_META, 1 );
+
+		$folded = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
+
+		$this->assertSame( 1, $this->count_matching( $folded, '//a[contains(@href, "page=photo-competition-manager-finalise")]' ) );
+	}
+
+	public function test_with_no_entries_to_vote_on_the_guide_does_not_point_at_the_steps(): void {
+		$id = $this->create_competition( 'Spring Open' );
+		( new Competition_Workflow() )->close_uploads( $id );
+
+		$row = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
+
+		$this->assertSame( 0, $this->count_matching( $row, '//a[contains(@href, "#focus-panel")]' ), 'Voting Controls draws no steps card without entries.' );
 	}
 
 	public function test_with_none_open_a_hidden_guide_can_still_be_shown_again(): void {

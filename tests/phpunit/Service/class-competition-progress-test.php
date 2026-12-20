@@ -185,6 +185,27 @@ class Competition_Progress_Test extends WP_UnitTestCase {
 		$this->assertSame( 7, Competition_Progress::number( 'close' ) );
 	}
 
+	/**
+	 * Results can be published while a category with entries never had
+	 * voting, and voting can't open after that.
+	 */
+	public function test_voting_counts_as_done_once_results_are_published(): void {
+		$states = Competition_Progress::states(
+			$this->facts(
+				array(
+					'uploads_closed'    => true,
+					'voting_started'    => true,
+					'categories'        => 2,
+					'categories_done'   => 1,
+					'results_published' => true,
+				)
+			)
+		);
+
+		$this->assertSame( 'done', $states['voting'] );
+		$this->assertSame( 'close', Competition_Progress::current( $states ) );
+	}
+
 	public function test_voting_counts_only_the_categories_with_entries(): void {
 		$competitions = new Competitions_Repository();
 		$id           = (int) $competitions->create(
