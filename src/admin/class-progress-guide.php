@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Admin;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\Repository\Competitions_Repository;
+use PhotoCompetitionManager\Service\Awards;
 use PhotoCompetitionManager\Service\Ballots;
 use PhotoCompetitionManager\Service\Competition_Labels;
 use PhotoCompetitionManager\Service\Competition_Progress;
@@ -477,7 +478,9 @@ class Progress_Guide {
 				return __( 'Voting. In the steps below, open voting for members, then use Close Voting when they have voted.', 'photo-competition-manager' );
 
 			case 'results':
-				return __( 'Publish results. Every category is done, so the results are ready for members to see.', 'photo-competition-manager' );
+				return Awards::enabled( $competition )
+					? __( 'Publish results. Every category is done; once every award is given on the Awards page, the results are ready for members to see.', 'photo-competition-manager' )
+					: __( 'Publish results. Every category is done, so the results are ready for members to see.', 'photo-competition-manager' );
 
 			default:
 				return $competition->close_date
@@ -545,20 +548,15 @@ class Progress_Guide {
 				);
 
 			case 'results':
+				// The Results page only publishes competitions that have closed.
 				return $voting_controls
 					? array(
 						'label' => __( 'Publish Results', 'photo-competition-manager' ),
 						'url'   => $this->action_url( Voting_Controller::PAGE, 'show_results', $id ),
 					)
 					: array(
-						'label' => __( 'Go to Results', 'photo-competition-manager' ),
-						'url'   => add_query_arg(
-							array(
-								'page'        => 'photo-competition-manager-results',
-								'competition' => $id,
-							),
-							admin_url( 'admin.php' )
-						),
+						'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),
+						'url'   => $voting_page,
 					);
 
 			default:

@@ -624,7 +624,7 @@ class Voting_Controller {
 		}
 
 		// The competition's steps, and what to do next. After the check
-		// above, as its voting button goes to the steps card below.
+		// above, which stops the page before the steps card.
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $guide->render_for_voting_controls( $active_competition, $images );
 

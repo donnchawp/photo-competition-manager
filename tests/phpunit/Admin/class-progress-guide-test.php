@@ -22,6 +22,7 @@ use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
+use PhotoCompetitionManager\Tests\Workflow_Fixtures;
 
 use function PhotoCompetitionManager\Support\utc_time;
 
@@ -254,6 +255,32 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 		$html = $this->notices_on( 'photo-competition-manager-members' );
 
 		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@href, "page=photo-competition-manager-voting")]' ), 'Voting Controls has nothing to vote on.' );
+	}
+
+	public function test_at_publish_results_another_page_sends_the_admin_to_voting_controls(): void {
+		// The Results page only publishes competitions that have closed.
+		$id = $this->create_competition( 'Spring Open' );
+		Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array() );
+		( new Competition_Workflow() )->close_uploads( $id );
+		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_DONE );
+
+		$html = $this->notices_on( 'photo-competition-manager-members' );
+
+		$this->assertStringContainsString( 'step 6 of 7', $this->line_text( $html ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@class, "button") and contains(@href, "page=photo-competition-manager-voting")]' ) );
+	}
+
+	public function test_an_admin_without_the_competitions_permission_cannot_hide_the_guide(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->set_query( array( 'show' => '0' ) );
+		$this->set_query_nonce( Progress_Guide::ACTION );
+
+		try {
+			( new Progress_Guide( $this->competitions ) )->handle_toggle();
+			$this->fail( 'Expected wp_die.' );
+		} catch ( \WPDieException $e ) {
+			$this->assertSame( '', get_user_meta( get_current_user_id(), Progress_Guide::HIDDEN_META, true ) );
+		}
 	}
 
 	public function test_with_none_open_a_hidden_guide_can_still_be_shown_again(): void {
