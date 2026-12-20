@@ -534,19 +534,15 @@ class Progress_Guide {
 					);
 
 			case 'voting':
-				// Voting Controls draws no steps card without entries.
-				if ( 0 === $facts['categories'] ) {
+				// On Voting Controls the steps card is right under the guide.
+				// Without entries, Voting Controls has nothing to vote on.
+				if ( $voting_controls || 0 === $facts['categories'] ) {
 					return null;
 				}
-				return $voting_controls
-					? array(
-						'label' => __( 'Go to the steps', 'photo-competition-manager' ),
-						'url'   => '#focus-panel',
-					)
-					: array(
-						'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),
-						'url'   => $voting_page,
-					);
+				return array(
+					'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),
+					'url'   => $voting_page,
+				);
 
 			case 'results':
 				return $voting_controls

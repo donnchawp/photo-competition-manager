@@ -236,13 +236,24 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 1, $this->count_matching( $folded, '//a[contains(@href, "page=photo-competition-manager-finalise")]' ) );
 	}
 
-	public function test_with_no_entries_to_vote_on_the_guide_does_not_point_at_the_steps(): void {
+	public function test_on_voting_controls_the_voting_step_has_no_button_to_the_steps_below_it(): void {
 		$id = $this->create_competition( 'Spring Open' );
+		Entry_Fixtures::insert_scored_entry( $id, 'colour', 'Ann', 'beginner', array() );
 		( new Competition_Workflow() )->close_uploads( $id );
 
 		$row = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
 
-		$this->assertSame( 0, $this->count_matching( $row, '//a[contains(@href, "#focus-panel")]' ), 'Voting Controls draws no steps card without entries.' );
+		$this->assertSame( 0, $this->count_matching( $row, '//a[contains(@href, "#focus-panel")]' ), 'The steps card is already on screen under the guide.' );
+		$this->assertSame( 1, $this->count_matching( $this->notices_on( 'photo-competition-manager-members' ), '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@href, "page=photo-competition-manager-voting")]' ), 'Other pages still link to Voting Controls.' );
+	}
+
+	public function test_with_no_entries_to_vote_on_other_pages_do_not_send_the_admin_to_voting_controls(): void {
+		$id = $this->create_competition( 'Spring Open' );
+		( new Competition_Workflow() )->close_uploads( $id );
+
+		$html = $this->notices_on( 'photo-competition-manager-members' );
+
+		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@href, "page=photo-competition-manager-voting")]' ), 'Voting Controls has nothing to vote on.' );
 	}
 
 	public function test_with_none_open_a_hidden_guide_can_still_be_shown_again(): void {
