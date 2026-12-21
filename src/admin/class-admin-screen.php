@@ -364,6 +364,13 @@ class Admin_Screen {
 		}
 
 		wp_enqueue_style(
+			'photo-competition-manager-admin-badges',
+			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-badges.css',
+			array(),
+			PHOTO_COMPETITION_MANAGER_VERSION
+		);
+
+		wp_enqueue_style(
 			'photo-competition-manager-admin-slideshow',
 			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-slideshow.css',
 			array(),

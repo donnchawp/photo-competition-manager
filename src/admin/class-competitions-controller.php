@@ -164,7 +164,7 @@ class Competitions_Controller {
 	}
 
 	/**
-	 * Enqueue inline scripts for competitions page.
+	 * Enqueue the competitions page's scripts, and the badge style for the Open label.
 	 *
 	 * @param string $hook Current admin page hook.
 	 * @return void
@@ -174,6 +174,7 @@ class Competitions_Controller {
 			return;
 		}
 
+		wp_enqueue_style( 'photo-competition-manager-admin-badges', PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-badges.css', array(), PHOTO_COMPETITION_MANAGER_VERSION );
 		$this->enqueue_category_grade_script();
 		$this->enqueue_award_list_script();
 		$this->enqueue_confirm_script();
