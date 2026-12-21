@@ -630,7 +630,7 @@ class Voting_Controller {
 
 		$active_settings = Competition_Settings::parse( $active_competition->settings );
 
-		// Missing pages are warned about on every plugin page (Missing_Pages_Notice).
+		// Page links for the quick actions and the competition-complete panel.
 		$voting_page  = Competition_Settings::page_url( 'voting_page', $active_competition );
 		$results_page = Competition_Settings::page_url( 'results_page', $active_competition );
 		$top3_page    = Competition_Settings::page_url( 'top3_page', $active_competition );

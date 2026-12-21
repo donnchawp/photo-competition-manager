@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
 
@@ -21,6 +22,8 @@ use function PhotoCompetitionManager\Support\render_template;
  * @since 0.8.0
  */
 class Missing_Pages_Notice {
+
+	use Current_Plugin_Page;
 
 	/**
 	 * Competitions repository.
@@ -53,10 +56,9 @@ class Missing_Pages_Notice {
 	 * @return void
 	 */
 	public function render_notice(): void {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which page is showing.
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		$page = self::page();
 
-		if ( ! str_starts_with( $page, 'photo-competition-manager' ) || 'photo-competition-manager-setup' === $page ) {
+		if ( ! self::is_plugin_page( $page ) || Setup_Wizard_Controller::PAGE === $page ) {
 			return;
 		}
 
@@ -74,7 +76,7 @@ class Missing_Pages_Notice {
 
 		$missing = array();
 		foreach ( $needed as $setting => $label ) {
-			if ( '' === Competition_Settings::page_url( $setting, $competition ? $competition : null ) ) {
+			if ( '' === Competition_Settings::page_url( $setting, $competition ) ) {
 				$missing[] = $label;
 			}
 		}

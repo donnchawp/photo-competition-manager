@@ -21,6 +21,11 @@ class Setup_Wizard_Controller {
 	use Form_Rendering;
 
 	/**
+	 * The page's slug.
+	 */
+	const PAGE = 'photo-competition-manager-setup';
+
+	/**
 	 * Register hooks for this controller.
 	 *
 	 * @return void
@@ -227,7 +232,7 @@ class Setup_Wizard_Controller {
 		$this->redirect_with_settings_errors(
 			add_query_arg(
 				array(
-					'page' => 'photo-competition-manager-setup',
+					'page' => self::PAGE,
 				),
 				admin_url( 'admin.php' )
 			)
@@ -268,7 +273,7 @@ class Setup_Wizard_Controller {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin.php' ) ) . '" class="card" style="max-width: 720px; padding: 24px; margin-top: 20px;">';
 		wp_nonce_field( 'photo_competition_create_pages', 'photo_competition_nonce' );
 		echo '<input type="hidden" name="photo_competition_action" value="create_pages" />';
-		echo '<input type="hidden" name="page" value="photo-competition-manager-setup" />';
+		echo '<input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '" />';
 
 		echo '<h2>' . esc_html__( 'Pages to Create', 'photo-competition-manager' ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'Select which pages you want to create. Each page will be created with the appropriate shortcode.', 'photo-competition-manager' ) . '</p>';

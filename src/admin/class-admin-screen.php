@@ -235,7 +235,7 @@ class Admin_Screen {
 			__( 'Setup Wizard', 'photo-competition-manager' ),
 			__( 'Setup Wizard', 'photo-competition-manager' ),
 			'manage_photo_competitions',
-			'photo-competition-manager-setup',
+			Setup_Wizard_Controller::PAGE,
 			array( $this->setup_wizard_controller, 'render' )
 		);
 

@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Service\Awards;
 use PhotoCompetitionManager\Service\Ballots;
@@ -27,6 +28,8 @@ use function PhotoCompetitionManager\Support\render_template;
  * @since 0.8.0
  */
 class Progress_Guide {
+
+	use Current_Plugin_Page;
 
 	/**
 	 * The admin-post action, and its nonce, that hides or shows the guide.
@@ -80,7 +83,7 @@ class Progress_Guide {
 	 * @return void
 	 */
 	public function enqueue_styles(): void {
-		if ( ! str_starts_with( self::page(), 'photo-competition-manager' ) ) {
+		if ( ! self::is_plugin_page( self::page() ) ) {
 			return;
 		}
 
@@ -93,16 +96,6 @@ class Progress_Guide {
 	}
 
 	/**
-	 * The plugin page showing, from the request.
-	 *
-	 * @return string The page's slug, or '' when there's none.
-	 */
-	private static function page(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which page is showing.
-		return isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-	}
-
-	/**
 	 * Print the guide's line on the plugin's pages other than Voting Controls.
 	 *
 	 * @return void
@@ -110,7 +103,7 @@ class Progress_Guide {
 	public function render_notice(): void {
 		$page = self::page();
 
-		if ( ! str_starts_with( $page, 'photo-competition-manager' ) || Voting_Controller::PAGE === $page ) {
+		if ( ! self::is_plugin_page( $page ) || Voting_Controller::PAGE === $page ) {
 			return;
 		}
 
