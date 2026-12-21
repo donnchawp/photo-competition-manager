@@ -288,7 +288,7 @@ class Export_Screen {
 		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
 
 		return array(
-			'filename' => 'votes-' . ( $competition ? $competition->slug : $competition_id ) . '.csv',
+			'filename' => $this->export_filename( 'votes', $competition_id, 'csv' ),
 			'rows'     => $this->votes_csv_rows( $votes, $judged ),
 		);
 	}
@@ -430,11 +430,8 @@ class Export_Screen {
 			return;
 		}
 
-		$competition = $this->competitions_repository->find( $competition_id, true );
-		$filename    = 'uploading-users-' . ( $competition ? $competition->slug : $competition_id ) . '.csv';
-
 		header( 'Content-Type: text/csv' );
-		header( 'Content-Disposition: attachment; filename=' . $filename );
+		header( 'Content-Disposition: attachment; filename=' . $this->export_filename( 'uploading-users', $competition_id, 'csv' ) );
 
 		$output = fopen( 'php://output', 'w' );
 
@@ -533,7 +530,7 @@ class Export_Screen {
 
 		// Send the ZIP file to the browser.
 		header( 'Content-Type: application/zip' );
-		header( 'Content-Disposition: attachment; filename=' . $this->originals_zip_name( $competition_id ) );
+		header( 'Content-Disposition: attachment; filename=' . $this->export_filename( 'originals', $competition_id, 'zip' ) );
 		header( 'Content-Length: ' . filesize( $zip_path ) );
 
 		// Streamed, since a ZIP of full-size originals can be bigger than PHP's memory limit.
@@ -550,17 +547,20 @@ class Export_Screen {
 	}
 
 	/**
-	 * The name the originals ZIP downloads as.
+	 * The name an export downloads as: the prefix and the competition's slug, archived or not.
 	 *
 	 * @since 0.7.0
+	 * @since 0.8.0 Names every export, not only the originals ZIP.
 	 *
-	 * @param int $competition_id Competition ID.
+	 * @param string $prefix         What the file holds, e.g. 'votes'.
+	 * @param int    $competition_id Competition ID, used when the competition is gone.
+	 * @param string $extension      File extension.
 	 * @return string File name.
 	 */
-	private function originals_zip_name( int $competition_id ): string {
+	private function export_filename( string $prefix, int $competition_id, string $extension ): string {
 		$competition = $this->competitions_repository->find( $competition_id, true );
 
-		return 'originals-' . ( $competition ? $competition->slug : $competition_id ) . '.zip';
+		return $prefix . '-' . ( $competition ? $competition->slug : $competition_id ) . '.' . $extension;
 	}
 
 	/**
@@ -575,7 +575,7 @@ class Export_Screen {
 	 */
 	public function build_originals_zip( int $competition_id, array $originals ) {
 		// Outside uploads, which the web server may serve, and under a random name.
-		$zip_path = wp_tempnam( $this->originals_zip_name( $competition_id ) );
+		$zip_path = wp_tempnam( $this->export_filename( 'originals', $competition_id, 'zip' ) );
 
 		// However the request ends: after the download, a cancelled one, a timeout or a fatal error.
 		add_action(

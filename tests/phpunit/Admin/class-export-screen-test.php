@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
@@ -203,7 +204,7 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		$this->competition_id = $this->create_competition();
 		$entry_id             = ( new Entries() )->add( Actor::admin(), $this->competition_id, $this->create_member(), 'colour', $this->photo( array( 200, 0, 0 ) ) );
 		$this->assertIsInt( $entry_id );
-		$votes = new \PhotoCompetitionManager\Repository\Votes_Repository();
+		$votes = new Votes_Repository();
 		$votes->create_ballot( $this->competition_id, 'colour', 'Ann', array( $entry_id => 7 ) );
 		$votes->create_ballot( $this->competition_id, 'colour', 'Bob', array( $entry_id => 4 ) );
 		$random_number = (int) ( new Images_Repository() )->find( $entry_id )->random_number;
