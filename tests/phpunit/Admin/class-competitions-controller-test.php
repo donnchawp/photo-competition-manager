@@ -892,7 +892,6 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'generate_results_link',
 				'competition' => $missing,
-				'uploads'     => 'close',
 			)
 		);
 		$this->set_query_nonce( 'photo_competition_generate_results_link_' . $missing );
@@ -1685,6 +1684,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $missing,
+				'uploads'     => 'close',
 			)
 		);
 		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $missing );
