@@ -140,19 +140,17 @@ foreach ( $data['rows'] as $row ) {
 		$actions[] = sprintf( '<a href="%s" class="submitdelete">%s</a>', esc_url( $row['archive_url'] ), esc_html__( 'Archive', 'photo-competition-manager' ) );
 	}
 
-	// Reset votes action.
+	// Reset Voting and Delete open a screen that asks for the competition's name.
 	$actions[] = sprintf(
-		'<a href="%s" class="photo-comp-reset-votes" data-confirm="%s">%s</a>',
+		'<a href="%s">%s</a>',
 		esc_url( $row['reset_votes_url'] ),
-		esc_attr( __( 'Reset all voting progress? This deletes all votes, tokens, and resets the workflow to step 1. This cannot be undone.', 'photo-competition-manager' ) ),
 		esc_html__( 'Reset Voting', 'photo-competition-manager' )
 	);
 
 	// Delete competition action.
 	$actions[] = sprintf(
-		'<a href="%s" class="submitdelete photo-comp-delete" data-confirm="%s">%s</a>',
+		'<a href="%s" class="submitdelete">%s</a>',
 		esc_url( $row['delete_url'] ),
-		esc_attr( __( 'Are you sure you want to permanently delete this competition? This will delete all images, votes, and tokens. This cannot be undone.', 'photo-competition-manager' ) ),
 		esc_html__( 'Delete', 'photo-competition-manager' )
 	);
 

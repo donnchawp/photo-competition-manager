@@ -1180,12 +1180,126 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( strtotime( $competition->open_date . ' UTC' ), wp_next_scheduled( Upload_Links_On_Open::HOOK, array( (int) $competition->id ) ) );
 	}
 
-	/**
-	 * Deleting a competition clears its scheduled upload links.
+	/*
+	 * -----------------------------------------------------------------
+	 * delete and reset_votes: the admin types the competition's name.
+	 * -----------------------------------------------------------------
 	 */
-	public function test_delete_clears_the_scheduled_upload_links(): void {
-		$id = $this->create_competition( 'To Delete', 'to-delete', gmdate( 'Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS ) );
-		( new Upload_Links_On_Open() )->schedule( $this->competitions->find( $id ) );
+
+	/**
+	 * Post a delete or reset_votes confirmation, as its screen's form sends it.
+	 *
+	 * @param string               $action delete or reset_votes.
+	 * @param int                  $id     Competition ID.
+	 * @param string               $typed  What the admin typed as the name.
+	 * @param array<string, mixed> $extra  Other posted fields.
+	 * @return string Redirect location.
+	 */
+	private function confirm_by_name( string $action, int $id, string $typed, array $extra = array() ): string {
+		$this->set_query( array( 'competition' => $id ) );
+		$this->set_post(
+			array_merge(
+				array(
+					'photo_competition_action' => $action,
+					'confirm_name'             => $typed,
+				),
+				$extra
+			)
+		);
+		$this->set_post_nonce( 'photo_competition_' . $action . '_' . $id );
+
+		return $this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+	}
+
+	/**
+	 * The confirmation screen the list's Delete or Reset Voting link opens.
+	 *
+	 * @param string $confirm delete or reset_votes.
+	 * @param int    $id      Competition ID.
+	 * @return string
+	 */
+	private function render_confirm_screen( string $confirm, int $id ): string {
+		$this->set_query(
+			array(
+				'confirm'     => $confirm,
+				'competition' => $id,
+			)
+		);
+		ob_start();
+		$this->controller->render();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Delete asks for the competition's name before deleting anything.
+	 */
+	public function test_the_delete_screen_asks_for_the_competitions_name(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete' );
+
+		$html = $this->render_confirm_screen( 'delete', $id );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="delete"]]//input[@name="confirm_name"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//input[@name="keep_votes"]' ) );
+	}
+
+	/**
+	 * Reset Voting asks for the name, and keeps the votes unless the admin unticks the box.
+	 */
+	public function test_the_reset_screen_asks_for_the_name_and_keeps_the_votes_unless_unticked(): void {
+		$id = $this->competition_with_votes();
+
+		$html = $this->render_confirm_screen( 'reset_votes', $id );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="reset_votes"]]//input[@name="confirm_name"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@type="checkbox"][@name="keep_votes"][@checked]' ) );
+	}
+
+	/**
+	 * Reset Voting on a competition whose voting hasn't started only warns: there's nothing to reset.
+	 */
+	public function test_the_reset_screen_only_warns_when_voting_hasnt_started(): void {
+		$id = $this->create_competition( 'To Reset', 'to-reset' );
+
+		$html = $this->render_confirm_screen( 'reset_votes', $id );
+
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-warning")]' ) );
+	}
+
+	/**
+	 * A name that doesn't match deletes nothing and sends the admin back to the screen.
+	 */
+	public function test_delete_keeps_the_competition_when_the_typed_name_does_not_match(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete' );
+
+		$location = $this->confirm_by_name( 'delete', $id, 'To Delet' );
+
+		$this->assertNotNull( $this->competitions->find( $id, true ) );
+		$this->assertContains( 'confirm_name_mismatch', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertStringContainsString( 'confirm=delete', $location );
+	}
+
+	/**
+	 * The typed name needn't match the title's case or surrounding spaces.
+	 */
+	public function test_the_typed_name_ignores_case_and_surrounding_spaces(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete' );
+
+		$this->confirm_by_name( 'delete', $id, '  to DELETE ' );
+
+		$this->assertNull( $this->competitions->find( $id, true ) );
+	}
+
+	/**
+	 * An old Delete link, with its nonce but no typed name, deletes nothing and
+	 * opens the screen without saying a name was mistyped.
+	 */
+	public function test_an_old_delete_link_without_the_name_deletes_nothing(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete' );
 
 		$this->set_query(
 			array(
@@ -1194,11 +1308,25 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			)
 		);
 		$this->set_query_nonce( 'photo_competition_delete_' . $id );
-		$this->capture_redirect(
+		$location = $this->capture_redirect(
 			function () {
 				$this->controller->handle_actions();
 			}
 		);
+
+		$this->assertNotNull( $this->competitions->find( $id, true ) );
+		$this->assertStringContainsString( 'confirm=delete', $location );
+		$this->assertNotContains( 'confirm_name_mismatch', $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	/**
+	 * Deleting a competition clears its scheduled upload links.
+	 */
+	public function test_delete_clears_the_scheduled_upload_links(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete', gmdate( 'Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS ) );
+		( new Upload_Links_On_Open() )->schedule( $this->competitions->find( $id ) );
+
+		$this->confirm_by_name( 'delete', $id, 'To Delete' );
 
 		$this->assertFalse( wp_next_scheduled( Upload_Links_On_Open::HOOK, array( $id ) ) );
 	}
@@ -1209,23 +1337,24 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_delete_success(): void {
 		$id = $this->create_competition( 'To Delete', 'to-delete' );
 
-		$this->set_query(
-			array(
-				'action'      => 'delete',
-				'competition' => $id,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_delete_' . $id );
-
-		$location = $this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
+		$location = $this->confirm_by_name( 'delete', $id, 'To Delete' );
 
 		$this->assertStringContainsString( 'page=photo-competition-manager', $location );
+		$this->assertStringNotContainsString( 'confirm=', $location );
 		$this->assertContains( 'deleted', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertNull( $this->competitions->find( $id, true ), 'Competition should be permanently gone.' );
+	}
+
+	/**
+	 * An archived competition can be deleted.
+	 */
+	public function test_an_archived_competition_can_be_deleted(): void {
+		$id = $this->create_competition( 'To Delete', 'to-delete' );
+		$this->competitions->archive( $id );
+
+		$this->confirm_by_name( 'delete', $id, 'To Delete' );
+
+		$this->assertNull( $this->competitions->find( $id, true ) );
 	}
 
 	/**
@@ -1235,19 +1364,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$id       = $this->create_competition( 'To Delete', 'to-delete' );
 		$entry_id = Entry_Fixtures::insert_entry( $id, 'colour', 1, array( 7 ) );
 
-		$this->set_query(
-			array(
-				'action'      => 'delete',
-				'competition' => $id,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_delete_' . $id );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
+		$this->confirm_by_name( 'delete', $id, 'To Delete' );
 
 		$this->assertContains( 'deleted', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertNull( $this->competitions->find( $id, true ) );
@@ -1268,19 +1385,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		};
 		$this->controller = new Competitions_Controller( $this->competitions, null, new Entries( $this->competitions, $failing_repo ) );
 
-		$this->set_query(
-			array(
-				'action'      => 'delete',
-				'competition' => $id,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_delete_' . $id );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
+		$this->confirm_by_name( 'delete', $id, 'To Delete' );
 
 		$this->assertContains( 'db_delete_failed', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertNotNull( $this->competitions->find( $id, true ) );
@@ -1294,19 +1399,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		$jobs   = ( new \PhotoCompetitionManager\Dependencies() )->email_job_manager;
 		$job_id = $jobs->create_job( 'results_published', $id, array( 1 ) );
 
-		$this->set_query(
-			array(
-				'action'      => 'delete',
-				'competition' => $id,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_delete_' . $id );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
+		$this->confirm_by_name( 'delete', $id, 'To Delete' );
 
 		$this->assertSame( 'failed', $jobs->get_job( $job_id )['status'] );
 		$this->assertSame( array(), $jobs->get_abandoned_jobs() );
@@ -1316,84 +1409,65 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * Deleting a missing competition surfaces the error code.
 	 */
 	public function test_delete_not_found_error(): void {
-		$missing = 999999;
+		$this->confirm_by_name( 'delete', 999999, 'Anything' );
 
-		$this->set_query(
-			array(
-				'action'      => 'delete',
-				'competition' => $missing,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_delete_' . $missing );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertContains( 'invalid_competition', $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertSame( array( 'competition_not_found' ), $this->settings_error_codes( 'photo_competition_manager' ) );
 	}
 
-	/*
-	 * -----------------------------------------------------------------
-	 * reset_votes.
-	 * -----------------------------------------------------------------
-	 */
-
 	/**
-	 * Resetting votes deletes votes and clears voting workflow state.
+	 * Seed a competition with a vote, a voting link and a category at critique.
+	 *
+	 * @return int Competition ID.
 	 */
-	public function test_reset_votes_success(): void {
+	private function competition_with_votes(): int {
 		$id = $this->create_competition( 'To Reset', 'to-reset' );
 
-		// Seed a vote and pre-existing workflow state.
 		Vote_Fixtures::cast_by_link( $id, 'colour', 4321, array( 1234 => 5 ) );
 		( new Voting_Token_Repository() )->renew( $this->admin_id, $id, 'colour', 'hash_colour', '2099-12-31 00:00:00' );
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_CRITIQUE );
 
-		$this->set_query(
-			array(
-				'action'      => 'reset_votes',
-				'competition' => $id,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_reset_votes_' . $id );
+		return $id;
+	}
 
-		$location = $this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
+	/**
+	 * Resetting with the box unticked deletes the votes and starts voting over.
+	 */
+	public function test_reset_votes_success(): void {
+		$id = $this->competition_with_votes();
+
+		$location = $this->confirm_by_name( 'reset_votes', $id, 'To Reset' );
 
 		$this->assertStringContainsString( 'page=photo-competition-manager', $location );
+		$this->assertStringNotContainsString( 'confirm=', $location );
 		$this->assertContains( 'votes_reset', $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertSame( 0, $this->vote_count( $id, 'colour' ), 'Votes must be deleted on reset.' );
-
 		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, ( new Competition_Workflow() )->stage( $this->competitions->find( $id ), 'colour' ) );
 	}
 
 	/**
-	 * Resetting votes on a missing competition reports the error, not success.
+	 * Resetting with Keep the votes ticked starts voting over and keeps the votes.
 	 */
-	public function test_reset_votes_not_found_error(): void {
-		$missing = 999999;
-		$this->set_query(
-			array(
-				'action'      => 'reset_votes',
-				'competition' => $missing,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_reset_votes_' . $missing );
+	public function test_reset_votes_can_keep_the_votes(): void {
+		$id = $this->competition_with_votes();
 
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
+		$this->confirm_by_name( 'reset_votes', $id, 'To Reset', array( 'keep_votes' => '1' ) );
 
-		$this->assertSame( array( 'competition_not_found' ), $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertSame( 1, $this->vote_count( $id, 'colour' ) );
+		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, ( new Competition_Workflow() )->stage( $this->competitions->find( $id ), 'colour' ) );
+	}
+
+	/**
+	 * A name that doesn't match resets nothing.
+	 */
+	public function test_reset_votes_changes_nothing_when_the_typed_name_does_not_match(): void {
+		$id = $this->competition_with_votes();
+
+		$location = $this->confirm_by_name( 'reset_votes', $id, 'Something else' );
+
+		$this->assertSame( 1, $this->vote_count( $id, 'colour' ) );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, ( new Competition_Workflow() )->stage( $this->competitions->find( $id ), 'colour' ) );
+		$this->assertStringContainsString( 'confirm=reset_votes', $location );
 	}
 
 	/**
@@ -1402,10 +1476,11 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	public function test_reset_votes_bad_nonce_dies(): void {
 		$id = $this->create_competition( 'Guarded Reset', 'guarded-reset' );
 
-		$this->set_query(
+		$this->set_query( array( 'competition' => $id ) );
+		$this->set_post(
 			array(
-				'action'      => 'reset_votes',
-				'competition' => $id,
+				'photo_competition_action' => 'reset_votes',
+				'confirm_name'             => 'Guarded Reset',
 			)
 		);
 

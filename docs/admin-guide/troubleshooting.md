@@ -94,7 +94,7 @@ The **Reopen** or **Open Uploads** button is greyed out. Hover over it to see wh
 | "The entries are finalised. Undo finalising before reopening uploads." | Undo finalising on the **Finalise Entries** page. |
 | "Close voting before reopening uploads." | Close voting in the open category. |
 | "Voting has started in … Reset that category before reopening uploads." | Reset the named categories on **Voting Controls**. |
-| "Votes have been cast, so uploads can't reopen. Reset the competition's votes first." | Use **Reset Voting** on the competition's row, which deletes every vote. |
+| "Votes have been cast, so uploads can't reopen. Reset the competition and clear its votes first." | Use **Reset Voting** on the competition's row and untick **Keep the votes**. |
 
 ## Links and emails
 

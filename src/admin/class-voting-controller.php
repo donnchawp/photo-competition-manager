@@ -1366,8 +1366,7 @@ class Voting_Controller {
 				'open_refusal'      => is_wp_error( $open_check ) ? $open_check->get_error_message() : '',
 				'open_all_url'      => $action_url( 'open_all_voting' ),
 				'close_all_url'     => $action_url( 'close_all_voting' ),
-				'reset_panel'       => ! empty( array_diff( $stages, array( Competition_Workflow::STAGE_NOT_STARTED ) ) )
-					|| $this->votes->has_votes( $comp_id )
+				'reset_panel'       => $this->workflow->has_voting_to_reset( $competition )
 					? $this->render_reset_panel(
 						$action_url( 'reset_all_voting' ),
 						esc_html__( 'Reset every category back to step 1?', 'photo-competition-manager' ),
