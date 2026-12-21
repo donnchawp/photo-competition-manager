@@ -1159,7 +1159,13 @@ class Competitions_Controller {
 			$this->redirect_with_settings_errors( $this->dashboard_url() );
 		}
 
-		$typed = isset( $_POST['confirm_name'] ) ? sanitize_text_field( wp_unslash( $_POST['confirm_name'] ) ) : '';
+		// An old link from before the screen sends no name: it just opens the screen.
+		if ( ! isset( $_POST['confirm_name'] ) ) {
+			wp_safe_redirect( $this->confirm_url( $action, $competition_id ) );
+			exit;
+		}
+
+		$typed = sanitize_text_field( wp_unslash( $_POST['confirm_name'] ) );
 		if ( ! self::names_match( $typed, $this->confirm_name( $competition ) ) ) {
 			$this->queue_notice( 'confirm_name_mismatch', __( 'The name you typed doesn\'t match the competition\'s name, so nothing was changed.', 'photo-competition-manager' ), 'error' );
 			$this->redirect_with_settings_errors( $this->confirm_url( $action, $competition_id ) );

@@ -1283,7 +1283,8 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * An old Delete link, with its nonce but no typed name, deletes nothing.
+	 * An old Delete link, with its nonce but no typed name, deletes nothing and
+	 * opens the screen without saying a name was mistyped.
 	 */
 	public function test_an_old_delete_link_without_the_name_deletes_nothing(): void {
 		$id = $this->create_competition( 'To Delete', 'to-delete' );
@@ -1303,6 +1304,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertNotNull( $this->competitions->find( $id, true ) );
 		$this->assertStringContainsString( 'confirm=delete', $location );
+		$this->assertNotContains( 'confirm_name_mismatch', $this->settings_error_codes( 'photo_competition_manager' ) );
 	}
 
 	/**
