@@ -452,7 +452,6 @@ class Competitions_Controller {
 				$this->redirect_with_settings_errors( $this->dashboard_url() );
 			}
 
-
 			if ( 'send_emails' === $action ) {
 				$upload_link_service = new Upload_Link_Service();
 				$job_id              = $upload_link_service->queue_reminders( $competition_id, $this->email_jobs );
