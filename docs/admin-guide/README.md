@@ -33,6 +33,16 @@ Everything is under the **Competitions** menu in the dashboard:
 - **Submissions**, **Finalise Entries**, **Voting Controls**, **Results**, **Awards**: running a competition. **Awards** only appears once a competition gives awards.
 - **Logs**, **Settings**, **Competition Types**, **Export**, **Email Templates**: setting up and keeping records.
 
+Every one of these pages except Voting Controls shows one line at the top saying where the open competition is, for example "Spring Open, step 3 of 7: Close uploads". Its button goes to the page that does that step:
+
+- **Go to Competitions** to send the upload emails.
+- **Go to Voting Controls** to close uploads, run the voting and publish the results.
+- **Finalise Entries** when the entries must be finalised.
+
+There's no button on the page that does the step itself, and none for the voting step when no category has entries. With no competition open, the line names the next scheduled competition and the day its uploads open. With more than one open, there's no line. Voting Controls shows all seven steps instead; see [The competition's steps](running-a-competition.md#the-competitions-steps).
+
+**Hide** on the line, or on the steps on Voting Controls, hides both for you only. Click **Show** on Voting Controls to bring them back.
+
 ## A competition's life
 
 Only one competition is open at a time. It moves through these phases:
