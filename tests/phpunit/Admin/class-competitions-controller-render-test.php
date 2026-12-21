@@ -328,6 +328,48 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assert_matches_snapshot( 'list-active-with-rows', array( $spring_id, $winter_id ) );
 	}
 
+	/**
+	 * The open competition's row says so, so an admin needn't read the dates
+	 * to find it among scheduled and past ones (#437).
+	 */
+	public function test_the_open_competitions_row_is_labelled_open_and_a_scheduled_ones_isnt(): void {
+		$this->seed_competition(
+			'Spring Show',
+			'spring-show',
+			array(
+				'open_date'  => '2020-01-01 00:00:00',
+				'close_date' => '2097-01-01 00:00:00',
+			)
+		);
+		$this->seed_competition(
+			'Summer Show',
+			'summer-show',
+			array(
+				'open_date'  => '2098-01-01 00:00:00',
+				'close_date' => '2099-01-01 00:00:00',
+			)
+		);
+
+		ob_start();
+		$this->controller->render();
+		$html = (string) ob_get_clean();
+
+		$doc = new \DOMDocument();
+		libxml_use_internal_errors( true );
+		$doc->loadHTML( $html );
+		libxml_clear_errors();
+		$xpath = new \DOMXPath( $doc );
+		$label = static function ( string $title ) use ( $xpath ): string {
+			$cell = $xpath->query( '//td[contains(@class, "column-primary")][strong[normalize-space(.)="' . $title . '"]]' )->item( 0 );
+			self::assertNotNull( $cell, "$title has a row" );
+			$badge = $xpath->query( './/span[contains(@class, "photo-comp-badge")]', $cell )->item( 0 );
+			return $badge ? trim( $badge->textContent ) : '';
+		};
+
+		$this->assertSame( 'Open', $label( 'Spring Show' ) );
+		$this->assertSame( '', $label( 'Summer Show' ) );
+	}
+
 	public function test_render_greys_out_open_uploads_when_reopening_is_refused(): void {
 		$comp_id = $this->seed_competition( 'Spring Show', 'spring-show' );
 		Workflow_Fixtures::publish_results( $comp_id );
