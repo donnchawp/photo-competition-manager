@@ -207,7 +207,7 @@ What reset does:
 | Finalised entries and run positions | Kept | Kept |
 | Published results | Stay published | Stay published |
 
-The **Reset Voting** link on the Competitions list resets every category and always deletes all votes, tokens and voting progress. It asks you to confirm.
+The **Reset Voting** link on the Competitions list resets every category of any competition, including closed, archived and finished ones. It opens a page where you type the competition's name to confirm. **Keep the votes** is ticked; untick it to clear them as well, as in the right-hand column above.
 
 ```mermaid
 stateDiagram-v2
@@ -289,7 +289,7 @@ Archiving tidies away a competition you no longer want anywhere public.
 
 It moves to the **Archived** view. To bring it back, open **Archived** and click **Restore**; this is refused if its dates now overlap another competition. An archived competition can't be edited until you restore it.
 
-**Delete** removes a competition for good, with all its images, votes and tokens. It asks you to confirm.
+**Delete** removes a competition for good, with all its images, votes and tokens. It opens a page where you type the competition's name to confirm. Capitals and extra spaces don't matter.
 
 ## What each public page shows
 
@@ -315,7 +315,7 @@ The results share link shows a competition's results at any stage, including sco
 - Once a category's voting has started, its entries are fixed: none can be added, moved in or out, or removed, and uploads can't reopen, until you reset it.
 - You can disqualify an entry until its results are recorded. Once its category has votes, it can't be brought back without clearing them.
 - Resetting never undoes finalising, never hides published results and never brings back awards that publishing locked.
-- **Reset Voting** on the Competitions list always deletes the votes. The **Reset** on Voting Controls lets you keep them.
+- **Reset Voting** on the Competitions list works on any competition; the **Reset** on Voting Controls only on the one open now. Both let you keep the votes.
 - Only one competition takes votes at a time. If Voting Controls says voting is open in another competition, close that competition first.
 - **Generate Results Link** on the Competitions list makes a new share link and stops the old one working, including in emails already sent.
 - Archived competitions drop off the **Results** screen. Export what you need first (see [Exports](results.md#exports)).

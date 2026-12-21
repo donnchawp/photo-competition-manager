@@ -11,7 +11,6 @@ document.addEventListener( 'DOMContentLoaded', function () {
 	document.addEventListener( 'click', function ( e ) {
 		if (
 			e.target.classList.contains( 'photo-comp-delete' ) ||
-			e.target.classList.contains( 'photo-comp-reset-votes' ) ||
 			e.target.classList.contains( 'photo-comp-regenerate-hash' ) ||
 			e.target.classList.contains( 'photo-comp-close-competition' )
 		) {

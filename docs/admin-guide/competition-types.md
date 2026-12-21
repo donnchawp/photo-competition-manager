@@ -150,7 +150,7 @@ It also has a **URLs** section with the **Upload Page URL** and **Voting Page UR
 | Setting | Locks when | Why | How to unlock |
 |---|---|---|---|
 | Type (General tab) | The competition has any entries. | The entries belong to the type's categories and members. | Remove the entries. |
-| Who scores | Any votes exist. You can still switch between the two member options, but not to or from **Judges**. | Votes are tied to who cast them: members or judges. | **Reset Voting** on the Competitions screen, or reset with votes cleared. |
+| Who scores | Any votes exist. You can still switch between the two member options, but not to or from **Judges**. | Votes are tied to who cast them: members or judges. | **Reset Voting** on the Competitions screen with **Keep the votes** unticked, or reset on Voting Controls with votes cleared. |
 | Let several categories take votes at once | Voting has started in any category. | Voting Controls runs the two modes differently. | Reset the competition. |
 | Judges score live | Voting has started in any category. | The slideshow leads live judging from the first image. | Reset the competition. |
 | Judges write critiques | Voting has started in any category, or votes are kept after a reset. | Judges' ballots were started with or without critiques. | Reset the competition and clear its votes. |
