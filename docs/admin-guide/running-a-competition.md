@@ -2,7 +2,7 @@
 
 This page walks through a monthly competition from start to finish: creating it, getting images in, closing uploads, fixing the run order, running each category on competition night from **Voting Controls**, publishing the results, and closing and archiving it afterwards. It assumes your pages, grades, members and competition type are already set up (see [Getting started](getting-started.md)). What happens to the results once they're out is on [Results](results.md).
 
-Only one competition runs at a time. The upload page, the voting page and **Voting Controls** all work on the competition that is open now: the one whose open date has come and whose close date hasn't.
+Only one competition runs at a time. The upload page, the voting page and **Voting Controls** all work on the competition that is open now: the one whose open date has come and whose close date hasn't. On the **Competitions** list, it has a green **Open** label next to its title.
 
 ## The life of a competition
 
