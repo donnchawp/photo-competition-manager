@@ -111,6 +111,8 @@ class Frontend {
 
 		// Enqueue frontend styles.
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_styles' ) );
+		// A shortcode outside the page content (widget, block template, page builder) still needs the stylesheet; it then prints in the footer.
+		add_filter( 'pre_do_shortcode_tag', array( $this, 'enqueue_for_shortcode' ), 10, 2 );
 	}
 
 	/**
@@ -129,6 +131,23 @@ class Frontend {
 		if ( $this->page_shows_a_shortcode() ) {
 			wp_enqueue_style( self::STYLE_HANDLE );
 		}
+	}
+
+	/**
+	 * Enqueue the stylesheet when one of the plugin's shortcodes is about to render.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param false|string $output Output to short-circuit the shortcode with; passed through.
+	 * @param string       $tag    Shortcode being rendered.
+	 * @return false|string
+	 */
+	public function enqueue_for_shortcode( $output, $tag ) {
+		if ( in_array( $tag, self::shortcodes(), true ) ) {
+			wp_enqueue_style( self::STYLE_HANDLE );
+		}
+
+		return $output;
 	}
 
 	/**

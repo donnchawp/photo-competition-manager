@@ -99,6 +99,12 @@ class Unsubscribe_Page_Test extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<form', $done, 'nothing left to press' );
 	}
 
+	public function test_the_page_is_styled_with_the_public_stylesheet(): void {
+		$GLOBALS['wp_styles'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- As on a request where nothing else loaded it.
+
+		$this->assertMatchesRegularExpression( '#<link[^>]+assets/css/frontend\.css#', $this->follow( 'Ann' ) );
+	}
+
 	public function test_a_mail_apps_one_click_post_stops_announcements_without_the_button(): void {
 		$this->follow( 'Ann', array( 'List-Unsubscribe' => 'One-Click' ) );
 

@@ -152,7 +152,7 @@ class Unsubscribe_Page {
 	<meta charset="<?php bloginfo( 'charset' ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title><?php echo esc_html( $heading . ' - ' . $site_name ); ?></title>
-		<?php wp_print_styles( 'photo-competition-manager-frontend' ); ?>
+		<?php wp_print_styles( Frontend::STYLE_HANDLE ); ?>
 </head>
 <body class="photo-comp-unsubscribe-page">
 	<main class="photo-comp-unsubscribe">

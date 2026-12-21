@@ -86,4 +86,19 @@ class Frontend_Test extends WP_UnitTestCase {
 		$this->assertTrue( wp_style_is( self::HANDLE, 'enqueued' ) );
 		$this->assertStringContainsString( 'frontend.css', get_echo( 'wp_print_styles' ) );
 	}
+
+	/**
+	 * A shortcode shown from a widget, block template or page builder still gets styled, in the footer.
+	 *
+	 * @dataProvider plugin_shortcodes
+	 *
+	 * @param string $tag Shortcode.
+	 */
+	public function test_rendering_a_plugin_shortcode_loads_the_stylesheet_when_the_content_lacks_it( string $tag ): void {
+		$this->visit_page( 'Club news.' );
+
+		do_shortcode( "[{$tag}]" );
+
+		$this->assertTrue( wp_style_is( self::HANDLE, 'enqueued' ) );
+	}
 }
