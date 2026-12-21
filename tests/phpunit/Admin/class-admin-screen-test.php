@@ -17,6 +17,17 @@ require_once __DIR__ . '/class-admin-controller-test-case.php';
 class Admin_Screen_Test extends Admin_Controller_Test_Case {
 
 	/**
+	 * Leave the script and style registries empty for later tests.
+	 *
+	 * @return void
+	 */
+	public function tear_down(): void {
+		$GLOBALS['wp_scripts'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Drop what these tests loaded.
+		$GLOBALS['wp_styles']  = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Drop what these tests loaded.
+		parent::tear_down();
+	}
+
+	/**
 	 * Every script and style an admin screen loads is in the plugin. The Members
 	 * screen once loaded a script the build never made, so deleting a member
 	 * didn't ask first.

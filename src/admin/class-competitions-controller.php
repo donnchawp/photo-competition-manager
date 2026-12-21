@@ -174,7 +174,7 @@ class Competitions_Controller {
 			return;
 		}
 
-		// Registered by Admin_Screen::enqueue_admin_assets(), which runs first on this hook.
+		// Registered by Admin_Screen::enqueue_admin_assets().
 		wp_enqueue_style( 'photo-competition-manager-admin-badges' );
 		$this->enqueue_category_grade_script();
 		$this->enqueue_award_list_script();
