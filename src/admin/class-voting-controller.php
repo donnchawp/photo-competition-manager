@@ -630,21 +630,10 @@ class Voting_Controller {
 
 		$active_settings = Competition_Settings::parse( $active_competition->settings );
 
-		// Check that required pages are configured.
+		// Missing pages are warned about on every plugin page (Missing_Pages_Notice).
 		$voting_page  = Competition_Settings::page_url( 'voting_page', $active_competition );
 		$results_page = Competition_Settings::page_url( 'results_page', $active_competition );
 		$top3_page    = Competition_Settings::page_url( 'top3_page', $active_competition );
-		if ( empty( $voting_page ) || empty( $results_page ) ) {
-			$missing = array();
-			if ( empty( $voting_page ) ) {
-				$missing[] = __( 'Voting', 'photo-competition-manager' );
-			}
-			if ( empty( $results_page ) ) {
-				$missing[] = __( 'Results', 'photo-competition-manager' );
-			}
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			echo $this->render_template( 'admin/voting/notice-missing-pages.php', array( 'missing' => $missing ) );
-		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_unpaid_notice( $active_competition, $images );

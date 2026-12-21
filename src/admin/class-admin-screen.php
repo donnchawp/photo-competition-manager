@@ -139,6 +139,13 @@ class Admin_Screen {
 	private $progress_guide;
 
 	/**
+	 * The warning that a page members need is missing.
+	 *
+	 * @var Missing_Pages_Notice
+	 */
+	private $missing_pages_notice;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Dependencies|null $deps Optional dependencies container.
@@ -172,6 +179,7 @@ class Admin_Screen {
 		$this->announcements_controller    = new Announcements_Controller( $deps->competitions, $deps->members, $deps->email_job_manager );
 		$this->email_job_controller        = new Email_Job_Controller( $deps->email_job_manager, $deps->competitions );
 		$this->progress_guide              = new Progress_Guide( $deps->competitions );
+		$this->missing_pages_notice        = new Missing_Pages_Notice( $deps->competitions );
 	}
 
 	/**
@@ -201,8 +209,10 @@ class Admin_Screen {
 		$this->announcements_controller->register();
 		$this->email_job_controller->register();
 
-		// The guide's line shows on every plugin page, from this one hook.
+		// The guide's line and the missing-pages warning show on every
+		// plugin page, each from this one hook.
 		$this->progress_guide->register();
+		$this->missing_pages_notice->register();
 	}
 
 	/**

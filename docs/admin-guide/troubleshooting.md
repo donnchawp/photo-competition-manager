@@ -172,9 +172,9 @@ A judge's link stays the same for the whole competition, and works for as long a
 
 **What to do:** Click **Go to Members Page to Assign Grades** and give each named member a grade.
 
-### "Missing pages: Voting, Results."
+### "Missing pages: Upload, Voting, Results."
 
-**Why:** No voting or results page is set in Settings, and no published page has the shortcode.
+**Why:** The warning shows at the top of every plugin screen except the Setup Wizard. It names each of the upload, voting and results pages that can't be found: not set on the open competition's Settings tab, not set in **Settings**, and no published page has its shortcode. The Top 3, member and archive pages are optional and never named.
 
 **What to do:** Click **Run Setup Wizard**, or publish the pages yourself and set them in **Settings**.
 
