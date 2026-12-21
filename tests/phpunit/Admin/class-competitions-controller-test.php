@@ -1250,12 +1250,24 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 * Reset Voting asks for the name, and keeps the votes unless the admin unticks the box.
 	 */
 	public function test_the_reset_screen_asks_for_the_name_and_keeps_the_votes_unless_unticked(): void {
-		$id = $this->create_competition( 'To Reset', 'to-reset' );
+		$id = $this->competition_with_votes();
 
 		$html = $this->render_confirm_screen( 'reset_votes', $id );
 
 		$this->assertSame( 1, $this->count_matching( $html, '//form[.//input[@name="photo_competition_action"][@value="reset_votes"]]//input[@name="confirm_name"]' ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//input[@type="checkbox"][@name="keep_votes"][@checked]' ) );
+	}
+
+	/**
+	 * Reset Voting on a competition whose voting hasn't started only warns: there's nothing to reset.
+	 */
+	public function test_the_reset_screen_only_warns_when_voting_hasnt_started(): void {
+		$id = $this->create_competition( 'To Reset', 'to-reset' );
+
+		$html = $this->render_confirm_screen( 'reset_votes', $id );
+
+		$this->assertSame( 0, $this->count_matching( $html, '//form' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "notice-warning")]' ) );
 	}
 
 	/**

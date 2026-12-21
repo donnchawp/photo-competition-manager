@@ -4,6 +4,7 @@
  * deleted or its voting is reset.
  *
  * Reads $data keys: found (bool), action ('delete' or 'reset_votes'),
+ * nothing_to_do (bool: voting hasn't started, so there's nothing to reset),
  * name (the name to type), form_url, nonce_action, dashboard_url.
  *
  * @package PhotoCompetitionManager
@@ -23,6 +24,16 @@ $with_name = static fn( string $format ): string => wp_kses( sprintf( $format, $
 
 	<?php if ( ! $data['found'] ) : ?>
 		<p><?php esc_html_e( 'Competition not found. Return to the list and try again.', 'photo-competition-manager' ); ?></p>
+		<p><a class="button" href="<?php echo esc_url( $data['dashboard_url'] ); ?>"><?php esc_html_e( 'Back to competitions', 'photo-competition-manager' ); ?></a></p>
+	<?php elseif ( $data['nothing_to_do'] ) : ?>
+		<div class="notice notice-warning inline">
+			<p>
+				<?php
+				/* translators: %s: competition name */
+				echo $with_name( __( 'Voting hasn\'t started in %s, so there\'s nothing to reset.', 'photo-competition-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_kses() in $with_name.
+				?>
+			</p>
+		</div>
 		<p><a class="button" href="<?php echo esc_url( $data['dashboard_url'] ); ?>"><?php esc_html_e( 'Back to competitions', 'photo-competition-manager' ); ?></a></p>
 	<?php else : ?>
 		<p>

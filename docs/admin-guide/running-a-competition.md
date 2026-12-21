@@ -207,7 +207,7 @@ What reset does:
 | Finalised entries and run positions | Kept | Kept |
 | Published results | Stay published | Stay published |
 
-The **Reset Voting** link on the Competitions list resets every category of any competition, including closed, archived and finished ones. It opens a page where you type the competition's name to confirm. **Keep the votes** is ticked; untick it to clear them as well, as in the right-hand column above.
+The **Reset Voting** link on the Competitions list resets every category of any competition, including closed, archived and finished ones. It opens a page where you type the competition's name to confirm. **Keep the votes** is ticked; untick it to clear them as well, as in the right-hand column above. If no category has started voting and there are no votes, the page only says there's nothing to reset.
 
 ```mermaid
 stateDiagram-v2

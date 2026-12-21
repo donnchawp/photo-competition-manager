@@ -266,6 +266,19 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether resetting the competition's voting would change anything: a
+	 * category has started voting, or it has votes, as a reset that kept them leaves.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public function has_voting_to_reset( object $competition ): bool {
+		return $this->has_any_voting_started( $competition ) || $this->votes->has_votes( (int) $competition->id );
+	}
+
+	/**
 	 * Whether a category is accepting votes: its stage takes votes, and the
 	 * competition is inside its dates.
 	 *

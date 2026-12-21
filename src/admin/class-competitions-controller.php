@@ -1303,6 +1303,8 @@ class Competitions_Controller {
 			array(
 				'found'         => (bool) $competition,
 				'action'        => $action,
+				// Reset Voting on a competition whose voting hasn't started only warns.
+				'nothing_to_do' => $competition && 'reset_votes' === $action && ! $this->workflow->has_voting_to_reset( $competition ),
 				'name'          => $competition ? $this->confirm_name( $competition ) : '',
 				'form_url'      => $this->confirm_url( $action, $competition_id ),
 				'nonce_action'  => self::confirm_nonce_action( $action, $competition_id ),
