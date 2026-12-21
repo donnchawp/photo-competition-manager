@@ -15,6 +15,7 @@ use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -1385,6 +1386,44 @@ class Competition_Workflow {
 				return $state;
 			}
 		);
+	}
+
+	/**
+	 * When upload emails last went out: automatically as uploads opened, or
+	 * any upload link emailed since, by any route. In UTC.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string|null Null when they never have.
+	 */
+	public function upload_emails_sent_at( object $competition ): ?string {
+		$times = array_filter( array( $this->upload_links_sent_on_open_at( $competition ), ( new Upload_Token_Repository() )->last_sent_at( (int) $competition->id ) ) );
+
+		return $times ? max( $times ) : null;
+	}
+
+	/**
+	 * The competition's categories that have entries to vote on, in the
+	 * order the competition lists them, with how many entries each has.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param array<int, object> $entries     Its entries, from judged_entries().
+	 * @return array<string, int> Category slug => number of entries.
+	 */
+	public function categories_with_entries( object $competition, array $entries ): array {
+		$counts = array_count_values( wp_list_pluck( $entries, 'category' ) );
+		$with   = array();
+		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
+			$slug = (string) ( $category['slug'] ?? '' );
+			if ( ! empty( $counts[ $slug ] ) ) {
+				$with[ $slug ] = $counts[ $slug ];
+			}
+		}
+
+		return $with;
 	}
 
 	/**

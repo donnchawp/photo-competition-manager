@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -1263,5 +1264,31 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->competitions->save_workflow( $id, array( 'stages' => array( 'colour' => Competition_Workflow::STAGE_DONE ) ) );
 
 		$this->assertTrue( $this->workflow->can_show_scores( $this->row( $id ) ) );
+	}
+
+	public function test_upload_emails_count_as_sent_when_they_went_out_as_uploads_opened(): void {
+		$id = $this->create_competition();
+		$this->assertNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+
+		$this->workflow->record_upload_links_sent_on_open( $id );
+
+		$this->assertNotNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+	}
+
+	/**
+	 * Every upload link that goes out is marked as sent: from the Send Upload
+	 * Emails link, to one entrant, or with a registration email, and before
+	 * this was counted (#432).
+	 */
+	public function test_upload_emails_count_as_sent_once_any_upload_link_was_emailed(): void {
+		$id     = $this->create_competition();
+		$member = Member_Fixtures::insert_with_grade( 'Ann Entrant', 'ann@example.com', 'beginner' );
+		$this->assertNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+
+		( new Upload_Link_Service() )->record_sent( $id, $member );
+
+		$this->assertNotNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+		// Sending them by hand doesn't stop the automatic send on opening.
+		$this->assertNull( $this->workflow->upload_links_sent_on_open_at( $this->row( $id ) ) );
 	}
 }

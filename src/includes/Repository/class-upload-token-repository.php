@@ -241,6 +241,26 @@ class Upload_Token_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * When an upload link for a competition was last emailed, to anyone.
+	 *
+	 * @since 0.8.0
+	 * @param int $competition_id Competition ID.
+	 * @return string|null UTC time, or null when none ever was.
+	 */
+	public function last_sent_at( int $competition_id ): ?string {
+		global $wpdb;
+
+		if ( ! $this->table_exists() ) {
+			return null;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$sent = $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sent_at) FROM %i WHERE competition_id = %d', $this->table(), $competition_id ) );
+
+		return is_string( $sent ) ? $sent : null;
+	}
+
+	/**
 	 * Record that an upload-link email was sent for a token.
 	 *
 	 * @since 0.3.0
