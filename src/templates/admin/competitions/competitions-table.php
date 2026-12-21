@@ -13,7 +13,7 @@
  * score it, it has judges and it hasn't closed), close_url: string, generate_link_url: string (empty when archived),
  * results_url: string (the results page with the share link; empty when archived or there's no results page),
  * restore_url: string,
- * archive_url: string, reset_votes_url: string, delete_url: string}>): rows
+ * archive_url: string, delete_url: string}>): rows
  * for the current view; empty when no competitions match.
  *
  * @package PhotoCompetitionManager
@@ -138,14 +138,6 @@ foreach ( $data['rows'] as $row ) {
 	} else {
 		$actions[] = sprintf( '<a href="%s" class="submitdelete">%s</a>', esc_url( $row['archive_url'] ), esc_html__( 'Archive', 'photo-competition-manager' ) );
 	}
-
-	// Reset votes action.
-	$actions[] = sprintf(
-		'<a href="%s" class="photo-comp-reset-votes" data-confirm="%s">%s</a>',
-		esc_url( $row['reset_votes_url'] ),
-		esc_attr( __( 'Reset all voting progress? This deletes all votes, tokens, and resets the workflow to step 1. This cannot be undone.', 'photo-competition-manager' ) ),
-		esc_html__( 'Reset Voting', 'photo-competition-manager' )
-	);
 
 	// Delete competition action.
 	$actions[] = sprintf(

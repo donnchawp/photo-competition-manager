@@ -24,7 +24,6 @@ use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
-use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Service\Awards;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
@@ -1337,19 +1336,19 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 	/*
 	 * -----------------------------------------------------------------
-	 * reset_votes.
+	 * reset_votes (removed, #430).
 	 * -----------------------------------------------------------------
 	 */
 
 	/**
-	 * Resetting votes deletes votes and clears voting workflow state.
+	 * A reset_votes request, for example from an old Competitions list page,
+	 * leaves the votes and voting progress alone: resetting is done from
+	 * Voting Controls, which can keep the votes.
 	 */
-	public function test_reset_votes_success(): void {
-		$id = $this->create_competition( 'To Reset', 'to-reset' );
+	public function test_reset_votes_request_leaves_votes_in_place(): void {
+		$id = $this->create_competition( 'Scored', 'scored' );
 
-		// Seed a vote and pre-existing workflow state.
 		Vote_Fixtures::cast_by_link( $id, 'colour', 4321, array( 1234 => 5 ) );
-		( new Voting_Token_Repository() )->renew( $this->admin_id, $id, 'colour', 'hash_colour', '2099-12-31 00:00:00' );
 		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
 		Workflow_Fixtures::set_stage( $id, 'colour', Competition_Workflow::STAGE_CRITIQUE );
 
@@ -1361,56 +1360,11 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 		);
 		$this->set_query_nonce( 'photo_competition_reset_votes_' . $id );
 
-		$location = $this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertStringContainsString( 'page=photo-competition-manager', $location );
-		$this->assertContains( 'votes_reset', $this->settings_error_codes( 'photo_competition_manager' ) );
-		$this->assertSame( 0, $this->vote_count( $id, 'colour' ), 'Votes must be deleted on reset.' );
-
-		$this->assertSame( Competition_Workflow::STAGE_NOT_STARTED, ( new Competition_Workflow() )->stage( $this->competitions->find( $id ), 'colour' ) );
-	}
-
-	/**
-	 * Resetting votes on a missing competition reports the error, not success.
-	 */
-	public function test_reset_votes_not_found_error(): void {
-		$missing = 999999;
-		$this->set_query(
-			array(
-				'action'      => 'reset_votes',
-				'competition' => $missing,
-			)
-		);
-		$this->set_query_nonce( 'photo_competition_reset_votes_' . $missing );
-
-		$this->capture_redirect(
-			function () {
-				$this->controller->handle_actions();
-			}
-		);
-
-		$this->assertSame( array( 'competition_not_found' ), $this->settings_error_codes( 'photo_competition_manager' ) );
-	}
-
-	/**
-	 * A missing/invalid nonce aborts reset_votes via wp_die().
-	 */
-	public function test_reset_votes_bad_nonce_dies(): void {
-		$id = $this->create_competition( 'Guarded Reset', 'guarded-reset' );
-
-		$this->set_query(
-			array(
-				'action'      => 'reset_votes',
-				'competition' => $id,
-			)
-		);
-
-		$this->expectException( \WPDieException::class );
 		$this->controller->handle_actions();
+
+		$this->assertSame( 1, $this->vote_count( $id, 'colour' ), 'Votes must survive a reset_votes request.' );
+		$this->assertSame( Competition_Workflow::STAGE_CRITIQUE, ( new Competition_Workflow() )->stage( $this->competitions->find( $id ), 'colour' ) );
+		$this->assertNotContains( 'votes_reset', $this->settings_error_codes( 'photo_competition_manager' ) );
 	}
 
 	/*

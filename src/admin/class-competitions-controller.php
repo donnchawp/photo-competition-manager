@@ -399,7 +399,7 @@ class Competitions_Controller {
 			$this->redirect_with_settings_errors( $this->dashboard_url() );
 		}
 
-		if ( in_array( $action, array( 'archive', 'restore', 'send_emails', 'email_judges', 'delete', 'reset_votes' ), true ) && isset( $_GET['competition'] ) ) {
+		if ( in_array( $action, array( 'archive', 'restore', 'send_emails', 'email_judges', 'delete' ), true ) && isset( $_GET['competition'] ) ) {
 			$competition_id = absint( wp_unslash( $_GET['competition'] ) );
 			$nonces         = array(
 				'send_emails'  => 'photo_competition_send_emails_',
@@ -407,7 +407,6 @@ class Competitions_Controller {
 				'archive'      => 'photo_competition_archive_',
 				'restore'      => 'photo_competition_restore_',
 				'delete'       => 'photo_competition_delete_',
-				'reset_votes'  => 'photo_competition_reset_votes_',
 			);
 			$nonce_action   = $nonces[ $action ];
 
@@ -453,27 +452,6 @@ class Competitions_Controller {
 				$this->redirect_with_settings_errors( $this->dashboard_url() );
 			}
 
-			if ( 'reset_votes' === $action ) {
-				$result = $this->workflow->reset_competition( $competition_id );
-
-				if ( is_wp_error( $result ) ) {
-					add_settings_error(
-						'photo_competition_manager',
-						$result->get_error_code(),
-						$result->get_error_message(),
-						'error'
-					);
-				} else {
-					add_settings_error(
-						'photo_competition_manager',
-						'votes_reset',
-						__( 'All votes, tokens, and voting progress have been reset for this competition.', 'photo-competition-manager' ),
-						'updated'
-					);
-				}
-
-				$this->redirect_with_settings_errors( $this->dashboard_url() );
-			}
 
 			if ( 'send_emails' === $action ) {
 				$upload_link_service = new Upload_Link_Service();
@@ -1664,18 +1642,6 @@ class Competitions_Controller {
 				);
 			}
 
-			$reset_votes_url = wp_nonce_url(
-				add_query_arg(
-					array(
-						'page'        => 'photo-competition-manager',
-						'action'      => 'reset_votes',
-						'competition' => $comp_id,
-					),
-					admin_url( 'admin.php' )
-				),
-				'photo_competition_reset_votes_' . $comp_id
-			);
-
 			$delete_url = wp_nonce_url(
 				add_query_arg(
 					array(
@@ -1713,7 +1679,6 @@ class Competitions_Controller {
 				'results_url'        => $results_url,
 				'restore_url'        => $restore_url,
 				'archive_url'        => $archive_url,
-				'reset_votes_url'    => $reset_votes_url,
 				'delete_url'         => $delete_url,
 			);
 		}
