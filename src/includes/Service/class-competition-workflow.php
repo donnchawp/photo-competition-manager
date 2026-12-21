@@ -266,6 +266,26 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether there's voting to reset: a category has moved past step 1, even
+	 * if only to Preview, or the competition has votes, as a reset that kept
+	 * them leaves.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public function has_voting_to_reset( object $competition ): bool {
+		foreach ( $this->category_slugs( $competition ) as $category_slug ) {
+			if ( self::STAGE_NOT_STARTED !== $this->stage( $competition, $category_slug ) ) {
+				return true;
+			}
+		}
+
+		return $this->votes->has_votes( (int) $competition->id );
+	}
+
+	/**
 	 * Whether a category is accepting votes: its stage takes votes, and the
 	 * competition is inside its dates.
 	 *
@@ -375,7 +395,7 @@ class Competition_Workflow {
 		}
 
 		if ( $this->votes->has_votes( (int) $competition->id ) ) {
-			return new WP_Error( 'votes_exist', __( 'Votes have been cast, so uploads can\'t reopen. Reset the competition\'s votes first.', 'photo-competition-manager' ) );
+			return new WP_Error( 'votes_exist', __( 'Votes have been cast, so uploads can\'t reopen. Reset the competition and clear its votes first.', 'photo-competition-manager' ) );
 		}
 
 		return true;

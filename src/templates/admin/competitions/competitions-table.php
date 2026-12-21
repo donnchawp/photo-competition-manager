@@ -8,7 +8,8 @@
  * string, last_updated: string, edit_url: string (empty when archived; Restore is the way back), is_archived: bool,
  * toggle_uploads_url: string, uploads_closed: bool, reopen_refusal: string
  * (why uploads can't reopen; empty when they can), finalise_url: string (the
- * Finalise entries page; empty when archived), finalised: bool, is_open: bool,
+ * Finalise entries page; empty when archived), finalised: bool, is_open: bool
+ * (shows the Open label and enables Send Upload Emails),
  * send_email_url: string, email_judges_url: string (empty unless judges
  * score it, it has judges and it hasn't closed), close_url: string, generate_link_url: string (empty when archived),
  * results_url: string (the results page with the share link; empty when archived or there's no results page),
@@ -139,19 +140,17 @@ foreach ( $data['rows'] as $row ) {
 		$actions[] = sprintf( '<a href="%s" class="submitdelete">%s</a>', esc_url( $row['archive_url'] ), esc_html__( 'Archive', 'photo-competition-manager' ) );
 	}
 
-	// Reset votes action.
+	// Reset Voting and Delete open a screen that asks for the competition's name.
 	$actions[] = sprintf(
-		'<a href="%s" class="photo-comp-reset-votes" data-confirm="%s">%s</a>',
+		'<a href="%s">%s</a>',
 		esc_url( $row['reset_votes_url'] ),
-		esc_attr( __( 'Reset all voting progress? This deletes all votes, tokens, and resets the workflow to step 1. This cannot be undone.', 'photo-competition-manager' ) ),
 		esc_html__( 'Reset Voting', 'photo-competition-manager' )
 	);
 
 	// Delete competition action.
 	$actions[] = sprintf(
-		'<a href="%s" class="submitdelete photo-comp-delete" data-confirm="%s">%s</a>',
+		'<a href="%s" class="submitdelete">%s</a>',
 		esc_url( $row['delete_url'] ),
-		esc_attr( __( 'Are you sure you want to permanently delete this competition? This will delete all images, votes, and tokens. This cannot be undone.', 'photo-competition-manager' ) ),
 		esc_html__( 'Delete', 'photo-competition-manager' )
 	);
 
@@ -161,6 +160,10 @@ foreach ( $data['rows'] as $row ) {
 
 	echo '<tr>';
 	echo '<td class="has-row-actions column-primary"><strong>' . $row_title . '</strong>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
+	// Marks the competition running now, so it stands out from scheduled and past ones.
+	if ( $row['is_open'] ) {
+		echo ' <span class="photo-comp-badge photo-comp-badge-success">' . esc_html__( 'Open', 'photo-competition-manager' ) . '</span>';
+	}
 	echo '<div class="row-actions">' . wp_kses( implode( ' | ', $actions ), $allowed_html ) . '</div></td>';
 	echo '<td>' . esc_html( $row['opens'] ) . '</td>';
 	echo '<td>' . esc_html( $row['closes'] ) . '</td>';
