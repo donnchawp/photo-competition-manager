@@ -85,6 +85,7 @@ class Frontend {
 	 * @return void
 	 */
 	public function register(): void {
+		// Only shortcodes added in this method get the stylesheet, so register new ones here, not on a later hook.
 		$tags_before = array_keys( $GLOBALS['shortcode_tags'] );
 
 		// Register upload shortcode.
