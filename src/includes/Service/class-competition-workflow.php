@@ -375,7 +375,7 @@ class Competition_Workflow {
 		}
 
 		if ( $this->votes->has_votes( (int) $competition->id ) ) {
-			return new WP_Error( 'votes_exist', __( 'Votes have been cast, so uploads can\'t reopen. Reset the competition\'s votes first.', 'photo-competition-manager' ) );
+			return new WP_Error( 'votes_exist', __( 'Votes have been cast, so uploads can\'t reopen. Reset the competition and clear its votes first.', 'photo-competition-manager' ) );
 		}
 
 		return true;

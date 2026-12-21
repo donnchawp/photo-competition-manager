@@ -573,7 +573,7 @@ class Competitions_Controller {
 				add_settings_error(
 					'photo_competition_manager',
 					'scored_by_locked',
-					__( 'Votes have been cast, so this competition can\'t switch between members and judges scoring it. Reset its votes first.', 'photo-competition-manager' ),
+					__( 'Votes have been cast, so this competition can\'t switch between members and judges scoring it. Reset it and clear its votes first.', 'photo-competition-manager' ),
 					'error'
 				);
 
