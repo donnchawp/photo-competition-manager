@@ -4,8 +4,6 @@ This page walks through a monthly competition from start to finish: creating it,
 
 Only one competition runs at a time. The upload page, the voting page and **Voting Controls** all work on the competition that is open now: the one whose open date has come and whose close date hasn't.
 
-The plugin's other pages show a line saying which step the open competition is at, with a button to the page that does it. Voting Controls shows all the steps; see [The competition's steps](#the-competitions-steps).
-
 ## The life of a competition
 
 A competition moves through these phases on its own or when you press a button:
