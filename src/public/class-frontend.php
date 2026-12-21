@@ -24,6 +24,13 @@ class Frontend {
 	const STYLE_HANDLE = 'photo-competition-manager-frontend';
 
 	/**
+	 * The shortcodes this plugin registered, as tag => true.
+	 *
+	 * @var array<string, true>
+	 */
+	private $shortcodes = array();
+
+	/**
 	 * Upload shortcode handler.
 	 *
 	 * @var Upload_Shortcode|null
@@ -78,6 +85,8 @@ class Frontend {
 	 * @return void
 	 */
 	public function register(): void {
+		$tags_before = array_keys( $GLOBALS['shortcode_tags'] );
+
 		// Register upload shortcode.
 		$this->upload_shortcode = new Upload_Shortcode();
 		$this->upload_shortcode->register();
@@ -108,6 +117,8 @@ class Frontend {
 
 		( new Registration_Shortcode() )->register();
 		( new Unsubscribe_Page() )->register();
+
+		$this->shortcodes = array_fill_keys( array_diff( array_keys( $GLOBALS['shortcode_tags'] ), $tags_before ), true );
 
 		// Enqueue frontend styles.
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_styles' ) );
@@ -143,7 +154,7 @@ class Frontend {
 	 * @return false|string
 	 */
 	public function enqueue_for_shortcode( $output, $tag ) {
-		if ( in_array( $tag, self::shortcodes(), true ) ) {
+		if ( isset( $this->shortcodes[ $tag ] ) ) {
 			wp_enqueue_style( self::STYLE_HANDLE );
 		}
 
@@ -161,30 +172,10 @@ class Frontend {
 			return false;
 		}
 
-		foreach ( self::shortcodes() as $tag ) {
-			if ( has_shortcode( $post->post_content, $tag ) ) {
-				return true;
-			}
+		if ( ! $this->shortcodes || false === strpos( $post->post_content, '[' ) ) {
+			return false;
 		}
 
-		return false;
-	}
-
-	/**
-	 * The shortcodes this plugin registered: those handled by a class in this namespace.
-	 *
-	 * @return string[]
-	 */
-	private static function shortcodes(): array {
-		global $shortcode_tags;
-
-		$tags = array();
-		foreach ( $shortcode_tags as $tag => $callback ) {
-			if ( is_array( $callback ) && is_object( $callback[0] ) && 0 === strpos( get_class( $callback[0] ), __NAMESPACE__ . '\\' ) ) {
-				$tags[] = $tag;
-			}
-		}
-
-		return $tags;
+		return 1 === preg_match( '/' . get_shortcode_regex( array_keys( $this->shortcodes ) ) . '/', $post->post_content );
 	}
 }
