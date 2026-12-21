@@ -89,7 +89,7 @@ To reopen, click **Reopen** on Voting Controls or **Open Uploads** on the Compet
 
 Finalising fixes which entries are judged and the order they're shown in. Do it if you sort and number prints, or if the competition leaves unpaid entrants out of judging (then it's required before voting can start).
 
-1. Go to **Competitions → Finalise Entries**, or click **Finalise entries** on Voting Controls.
+1. Go to **Competitions → Finalise Entries**, or click **Finalise Entries** in the steps at the top of Voting Controls (see [The competition's steps](#the-competitions-steps)).
 2. Check the **Entrants** table. If the competition has an entry fee, mark each entrant **Paid** or **Unpaid** here.
 3. Read the line that says how many entries from how many entrants will be finalised, and who is left out as unpaid.
 4. Click **Finalise entries**.
@@ -110,8 +110,9 @@ To undo, click **Undo finalising** on the same page. This works only until any v
 
 Go to **Competitions → Voting Controls**. The page shows the current competition only. At the top:
 
+- The competition's steps, with what to do next (see [The competition's steps](#the-competitions-steps)).
 - A bar with the competition's title, **Uploads** (Open or Closed) and **Results** (Visible or Hidden, with **Hide** while visible).
-- A line saying whether entries are finalised, linking to **Finalise entries** or **Run order**.
+- Once entries are finalised, a line saying "Entries are finalised." with a **Run order** link.
 - Warnings, if any: members with entries but no grade (the page stops there until you fix them on [Members](members.md)), missing voting or results pages, unpaid entrants, or voting open in another competition.
 - **Quick Actions**, which opens to **Show QR Code** (the voting page address as a QR code, with the **Voting Password:** above it when members need one), **Full Results** and **Top 3 Results**. The results buttons carry the share link, so they show the scores so far even before results are published.
 
@@ -120,6 +121,29 @@ Below that is one tab for each category that has entries, with its image count. 
 Each category runs through its own list of steps. The step you're on is highlighted with its buttons; finished steps are crossed out.
 
 ![Voting Controls with voting open in one category of a judged competition](images/voting-controls-steps.png)
+
+### The competition's steps
+
+The row at the very top of Voting Controls shows the whole competition as seven steps: **Create**, **Send upload emails**, **Close uploads**, **Finalise**, **Voting**, **Publish results** and **Close**. Finished steps have a tick and the step you're on is highlighted. Under each step's name a grey line says where it stands, for example "Sent 3 March 2026", "22 entries from 11 members" or "1 of 2 categories done".
+
+- **Send upload emails** counts as done once any upload link has been emailed, whether from the Competitions list, the **Entrants** tab or when the competition opened. It also counts as done once uploads close, even if no emails went out.
+- **Finalise** has a dashed circle while it's optional. Once voting starts without it, it shows **Skipped**. It's a required step, not optional, when the competition leaves unpaid entrants out of judging.
+- **Voting** is done once every category with entries has its voting closed. A category doesn't need its critique to count. Publishing the results also counts the Voting step as done.
+
+Under the row, **Next:** says what to do now, with a button that does it:
+
+| Step | The button |
+|---|---|
+| Send upload emails | **Send Upload Emails** |
+| Close uploads | **Close Uploads** |
+| Finalise (only when it's required) | **Finalise Entries** |
+| Voting | None: use the category steps right below. While finalising is still optional, a **Finalise Entries** button sits beside the sentence. |
+| Publish results | **Publish Results**. If the competition gives awards, the sentence reminds you to give every award on the **Awards** page first. |
+| Close | None. The sentence gives the close date, or, with no close date, says to close the competition from the **Competitions** page. |
+
+If no category has any entries, the Voting step says there's nothing to vote on and has no button.
+
+**Hide**, at the corner of the row, hides the guide for you only; other admins still see it. The row folds into one line, such as "Step 5 of 7: Voting", which keeps the step's button, if it has one, and **Finalise Entries** while finalising is optional. The line on the plugin's other pages disappears too (see [Where things are](README.md#where-things-are)). Click **Show** on Voting Controls to bring both back.
 
 ### Run a category (members vote one category at a time)
 
