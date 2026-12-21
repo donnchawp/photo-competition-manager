@@ -599,8 +599,10 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertNotNull( $tokens->find_valid_token( hash( 'sha256', 'mono-token' ) ) );
 	}
 
-	public function test_a_competition_whose_voting_hasnt_started_has_nothing_to_reset(): void {
-		$id = $this->ready_to_open( 'colour' );
+	public function test_a_competition_with_every_category_at_step_1_has_nothing_to_reset(): void {
+		$id = $this->create_competition();
+		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
+		$this->workflow->close_uploads( $id );
 
 		$this->assertFalse( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
 	}
@@ -608,6 +610,13 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 	public function test_a_competition_taking_votes_has_voting_to_reset(): void {
 		$id = $this->ready_to_open( 'colour' );
 		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->assertTrue( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
+	}
+
+	public function test_a_previewed_category_has_voting_to_reset(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
 
 		$this->assertTrue( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
 	}

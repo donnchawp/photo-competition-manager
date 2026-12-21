@@ -266,8 +266,9 @@ class Competition_Workflow {
 	}
 
 	/**
-	 * Whether resetting the competition's voting would change anything: a
-	 * category has started voting, or it has votes, as a reset that kept them leaves.
+	 * Whether there's voting to reset: a category has moved past step 1, even
+	 * if only to Preview, or the competition has votes, as a reset that kept
+	 * them leaves.
 	 *
 	 * @since 0.8.0
 	 *
@@ -275,7 +276,13 @@ class Competition_Workflow {
 	 * @return bool
 	 */
 	public function has_voting_to_reset( object $competition ): bool {
-		return $this->has_any_voting_started( $competition ) || $this->votes->has_votes( (int) $competition->id );
+		foreach ( $this->category_slugs( $competition ) as $category_slug ) {
+			if ( self::STAGE_NOT_STARTED !== $this->stage( $competition, $category_slug ) ) {
+				return true;
+			}
+		}
+
+		return $this->votes->has_votes( (int) $competition->id );
 	}
 
 	/**
