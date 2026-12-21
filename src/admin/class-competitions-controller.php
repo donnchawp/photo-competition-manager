@@ -1151,7 +1151,7 @@ class Competitions_Controller {
 	 * @return void
 	 */
 	private function handle_confirmed_by_name( string $action, int $competition_id ): void {
-		check_admin_referer( 'photo_competition_' . $action . '_' . $competition_id );
+		check_admin_referer( self::confirm_nonce_action( $action, $competition_id ) );
 
 		$competition = $this->competitions->find( $competition_id, true );
 		if ( ! $competition ) {
@@ -1166,58 +1166,83 @@ class Competitions_Controller {
 		}
 
 		if ( 'delete' === $action ) {
-			// The entries go first, so their files and originals go with them.
-			$result = $this->entries->remove_competition_entries( Actor::admin(), $competition_id );
-			if ( ! is_wp_error( $result ) ) {
-				$result = $this->competitions->delete( $competition_id );
-			}
-
-			if ( is_wp_error( $result ) ) {
-				$this->queue_notice( $result->get_error_code(), $result->get_error_message(), 'error' );
-			} else {
-				$this->email_jobs->discard_competition_jobs( $competition_id, __( 'Competition deleted', 'photo-competition-manager' ) );
-				$this->upload_links_on_open()->unschedule( $competition_id );
-				$this->queue_notice( 'deleted', __( 'Competition permanently deleted.', 'photo-competition-manager' ), 'updated' );
-			}
-
-			$this->redirect_with_settings_errors( $this->dashboard_url() );
-		}
-
-		$keep_votes = ! empty( $_POST['keep_votes'] );
-		$result     = $this->workflow->reset_competition( $competition_id, ! $keep_votes );
-
-		if ( is_wp_error( $result ) ) {
-			$this->queue_notice( $result->get_error_code(), $result->get_error_message(), 'error' );
-		} else {
-			$this->queue_notice(
-				'votes_reset',
-				$keep_votes
-					? __( 'Voting has been reset to step 1. The votes were kept.', 'photo-competition-manager' )
-					: __( 'Voting has been reset to step 1, and the votes and voting links deleted.', 'photo-competition-manager' ),
-				'updated'
-			);
+			$this->delete_competition( $competition_id );
+		} elseif ( 'reset_votes' === $action ) {
+			$this->reset_voting( $competition_id, ! empty( $_POST['keep_votes'] ) );
 		}
 
 		$this->redirect_with_settings_errors( $this->dashboard_url() );
 	}
 
 	/**
+	 * Delete a competition and everything it holds, and say how it went.
+	 *
+	 * @since 0.8.0
+	 * @param int $competition_id Competition ID.
+	 * @return void
+	 */
+	private function delete_competition( int $competition_id ): void {
+		// The entries go first, so their files and originals go with them.
+		$result = $this->entries->remove_competition_entries( Actor::admin(), $competition_id );
+		if ( ! is_wp_error( $result ) ) {
+			$result = $this->competitions->delete( $competition_id );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			$this->queue_notice( $result->get_error_code(), $result->get_error_message(), 'error' );
+			return;
+		}
+
+		$this->email_jobs->discard_competition_jobs( $competition_id, __( 'Competition deleted', 'photo-competition-manager' ) );
+		$this->upload_links_on_open()->unschedule( $competition_id );
+		$this->queue_notice( 'deleted', __( 'Competition permanently deleted.', 'photo-competition-manager' ), 'updated' );
+	}
+
+	/**
+	 * Put every category of a competition back to step 1, and say how it went.
+	 *
+	 * @since 0.8.0
+	 * @param int  $competition_id Competition ID.
+	 * @param bool $keep_votes     Whether to keep the votes.
+	 * @return void
+	 */
+	private function reset_voting( int $competition_id, bool $keep_votes ): void {
+		$result = $this->workflow->reset_competition( $competition_id, ! $keep_votes );
+
+		if ( is_wp_error( $result ) ) {
+			$this->queue_notice( $result->get_error_code(), $result->get_error_message(), 'error' );
+			return;
+		}
+
+		$this->queue_notice(
+			'votes_reset',
+			$keep_votes
+				? __( 'Every category reset to step 1. Existing votes were kept.', 'photo-competition-manager' )
+				: __( 'Every category reset to step 1 and all votes cleared.', 'photo-competition-manager' ),
+			'updated'
+		);
+	}
+
+	/**
 	 * Whether a typed name matches a competition's name, ignoring case and
 	 * extra spaces.
 	 *
-	 * @param string $typed What the admin typed, sanitized.
+	 * @since 0.8.0
+	 * @param string $typed What the admin typed.
 	 * @param string $name  The competition's name.
 	 * @return bool
 	 */
 	private static function names_match( string $typed, string $name ): bool {
 		$normal = static fn( string $text ): string => mb_strtolower( sanitize_text_field( $text ) );
+		$want   = $normal( $name );
 
-		return '' !== $normal( $name ) && $normal( $typed ) === $normal( $name );
+		return '' !== $want && $normal( $typed ) === $want;
 	}
 
 	/**
 	 * The name the admin types to confirm: the title as the list shows it.
 	 *
+	 * @since 0.8.0
 	 * @param object $competition Competition row.
 	 * @return string
 	 */
@@ -1226,8 +1251,22 @@ class Competitions_Controller {
 	}
 
 	/**
-	 * The confirmation screen for deleting a competition or resetting its voting.
+	 * The nonce action of a delete or reset_votes confirmation.
 	 *
+	 * @since 0.8.0
+	 * @param string $action         delete or reset_votes.
+	 * @param int    $competition_id Competition ID.
+	 * @return string
+	 */
+	private static function confirm_nonce_action( string $action, int $competition_id ): string {
+		return 'photo_competition_' . $action . '_' . $competition_id;
+	}
+
+	/**
+	 * The URL of the confirmation screen for deleting a competition or
+	 * resetting its voting. Its form posts back to the same URL.
+	 *
+	 * @since 0.8.0
 	 * @param string $action         delete or reset_votes.
 	 * @param int    $competition_id Competition ID.
 	 * @return string
@@ -1235,17 +1274,17 @@ class Competitions_Controller {
 	private function confirm_url( string $action, int $competition_id ): string {
 		return add_query_arg(
 			array(
-				'page'        => 'photo-competition-manager',
 				'confirm'     => $action,
 				'competition' => $competition_id,
 			),
-			admin_url( 'admin.php' )
+			$this->dashboard_url()
 		);
 	}
 
 	/**
 	 * Render the confirmation screen, where the admin types the competition's name.
 	 *
+	 * @since 0.8.0
 	 * @param string $action         delete or reset_votes.
 	 * @param int    $competition_id Competition ID.
 	 * @return string
@@ -1259,14 +1298,8 @@ class Competitions_Controller {
 				'found'         => (bool) $competition,
 				'action'        => $action,
 				'name'          => $competition ? $this->confirm_name( $competition ) : '',
-				'form_url'      => add_query_arg(
-					array(
-						'page'        => 'photo-competition-manager',
-						'competition' => $competition_id,
-					),
-					admin_url( 'admin.php' )
-				),
-				'nonce_action'  => 'photo_competition_' . $action . '_' . $competition_id,
+				'form_url'      => $this->confirm_url( $action, $competition_id ),
+				'nonce_action'  => self::confirm_nonce_action( $action, $competition_id ),
 				'dashboard_url' => $this->dashboard_url(),
 			)
 		);
