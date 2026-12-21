@@ -27,7 +27,7 @@ The words in **bold** are the labels you see on screen. Where the guide uses a t
 
 Everything is under the **Competitions** menu in the dashboard:
 
-- **Competitions**: the list of competitions, and the form to create one.
+- **Competitions**: the list of competitions, with an **Open** label on the one running now, and the form to create one.
 - **Setup Wizard**: creates the public pages the plugin needs.
 - **Members**, **Send newsletter**, **Judges**: the people.
 - **Submissions**, **Finalise Entries**, **Voting Controls**, **Results**, **Awards**: running a competition. **Awards** only appears once a competition gives awards.

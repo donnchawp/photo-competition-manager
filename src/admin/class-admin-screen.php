@@ -358,7 +358,15 @@ class Admin_Screen {
 	 * @return void
 	 */
 	public function enqueue_admin_assets( string $hook ): void {
-		// Only load on voting controls page.
+		// Registered on every admin page so other screens can enqueue the badges by handle.
+		wp_register_style(
+			'photo-competition-manager-admin-badges',
+			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-badges.css',
+			array(),
+			PHOTO_COMPETITION_MANAGER_VERSION
+		);
+
+		// Only load the slideshow on voting controls page.
 		if ( 'competitions_page_photo-competition-manager-voting' !== $hook ) {
 			return;
 		}
@@ -366,7 +374,7 @@ class Admin_Screen {
 		wp_enqueue_style(
 			'photo-competition-manager-admin-slideshow',
 			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-slideshow.css',
-			array(),
+			array( 'photo-competition-manager-admin-badges' ),
 			PHOTO_COMPETITION_MANAGER_VERSION
 		);
 

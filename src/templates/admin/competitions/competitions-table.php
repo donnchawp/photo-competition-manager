@@ -8,7 +8,8 @@
  * string, last_updated: string, edit_url: string (empty when archived; Restore is the way back), is_archived: bool,
  * toggle_uploads_url: string, uploads_closed: bool, reopen_refusal: string
  * (why uploads can't reopen; empty when they can), finalise_url: string (the
- * Finalise entries page; empty when archived), finalised: bool, is_open: bool,
+ * Finalise entries page; empty when archived), finalised: bool, is_open: bool
+ * (shows the Open label and enables Send Upload Emails),
  * send_email_url: string, email_judges_url: string (empty unless judges
  * score it, it has judges and it hasn't closed), close_url: string, generate_link_url: string (empty when archived),
  * results_url: string (the results page with the share link; empty when archived or there's no results page),
@@ -161,6 +162,10 @@ foreach ( $data['rows'] as $row ) {
 
 	echo '<tr>';
 	echo '<td class="has-row-actions column-primary"><strong>' . $row_title . '</strong>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
+	// Marks the competition running now, so it stands out from scheduled and past ones.
+	if ( $row['is_open'] ) {
+		echo ' <span class="photo-comp-badge photo-comp-badge-success">' . esc_html__( 'Open', 'photo-competition-manager' ) . '</span>';
+	}
 	echo '<div class="row-actions">' . wp_kses( implode( ' | ', $actions ), $allowed_html ) . '</div></td>';
 	echo '<td>' . esc_html( $row['opens'] ) . '</td>';
 	echo '<td>' . esc_html( $row['closes'] ) . '</td>';
