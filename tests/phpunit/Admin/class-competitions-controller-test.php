@@ -892,6 +892,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'generate_results_link',
 				'competition' => $missing,
+				'uploads'     => 'close',
 			)
 		);
 		$this->set_query_nonce( 'photo_competition_generate_results_link_' . $missing );
@@ -1485,15 +1486,16 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	 */
 
 	/**
-	 * Toggling uploads flips the uploads_closed flag and redirects to the dashboard.
+	 * Close on open uploads closes them and redirects to the dashboard.
 	 */
-	public function test_toggle_uploads_success(): void {
+	public function test_close_uploads_when_open_closes_them(): void {
 		$id = $this->create_competition( 'Toggle Comp', 'toggle-comp' );
 
 		$this->set_query(
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $id,
+				'uploads'     => 'close',
 			)
 		);
 		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
@@ -1510,6 +1512,116 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * A Close click on uploads that are already closed (a double click, or a
+	 * stale tab) must not reopen them.
+	 */
+	public function test_close_uploads_when_already_closed_leaves_them_closed(): void {
+		$id = $this->create_competition( 'Closed Comp', 'closed-comp' );
+		Workflow_Fixtures::close_uploads( $id );
+
+		$this->set_query(
+			array(
+				'action'      => 'toggle_uploads',
+				'competition' => $id,
+				'uploads'     => 'close',
+			)
+		);
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( array( 'uploads_already_closed' ), $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertTrue( ( new Competition_Workflow() )->uploads_closed( $this->competitions->find( $id ) ) );
+	}
+
+	/**
+	 * A Reopen click on uploads that are already open must not close them.
+	 */
+	public function test_reopen_uploads_when_already_open_leaves_them_open(): void {
+		$id = $this->create_competition( 'Open Comp', 'open-comp' );
+
+		$this->set_query(
+			array(
+				'action'      => 'toggle_uploads',
+				'competition' => $id,
+				'uploads'     => 'reopen',
+			)
+		);
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( array( 'uploads_already_open' ), $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( ( new Competition_Workflow() )->uploads_closed( $this->competitions->find( $id ) ) );
+	}
+
+	/**
+	 * Reopen on closed uploads reopens them.
+	 */
+	public function test_reopen_uploads_when_closed_reopens_them(): void {
+		$id = $this->create_competition( 'Reopen Comp', 'reopen-comp' );
+		Workflow_Fixtures::close_uploads( $id );
+
+		$this->set_query(
+			array(
+				'action'      => 'toggle_uploads',
+				'competition' => $id,
+				'uploads'     => 'reopen',
+			)
+		);
+		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$this->assertSame( array( 'uploads_toggled' ), $this->settings_error_codes( 'photo_competition_manager' ) );
+		$this->assertFalse( ( new Competition_Workflow() )->uploads_closed( $this->competitions->find( $id ) ) );
+	}
+
+	/**
+	 * A link without an intent (from a page loaded before links carried one)
+	 * changes nothing, whichever state uploads are in.
+	 */
+	public function test_uploads_request_without_intent_changes_nothing(): void {
+		$id       = $this->create_competition( 'No Intent', 'no-intent' );
+		$workflow = new Competition_Workflow();
+		$click    = function () use ( $id ) {
+			$this->set_query(
+				array(
+					'action'      => 'toggle_uploads',
+					'competition' => $id,
+				)
+			);
+			$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
+			$this->capture_redirect(
+				function () {
+					$this->controller->handle_actions();
+				}
+			);
+		};
+
+		$click();
+		$this->assertFalse( $workflow->uploads_closed( $this->competitions->find( $id ) ), 'Open uploads stay open.' );
+
+		Workflow_Fixtures::close_uploads( $id );
+		$click();
+		$this->assertTrue( $workflow->uploads_closed( $this->competitions->find( $id ) ), 'Closed uploads stay closed.' );
+
+		$this->assertSame( array( 'uploads_intent_missing', 'uploads_intent_missing' ), $this->settings_error_codes( 'photo_competition_manager' ) );
+	}
+
+	/**
 	 * Reopening uploads once votes are cast is refused with the workflow's reason.
 	 */
 	public function test_toggle_uploads_refuses_to_reopen_after_votes(): void {
@@ -1521,6 +1633,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $id,
+				'uploads'     => 'reopen',
 			)
 		);
 		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
@@ -1545,6 +1658,7 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'action'      => 'toggle_uploads',
 				'competition' => $id,
+				'uploads'     => 'close',
 				'ref_page'    => 'voting',
 			)
 		);

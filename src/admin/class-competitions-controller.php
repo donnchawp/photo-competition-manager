@@ -542,32 +542,13 @@ class Competitions_Controller {
 
 			check_admin_referer( 'photo_competition_toggle_uploads_' . $competition_id );
 
+			// The link says what it means, so a double click or a stale tab
+			// can't do the opposite of what the button says.
+			$intent      = isset( $_GET['uploads'] ) ? sanitize_key( wp_unslash( $_GET['uploads'] ) ) : '';
 			$competition = $this->competitions->find( $competition_id );
 
 			if ( $competition ) {
-				$uploads_closed = $this->workflow->uploads_closed( $competition );
-				$result         = $uploads_closed
-					? $this->workflow->reopen_uploads( $competition_id )
-					: $this->workflow->close_uploads( $competition_id );
-
-				if ( is_wp_error( $result ) ) {
-					add_settings_error(
-						'photo_competition_manager',
-						$result->get_error_code(),
-						$result->get_error_message(),
-						'error'
-					);
-				} else {
-					$message = $uploads_closed
-						? __( 'Uploads reopened. Members can now upload images.', 'photo-competition-manager' )
-						: __( 'Uploads closed. Members can no longer upload images.', 'photo-competition-manager' );
-					add_settings_error(
-						'photo_competition_manager',
-						'uploads_toggled',
-						$message,
-						'updated'
-					);
-				}
+				$this->apply_uploads_intent( $competition, $intent );
 			}
 
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Safe read of ref_page for redirect routing.
@@ -1771,5 +1752,64 @@ class Competitions_Controller {
 		}
 
 		return $typed;
+	}
+	/**
+	 * Close or reopen uploads as the clicked link asked, doing nothing when
+	 * they are already in that state.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition.
+	 * @param string $intent      'close', 'reopen', or anything else for a link without one.
+	 * @return void
+	 */
+	private function apply_uploads_intent( object $competition, string $intent ): void {
+		if ( ! in_array( $intent, array( 'close', 'reopen' ), true ) ) {
+			add_settings_error(
+				'photo_competition_manager',
+				'uploads_intent_missing',
+				__( 'Uploads were not changed. Refresh the page and try again.', 'photo-competition-manager' ),
+				'error'
+			);
+			return;
+		}
+
+		$uploads_closed = $this->workflow->uploads_closed( $competition );
+		$close          = 'close' === $intent;
+
+		if ( $close === $uploads_closed ) {
+			add_settings_error(
+				'photo_competition_manager',
+				$close ? 'uploads_already_closed' : 'uploads_already_open',
+				$close
+					? __( 'Uploads are already closed.', 'photo-competition-manager' )
+					: __( 'Uploads are already open.', 'photo-competition-manager' ),
+				'info'
+			);
+			return;
+		}
+
+		$result = $close
+			? $this->workflow->close_uploads( (int) $competition->id )
+			: $this->workflow->reopen_uploads( (int) $competition->id );
+
+		if ( is_wp_error( $result ) ) {
+			add_settings_error(
+				'photo_competition_manager',
+				$result->get_error_code(),
+				$result->get_error_message(),
+				'error'
+			);
+			return;
+		}
+
+		add_settings_error(
+			'photo_competition_manager',
+			'uploads_toggled',
+			$close
+				? __( 'Uploads closed. Members can no longer upload images.', 'photo-competition-manager' )
+				: __( 'Uploads reopened. Members can now upload images.', 'photo-competition-manager' ),
+			'updated'
+		);
 	}
 }
