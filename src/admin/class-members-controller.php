@@ -808,6 +808,7 @@ class Members_Controller {
 					'page'        => 'photo-competition-manager',
 					'action'      => 'toggle_uploads',
 					'competition' => (int) $competition->id,
+					'uploads'     => $uploads_closed ? 'reopen' : 'close',
 					'ref_page'    => 'members',
 				),
 				admin_url( 'admin.php' )

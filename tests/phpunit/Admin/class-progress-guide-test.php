@@ -196,6 +196,15 @@ class Progress_Guide_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-progress-line")]//a[contains(@class, "button")]' ) );
 	}
 
+	public function test_the_close_uploads_button_asks_to_close_so_a_second_click_cannot_reopen(): void {
+		$id = $this->create_competition( 'Spring Open' );
+		( new Upload_Link_Service() )->record_sent( $id, Member_Fixtures::insert_with_grade( 'Ann Entrant', 'ann@example.com', 'beginner' ) );
+
+		$row = ( new Progress_Guide( $this->competitions ) )->render_for_voting_controls( $this->competitions->find( $id ) );
+
+		$this->assertSame( 1, $this->count_matching( $row, '//a[contains(@href, "action=toggle_uploads")][contains(@href, "uploads=close")][.="Close Uploads"]' ) );
+	}
+
 	public function test_a_competition_that_leaves_unpaid_entrants_out_is_sent_to_finalise_before_voting(): void {
 		$id = $this->create_competition( 'Spring Open' );
 		$this->competitions->update(

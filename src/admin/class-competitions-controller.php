@@ -1554,6 +1554,7 @@ class Competitions_Controller {
 							'page'        => 'photo-competition-manager',
 							'action'      => 'toggle_uploads',
 							'competition' => $comp_id,
+							'uploads'     => $uploads_closed ? 'reopen' : 'close',
 						),
 						admin_url( 'admin.php' )
 					),

@@ -1007,6 +1007,7 @@ class Voting_Controller {
 					'page'        => 'photo-competition-manager',
 					'action'      => 'toggle_uploads',
 					'competition' => (int) $competition->id,
+					'uploads'     => $uploads_closed ? 'reopen' : 'close',
 					'ref_page'    => 'voting',
 				),
 				admin_url( 'admin.php' )
