@@ -150,7 +150,7 @@ A member who has voted in every open category gets no new link.
 1. Edit the competition and open its **Settings** tab.
 2. Under **Judges**, copy the judge's address from the **Link** column, or click **Send link**.
 
-A judge's link stays the same for the whole competition. It only works while the judge is chosen for the competition and a category is open, so before then it says "Judges are scoring this competition." See [Judges](judges.md).
+A judge's link stays the same for the whole competition, and works for as long as the judge is chosen for it. Before a category opens, it says "Scoring isn't open yet." with a **Check again** button. If it says "Judges are scoring this competition." instead, the link is wrong or the judge was taken off the competition: check they are still chosen, then send the link again. See [Judges](judges.md).
 
 ### A notice says "Sending … stopped at 12 of 40."
 

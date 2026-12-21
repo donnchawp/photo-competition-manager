@@ -92,7 +92,7 @@ A competition type can give a grade its own name, or leave it out. See [Competit
 
 | Setting | What it does | When it locks |
 | --- | --- | --- |
-| **From Name** | The sender name on every competition email. Blank uses the site's name. | Never. |
+| **From Name** | The sender name on every competition email. Blank uses WordPress's default. | Never. |
 | **From Email Address** | The sender address. Blank uses WordPress's default. | Never. |
 | **Organiser Email Address** | Where emails meant for the organiser go, such as a new registration. Blank uses the From Email Address. | Never. It must be a valid address or blank. |
 
