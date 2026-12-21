@@ -193,6 +193,34 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * The nonced Close or Reopen Uploads link. It carries what it means, so a
+	 * double click or a stale tab can't do the opposite.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param bool   $uploads_closed Whether uploads are closed now, so the link reopens them.
+	 * @param string $ref_page       Page to return to ('voting', 'members'), or '' for the dashboard.
+	 * @return string
+	 */
+	private function toggle_uploads_url( int $competition_id, bool $uploads_closed, string $ref_page = '' ): string {
+		$args = array(
+			'page'        => 'photo-competition-manager',
+			'action'      => 'toggle_uploads',
+			'competition' => $competition_id,
+			'uploads'     => $uploads_closed ? 'reopen' : 'close',
+		);
+		if ( '' !== $ref_page ) {
+			$args['ref_page'] = $ref_page;
+		}
+
+		return wp_nonce_url(
+			add_query_arg( $args, admin_url( 'admin.php' ) ),
+			'photo_competition_toggle_uploads_' . $competition_id
+		);
+	}
+
+	/**
 	 * Settings screen URL.
 	 *
 	 * @since 0.4.0

@@ -1548,18 +1548,7 @@ class Competitions_Controller {
 					$reopen_check   = $this->workflow->can_reopen_uploads( $competition );
 					$reopen_refusal = is_wp_error( $reopen_check ) ? $reopen_check->get_error_message() : '';
 				}
-				$toggle_uploads_url = wp_nonce_url(
-					add_query_arg(
-						array(
-							'page'        => 'photo-competition-manager',
-							'action'      => 'toggle_uploads',
-							'competition' => $comp_id,
-							'uploads'     => $uploads_closed ? 'reopen' : 'close',
-						),
-						admin_url( 'admin.php' )
-					),
-					'photo_competition_toggle_uploads_' . $comp_id
-				);
+				$toggle_uploads_url = $this->toggle_uploads_url( $comp_id, $uploads_closed );
 			}
 
 			$is_open        = $this->workflow->is_open( $competition );
@@ -1754,6 +1743,7 @@ class Competitions_Controller {
 
 		return $typed;
 	}
+
 	/**
 	 * Close or reopen uploads as the clicked link asked, doing nothing when
 	 * they are already in that state.

@@ -1001,19 +1001,7 @@ class Voting_Controller {
 		$reopen_check    = $uploads_closed ? $this->workflow->can_reopen_uploads( $competition ) : true;
 
 		// Build action URLs.
-		$toggle_uploads_url = wp_nonce_url(
-			add_query_arg(
-				array(
-					'page'        => 'photo-competition-manager',
-					'action'      => 'toggle_uploads',
-					'competition' => (int) $competition->id,
-					'uploads'     => $uploads_closed ? 'reopen' : 'close',
-					'ref_page'    => 'voting',
-				),
-				admin_url( 'admin.php' )
-			),
-			'photo_competition_toggle_uploads_' . (int) $competition->id
-		);
+		$toggle_uploads_url = $this->toggle_uploads_url( (int) $competition->id, $uploads_closed, 'voting' );
 
 		$show_results_url = wp_nonce_url(
 			add_query_arg(

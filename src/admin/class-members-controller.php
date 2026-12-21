@@ -802,19 +802,7 @@ class Members_Controller {
 		$uploads_closed = $this->workflow->uploads_closed( $competition );
 		$reopen_check   = $uploads_closed ? $this->workflow->can_reopen_uploads( $competition ) : true;
 
-		$toggle_url = wp_nonce_url(
-			add_query_arg(
-				array(
-					'page'        => 'photo-competition-manager',
-					'action'      => 'toggle_uploads',
-					'competition' => (int) $competition->id,
-					'uploads'     => $uploads_closed ? 'reopen' : 'close',
-					'ref_page'    => 'members',
-				),
-				admin_url( 'admin.php' )
-			),
-			'photo_competition_toggle_uploads_' . (int) $competition->id
-		);
+		$toggle_url = $this->toggle_uploads_url( (int) $competition->id, $uploads_closed, 'members' );
 
 		$notice_class = $uploads_closed ? 'notice-warning' : 'notice-info';
 		$status_text  = $uploads_closed
