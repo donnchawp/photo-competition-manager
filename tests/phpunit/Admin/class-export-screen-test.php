@@ -199,6 +199,46 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		);
 	}
 
+	public function test_an_archived_competitions_votes_export_as_before_it_was_archived(): void {
+		$this->competition_id = $this->create_competition();
+		$entry_id             = ( new Entries() )->add( Actor::admin(), $this->competition_id, $this->create_member(), 'colour', $this->photo( array( 200, 0, 0 ) ) );
+		$this->assertIsInt( $entry_id );
+		$votes = new \PhotoCompetitionManager\Repository\Votes_Repository();
+		$votes->create_ballot( $this->competition_id, 'colour', 'Ann', array( $entry_id => 7 ) );
+		$votes->create_ballot( $this->competition_id, 'colour', 'Bob', array( $entry_id => 4 ) );
+		$random_number = (int) ( new Images_Repository() )->find( $entry_id )->random_number;
+
+		$this->assertNotWPError( ( new Competitions_Repository() )->archive( $this->competition_id ) );
+		$export = ( new Export_Screen() )->votes_export( $this->competition_id );
+
+		$this->assertSame( 'votes-export-comp.csv', $export['filename'] );
+		$this->assertSame(
+			array(
+				array( 'Category: colour' ),
+				array( 'Voter', 'Image #' . $random_number ),
+				array( 'Ann', 7 ),
+				array( 'Bob', 4 ),
+				array( '' ),
+			),
+			$export['rows']
+		);
+	}
+
+	public function test_exporting_a_competition_without_votes_says_there_are_none(): void {
+		$this->competition_id = $this->create_competition();
+		$this->set_post(
+			array(
+				'action'         => 'export_votes',
+				'competition_id' => $this->competition_id,
+			)
+		);
+		$this->set_post_nonce( 'photo_competition_export_votes', 'photo_competition_export_nonce' );
+
+		( new Export_Screen() )->handle_actions();
+
+		$this->assertCount( 1, get_settings_errors( 'photo_competition_export' ) );
+	}
+
 	public function test_exporting_a_large_original_puts_the_full_size_file_in_the_zip(): void {
 		$this->competition_id = $this->create_competition();
 		$entries              = new Entries();

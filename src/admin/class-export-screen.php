@@ -92,6 +92,7 @@ class Export_Screen {
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Export Data', 'photo-competition-manager' ); ?></h1>
+			<?php settings_errors( 'photo_competition_export' ); ?>
 
 			<div class="card">
 				<h2><?php esc_html_e( 'Export Votes', 'photo-competition-manager' ); ?></h2>
@@ -249,28 +250,47 @@ class Export_Screen {
 			return;
 		}
 
-		$votes = $this->votes_repository->get_votes_by_competition( $competition_id );
-		if ( empty( $votes ) ) {
+		$export = $this->votes_export( $competition_id );
+		if ( null === $export ) {
+			add_settings_error( 'photo_competition_export', 'no_votes', __( 'That competition has no votes to export.', 'photo-competition-manager' ), 'warning' );
 			return;
 		}
 
-		// Votes on a disqualified entry don't count, and a substitute or an entry left out of the run has none.
-		$competition = $this->competitions_repository->find( $competition_id );
-		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
-		$rows        = $this->votes_csv_rows( $votes, $judged );
-		$filename    = 'votes-' . ( $competition ? $competition->slug : $competition_id ) . '.csv';
-
 		header( 'Content-Type: text/csv' );
-		header( 'Content-Disposition: attachment; filename=' . $filename );
+		header( 'Content-Disposition: attachment; filename=' . $export['filename'] );
 
 		$output = fopen( 'php://output', 'w' );
-		foreach ( $rows as $row ) {
+		foreach ( $export['rows'] as $row ) {
 			fputcsv( $output, sanitize_csv_row( $row ) );
 		}
 
 		// phpcs:ignore
 		fclose( $output );
 		exit;
+	}
+
+	/**
+	 * A competition's votes CSV, archived or not.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return array{filename: string, rows: array<int, array<int, int|string>>}|null Null when it has no votes.
+	 */
+	public function votes_export( int $competition_id ): ?array {
+		$votes = $this->votes_repository->get_votes_by_competition( $competition_id );
+		if ( empty( $votes ) ) {
+			return null;
+		}
+
+		// Votes on a disqualified entry don't count, and a substitute or an entry left out of the run has none.
+		$competition = $this->competitions_repository->find( $competition_id, true );
+		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
+
+		return array(
+			'filename' => 'votes-' . ( $competition ? $competition->slug : $competition_id ) . '.csv',
+			'rows'     => $this->votes_csv_rows( $votes, $judged ),
+		);
 	}
 
 	/**
@@ -410,7 +430,7 @@ class Export_Screen {
 			return;
 		}
 
-		$competition = $this->competitions_repository->find( $competition_id );
+		$competition = $this->competitions_repository->find( $competition_id, true );
 		$filename    = 'uploading-users-' . ( $competition ? $competition->slug : $competition_id ) . '.csv';
 
 		header( 'Content-Type: text/csv' );
@@ -538,7 +558,7 @@ class Export_Screen {
 	 * @return string File name.
 	 */
 	private function originals_zip_name( int $competition_id ): string {
-		$competition = $this->competitions_repository->find( $competition_id );
+		$competition = $this->competitions_repository->find( $competition_id, true );
 
 		return 'originals-' . ( $competition ? $competition->slug : $competition_id ) . '.zip';
 	}
