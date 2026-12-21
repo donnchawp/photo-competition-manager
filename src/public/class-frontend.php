@@ -17,6 +17,13 @@ defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 class Frontend {
 
 	/**
+	 * Handle of the public stylesheet.
+	 *
+	 * @since 0.8.0
+	 */
+	const STYLE_HANDLE = 'photo-competition-manager-frontend';
+
+	/**
 	 * Upload shortcode handler.
 	 *
 	 * @var Upload_Shortcode|null
@@ -107,16 +114,58 @@ class Frontend {
 	}
 
 	/**
-	 * Enqueue frontend styles.
+	 * Register the public stylesheet; pages that show the plugin's output enqueue it.
 	 *
 	 * @return void
 	 */
 	public function enqueue_styles(): void {
-		wp_enqueue_style(
-			'photo-competition-manager-frontend',
+		wp_register_style(
+			self::STYLE_HANDLE,
 			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/frontend.css',
 			array(),
 			PHOTO_COMPETITION_MANAGER_VERSION
 		);
+
+		if ( $this->page_shows_a_shortcode() ) {
+			wp_enqueue_style( self::STYLE_HANDLE );
+		}
+	}
+
+	/**
+	 * Whether the page being shown has one of the plugin's shortcodes in its content.
+	 *
+	 * @return bool
+	 */
+	private function page_shows_a_shortcode(): bool {
+		$post = get_queried_object();
+		if ( ! is_singular() || ! $post instanceof \WP_Post ) {
+			return false;
+		}
+
+		foreach ( self::shortcodes() as $tag ) {
+			if ( has_shortcode( $post->post_content, $tag ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The shortcodes this plugin registered: those handled by a class in this namespace.
+	 *
+	 * @return string[]
+	 */
+	private static function shortcodes(): array {
+		global $shortcode_tags;
+
+		$tags = array();
+		foreach ( $shortcode_tags as $tag => $callback ) {
+			if ( is_array( $callback ) && is_object( $callback[0] ) && 0 === strpos( get_class( $callback[0] ), __NAMESPACE__ . '\\' ) ) {
+				$tags[] = $tag;
+			}
+		}
+
+		return $tags;
 	}
 }
