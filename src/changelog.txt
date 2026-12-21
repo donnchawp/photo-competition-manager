@@ -33,6 +33,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * A competition can no longer be saved with its close date on or before its open date, which meant it never opened. The form says "The close date must be after the open date." and keeps what you typed. A competition already saved that way is refused the next time its dates are saved, until they're fixed
   * A double click on Close Uploads, or a click in a tab opened before uploads changed, could reopen uploads instead of closing them, or the other way round. Each Close Uploads and Reopen Uploads button now does only what it says. If uploads are already that way, nothing changes and the page says "Uploads are already closed." or "Uploads are already open."
   * The Competitions list no longer has a **Reset Voting** link. It deleted every vote of any competition, including closed, published and archived ones, after one confirm. Reset from Voting Controls instead, which can keep the votes
+  * **Export Votes** works for an archived competition. Before, it gave an empty file. Archived competitions' uploading users and originals exports are named after the competition too. If a competition has no votes, the Export page now says so instead of just reloading
 
 = 0.7.0 =
 * **Before you upgrade**
