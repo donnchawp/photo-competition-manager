@@ -291,7 +291,7 @@ The results share link shows a competition's results at any stage, including sco
 - Once a category's voting has started, its entries are fixed: none can be added, moved in or out, or removed, and uploads can't reopen, until you reset it.
 - You can disqualify an entry until its results are recorded. Once its category has votes, it can't be brought back without clearing them.
 - Resetting never undoes finalising, never hides published results and never brings back awards that publishing locked.
-- You reset only on Voting Controls, which works only on the competition open by its dates. To reset a closed competition, move its close date into the future first.
+- You reset only on Voting Controls, which works only on the competition open by its dates. To reset a closed competition, move its close date into the future first. Until you set the date back, it's the open competition on the public pages too, so set it back once you've reset.
 - Only one competition takes votes at a time. If Voting Controls says voting is open in another competition, close that competition first.
 - **Generate Results Link** on the Competitions list makes a new share link and stops the old one working, including in emails already sent.
 - Archived competitions drop off the **Results** screen. Export what you need first (see [Exports](results.md#exports)).
