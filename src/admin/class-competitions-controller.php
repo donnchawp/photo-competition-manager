@@ -174,7 +174,8 @@ class Competitions_Controller {
 			return;
 		}
 
-		wp_enqueue_style( 'photo-competition-manager-admin-badges', PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-badges.css', array(), PHOTO_COMPETITION_MANAGER_VERSION );
+		// Registered by Admin_Screen::enqueue_admin_assets(), which runs first on this hook.
+		wp_enqueue_style( 'photo-competition-manager-admin-badges' );
 		$this->enqueue_category_grade_script();
 		$this->enqueue_award_list_script();
 		$this->enqueue_confirm_script();

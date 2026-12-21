@@ -91,8 +91,9 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 		do_action( 'admin_enqueue_scripts', $hook );
 
 		$styles = wp_styles();
-		$css    = '';
-		foreach ( $styles->queue as $handle ) {
+		$styles->all_deps( $styles->queue ); // Resolve dependencies as printing does.
+		$css = '';
+		foreach ( $styles->to_do as $handle ) {
 			$src = (string) $styles->registered[ $handle ]->src;
 			if ( str_starts_with( $src, PHOTO_COMPETITION_MANAGER_URL ) ) {
 				$css .= (string) file_get_contents( PHOTO_COMPETITION_MANAGER_DIR . '/' . substr( $src, strlen( PHOTO_COMPETITION_MANAGER_URL ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local plugin file.
