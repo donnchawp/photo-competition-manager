@@ -235,9 +235,13 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		);
 		$this->set_post_nonce( 'photo_competition_export_votes', 'photo_competition_export_nonce' );
 
-		( new Export_Screen() )->handle_actions();
+		$screen = new Export_Screen();
+		$screen->handle_actions();
+		ob_start();
+		$screen->render();
+		$html = (string) ob_get_clean();
 
-		$this->assertCount( 1, get_settings_errors( 'photo_competition_export' ) );
+		$this->assertStringContainsString( 'That competition has no votes to export.', $html );
 	}
 
 	public function test_exporting_a_large_original_puts_the_full_size_file_in_the_zip(): void {
