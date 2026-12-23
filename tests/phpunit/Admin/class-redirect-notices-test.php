@@ -92,7 +92,10 @@ class Redirect_Notices_Test extends Admin_Controller_Test_Case {
 		);
 		$this->set_query_nonce( 'photo_competition_toggle_uploads_' . $id );
 
-		$this->land_on( $this->capture_redirect( array( new Competitions_Controller( $competitions ), 'handle_actions' ) ) );
+		$location = $this->capture_redirect( array( new Competitions_Controller( $competitions ), 'handle_actions' ) );
+		$this->assertStringContainsString( 'page=photo-competition-manager-' . $ref_page, $location );
+
+		$this->land_on( $location );
 	}
 
 	/**

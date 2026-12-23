@@ -1873,7 +1873,7 @@ class Competitions_Controller {
 			add_settings_error(
 				'photo_competition_manager',
 				'uploads_intent_missing',
-				__( 'Uploads were not changed. Refresh the page and try again.', 'photo-competition-manager' ),
+				__( 'Uploads were not changed, because that link was out of date. Please try again.', 'photo-competition-manager' ),
 				'error'
 			);
 			return;
