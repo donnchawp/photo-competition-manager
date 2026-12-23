@@ -1412,7 +1412,8 @@ class Competitions_Controller {
 	 * @return string
 	 */
 	private function render_competition_settings_form( object $competition ): string {
-		$settings            = Competition_Settings::parse( $competition->settings );
+		// Saving the form stores its page addresses, so it shows only the ones already saved.
+		$settings            = Competition_Settings::parse_without_pages( $competition->settings );
 		$categories          = Competition_Settings::get_categories( $settings );
 		$upload              = Competition_Settings::get_upload_constraints( $settings );
 		$voting              = Competition_Settings::get_voting_config( $settings );

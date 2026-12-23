@@ -181,7 +181,7 @@ Members are told once: the "voting opened" email goes out only when no other cat
 
 How members get in depends on **Who scores**:
 
-- **Members, with the voting password**: when you open a category, members of the type are emailed that voting is open (if the "Voting opened" notification is switched on and a voting page is set). Show the password and QR code from **Quick Actions**.
+- **Members, with the voting password**: when you open a category, members of the type are emailed that voting is open (if the "Voting opened" notification is switched on, and a voting page is set and published). Show the password and QR code from **Quick Actions**.
 - **Members, with emailed links**: once a category is open, a **Voting links** panel appears. Click **Email voting links** to send every member who may vote their own link for each open category, in one email. You can do this once per category; sending again would stop the links of members part-way through voting. The panel then says when each category's links were sent. To help one member whose link didn't arrive, pick them under **Send new links to one member whose links didn't arrive** and click **Send links**. If a voting password is set, they need it too, as a check they're in the room.
 - **Judges**: members get no voting email. See [Judges](judges.md).
 
