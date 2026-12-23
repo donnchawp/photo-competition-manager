@@ -181,7 +181,7 @@ Go to **Competitions → Export**. Each section has its own **Competition** drop
 | **Export Uploading Users** | `uploading-users-<slug>.csv`, one section per category, listing each image's number (in the **ID** column), the member's **Name** and **Email**. Only members who uploaded appear |
 | **Export Original Images** | `originals-<slug>.zip` with every full-size original, each named after its member, category and entry number |
 
-If a competition has no votes, **Export Votes** downloads nothing and the page just reloads.
+If a competition has no votes, **Export Votes** downloads nothing and the page says it has no votes to export.
 
 ### When originals are discarded
 
@@ -200,6 +200,6 @@ Closing or archiving a competition doesn't discard anything. You can't discard o
 - The share link shows scores while voting is still open. Don't send it to all members before you publish.
 - **Full Results** and **Top 3 Results** on Voting Controls use the share link, so they work while your club's results are private and before you publish.
 - The member page shows positions only for published results, never for a competition that closed unpublished.
-- Archived competitions disappear from the Results screen, the results pages and their share links. Export their results first. **Export Votes** for an archived competition gives an empty file, so export votes before archiving too.
+- Archived competitions disappear from the Results screen, the results pages and their share links. Export their results first. The Export screen still exports their votes, uploading users and originals.
 - The Image Details page shows the category's short name (its slug) next to **Category:**, not its label.
 - Votes matched to a deleted member still count, so deleting a member never changes anyone's score.
