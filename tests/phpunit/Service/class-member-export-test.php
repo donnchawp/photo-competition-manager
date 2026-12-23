@@ -12,7 +12,6 @@ use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
-use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
@@ -277,34 +276,39 @@ class Member_Export_Test extends WP_UnitTestCase {
 		$logger->log_email_sent( $competition_id, 'voting_link', 'John Murphy', array( 'email' => 'john@example.com' ) );
 		$logger->log( $competition_id, 'category_change_failed', 'upload', 'A category change failed.', array( 'member_id' => $john_id ) );
 		$logger->log( $competition_id, 'voting_opened', 'voting', 'Voting opened.' );
-		$logged_at = ( new Logs_Repository() )->paginate( 1, 0, array( 'competition_id' => $competition_id ) )[0]->created_at;
+		// Give each row its own date, in the order logged, so a date on the wrong row shows.
+		global $wpdb;
+		$table = $wpdb->prefix . 'photocomp_logs';
+		foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE competition_id = %d ORDER BY id', $table, $competition_id ) ) as $index => $log_id ) {
+			$wpdb->update( $table, array( 'created_at' => sprintf( '2026-01-%02d 10:00:00', $index + 1 ) ), array( 'id' => $log_id ) );
+		}
 
 		$exported = $this->only( $this->export( 'jane@example.com' ), 'photo-competition-emails' );
 
 		$this->assertEqualSets(
 			array(
 				array(
-					'Date' => $logged_at,
+					'Date' => '2026-01-01 10:00:00',
 					'Kind' => 'Voting link',
 				),
 				array(
-					'Date' => $logged_at,
+					'Date' => '2026-01-02 10:00:00',
 					'Kind' => 'Upload link',
 				),
 				array(
-					'Date' => $logged_at,
+					'Date' => '2026-01-03 10:00:00',
 					'Kind' => 'Category change failed',
 				),
 				array(
-					'Date' => $logged_at,
+					'Date' => '2026-01-04 10:00:00',
 					'Kind' => 'Detailed results',
 				),
 				array(
-					'Date' => $logged_at,
+					'Date' => '2026-01-05 10:00:00',
 					'Kind' => 'Voting opened',
 				),
 				array(
-					'Date' => $logged_at,
+					'Date' => '2026-01-06 10:00:00',
 					'Kind' => 'Competition closed',
 				),
 			),
