@@ -1467,7 +1467,7 @@ class Voting_Controller {
 			'admin/voting/notice-unpaid-entrants.php',
 			array(
 				'names'        => array_values( $names ),
-				'entrants_url' => add_query_arg( 'tab', 'entrants', $this->edit_url( (int) $competition->id ) ),
+				'entrants_url' => $this->tab_url( (int) $competition->id, 'entrants' ),
 			)
 		);
 	}

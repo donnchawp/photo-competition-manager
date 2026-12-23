@@ -135,16 +135,6 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * An address on this site with no published page behind it.
-	 *
-	 * @param string $slug Page slug.
-	 * @return string
-	 */
-	private function dead_address( string $slug ): string {
-		return home_url( "/$slug/" );
-	}
-
-	/**
 	 * Create an open competition with page addresses of its own.
 	 *
 	 * @param array<string, string> $urls Page URLs, keyed by setting.
@@ -162,7 +152,7 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 	}
 
 	public function test_an_unpublished_page_saved_in_settings_is_named_and_points_there(): void {
-		$this->set_club_pages( array( 'upload_page' => $this->dead_address( 'upload' ) ) + $this->needed_pages() );
+		$this->set_club_pages( array( 'upload_page' => home_url( '/no-such-page/' ) ) + $this->needed_pages() );
 
 		$html    = $this->notices_on( 'photo-competition-manager-members' );
 		$warning = $this->warning_text( $html );
@@ -174,7 +164,7 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 
 	public function test_an_unpublished_page_saved_on_the_open_competition_points_to_its_settings_tab(): void {
 		$this->set_club_pages( $this->needed_pages() );
-		$id = $this->open_competition_with_pages( array( 'voting_page' => $this->dead_address( 'vote' ) ) );
+		$id = $this->open_competition_with_pages( array( 'voting_page' => home_url( '/no-such-page/' ) ) );
 
 		$html = $this->notices_on( 'photo-competition-manager' );
 
@@ -187,7 +177,7 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 	 * The next competition would copy the club's address.
 	 */
 	public function test_an_unpublished_page_in_settings_is_warned_about_though_the_open_competitions_own_works(): void {
-		$this->set_club_pages( array( 'upload_page' => $this->dead_address( 'upload' ) ) + $this->needed_pages() );
+		$this->set_club_pages( array( 'upload_page' => home_url( '/no-such-page/' ) ) + $this->needed_pages() );
 		$this->open_competition_with_pages( array( 'upload_page' => 'https://example.com/spring-upload' ) );
 
 		$warning = $this->warning_text( $this->notices_on( 'photo-competition-manager' ) );

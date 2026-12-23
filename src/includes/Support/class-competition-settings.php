@@ -146,6 +146,14 @@ class Competition_Settings {
 	);
 
 	/**
+	 * Settings URL keys of the pages a competition can have its own address
+	 * for. The others come from the club's settings only.
+	 *
+	 * @var string[]
+	 */
+	private const COMPETITION_PAGES = array( 'upload_page', 'voting_page' );
+
+	/**
 	 * Competition page URLs found this request, keyed by the posts "last
 	 * changed" time they were found at, then by shortcode tag.
 	 *
@@ -606,7 +614,7 @@ class Competition_Settings {
 	/**
 	 * The settings a new competition of a type starts with.
 	 *
-	 * Competitions keep their own copy of the club's page links.
+	 * Competitions keep their own copy of the club's upload and voting page links.
 	 *
 	 * @since 0.4.0
 	 * @param object $type Type row.
@@ -614,7 +622,7 @@ class Competition_Settings {
 	 */
 	public static function settings_for_new_competition( object $type ): array {
 		$settings         = self::type_settings( $type );
-		$settings['urls'] = self::global_settings()['urls'] ?? array();
+		$settings['urls'] = array_intersect_key( self::global_settings()['urls'] ?? array(), array_flip( self::COMPETITION_PAGES ) );
 
 		return $settings;
 	}
@@ -1217,7 +1225,7 @@ class Competition_Settings {
 	 * @return array{url: string, in: string} The address, or '', and 'competition' or 'settings'.
 	 */
 	private static function saved_page( string $page, ?object $competition ): array {
-		if ( $competition && in_array( $page, array( 'upload_page', 'voting_page' ), true ) ) {
+		if ( $competition && in_array( $page, self::COMPETITION_PAGES, true ) ) {
 			$url = self::stored_page_url( $competition->settings ?? '', $page );
 			if ( '' !== $url ) {
 				return array(

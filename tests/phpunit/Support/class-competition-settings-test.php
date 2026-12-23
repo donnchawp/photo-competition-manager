@@ -1056,7 +1056,14 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	public function test_settings_for_new_competition_copies_type_and_club_urls(): void {
 		update_option(
 			'photo_comp_default_settings',
-			wp_json_encode( array( 'urls' => array( 'upload_page' => 'https://example.com/upload/' ) ) )
+			wp_json_encode(
+				array(
+					'urls' => array(
+						'upload_page'  => 'https://example.com/upload/',
+						'results_page' => 'https://example.com/results/',
+					),
+				)
+			)
 		);
 		$type = (object) array(
 			'settings' => array(
@@ -1077,6 +1084,7 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 10, 8 ), $settings['voting']['score_matrix'] );
 		$this->assertSame( Competition_Settings::defaults()['voting']['auth_mode'], $settings['voting']['auth_mode'] );
 		$this->assertSame( 'https://example.com/upload/', $settings['urls']['upload_page'] );
+		$this->assertArrayNotHasKey( 'results_page', $settings['urls'], 'The results page comes from Settings only.' );
 		$this->assertArrayNotHasKey( 'grades', $settings );
 		$this->assertEqualsCanonicalizing(
 			array_merge( Competition_Settings::TYPE_KEYS, array( 'urls' ) ),

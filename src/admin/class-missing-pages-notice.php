@@ -107,7 +107,7 @@ class Missing_Pages_Notice {
 				'missing'           => $missing,
 				'in_competition'    => $in_competition,
 				'competition_title' => $in_competition ? ( new Competition_Labels() )->title_for_everyone( $competition ) : '',
-				'competition_url'   => $in_competition ? add_query_arg( 'tab', 'settings', $this->edit_url( (int) $competition->id ) ) : '',
+				'competition_url'   => $in_competition ? $this->tab_url( (int) $competition->id, 'settings' ) : '',
 				'in_settings'       => $in_settings,
 				'settings_url'      => $this->settings_url(),
 			)

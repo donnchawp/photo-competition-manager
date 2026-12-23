@@ -996,19 +996,6 @@ class Competitions_Controller {
 	}
 
 	/**
-	 * A competition's edit screen URL, on a tab.
-	 *
-	 * @since 0.4.0
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $tab            Tab slug.
-	 * @return string
-	 */
-	private function tab_url( int $competition_id, string $tab ): string {
-		return add_query_arg( 'tab', $tab, $this->edit_url( $competition_id ) );
-	}
-
-	/**
 	 * The close date to save from the edit form, which only has the day.
 	 *
 	 * The same day keeps the stored time, such as the one Close Competition

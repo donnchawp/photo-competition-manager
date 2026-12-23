@@ -271,6 +271,20 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * A competition's edit screen URL, on a tab.
+	 *
+	 * @since 0.4.0
+	 * @since 0.8.0 Shared by every screen.
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param string $tab            Tab slug.
+	 * @return string
+	 */
+	private function tab_url( int $competition_id, string $tab ): string {
+		return add_query_arg( 'tab', $tab, $this->edit_url( $competition_id ) );
+	}
+
+	/**
 	 * The Judges section of a competition's settings tab, where judges are
 	 * assigned and Last sent shows each link's email.
 	 *
@@ -281,7 +295,7 @@ trait Form_Rendering {
 	 * @return string
 	 */
 	private function judges_section_url( int $competition_id ): string {
-		return add_query_arg( 'tab', 'settings', $this->edit_url( $competition_id ) ) . '#photo-comp-judges';
+		return $this->tab_url( $competition_id, 'settings' ) . '#photo-comp-judges';
 	}
 
 	/**

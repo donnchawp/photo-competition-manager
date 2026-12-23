@@ -586,7 +586,7 @@ class Results_Controller {
 				'email_url'                 => $email_url,
 				'share_hash'                => $share_hash,
 				'results_page'              => $results_page,
-				'results_page_unpublished'  => '' !== Competition_Settings::dead_page_saved_in( 'results_page', $competition ),
+				'no_results_page_reason'    => Competition_Settings::no_page_reason( 'results_page', $competition, __( 'No results page URL configured.', 'photo-competition-manager' ) ),
 				'share_url'                 => $share_url,
 				'send_committee_url'        => $send_committee_url,
 				'send_all_url'              => $send_all_url,
