@@ -154,6 +154,14 @@ class Competition_Settings {
 	private static $page_urls = array();
 
 	/**
+	 * Which saved page addresses are dead, keyed by the posts "last changed"
+	 * time they were checked at, then by address.
+	 *
+	 * @var array<string, array<string, bool>>
+	 */
+	private static $dead_addresses = array();
+
+	/**
 	 * Default settings structure.
 	 *
 	 * @return array<string, mixed>
@@ -1097,25 +1105,26 @@ class Competition_Settings {
 	 *
 	 * Every email with a page link, the Members screen and the reminder job
 	 * use this, so a competition always gets the same link. It takes the
-	 * competition's own setting, then the club's, then a published page
-	 * containing the page's shortcode. It reads the stored settings rather
-	 * than parse(), which fills in a shortcode page before the club's
-	 * setting gets a say.
+	 * address saved_page() finds or, when none is saved, a published page
+	 * containing the page's shortcode.
+	 *
+	 * A dead saved address means there's no page. Nothing else is tried, so
+	 * members are never quietly sent to a page the admin didn't choose;
+	 * dead_page_saved_in() says where the address can be corrected.
 	 *
 	 * @since 0.4.0
+	 * @since 0.8.0 Returns '' when the saved address is dead, and takes the results and top 3 pages from the club's settings only.
 	 * @param string      $page        'voting_page', 'upload_page', 'results_page' or 'top3_page'.
 	 * @param object|null $competition Competition row, or null for the club's page.
 	 * @return string The page URL, or '' when no page can be found.
 	 */
 	public static function page_url( string $page, ?object $competition = null ): string {
-		$url = $competition ? self::stored_page_url( $competition->settings ?? '', $page ) : '';
-
-		if ( '' === $url ) {
-			$url = self::stored_page_url( self::stored_club_settings(), $page );
-		}
+		$url = self::saved_page( $page, $competition )['url'];
 
 		if ( '' === $url && isset( self::PAGE_SHORTCODES[ $page ] ) ) {
 			$url = self::find_page_url_with_shortcode( self::PAGE_SHORTCODES[ $page ] );
+		} elseif ( self::is_dead_address( $url ) ) {
+			$url = '';
 		}
 
 		if ( 'upload_page' === $page ) {
@@ -1124,6 +1133,7 @@ class Competition_Settings {
 			 *
 			 * @since 0.3.0
 			 * @since 0.4.0 Runs on every upload link, and may be passed ''.
+			 * @since 0.8.0 Passed '' when the saved page isn't published.
 			 *
 			 * @param string      $url         Upload page URL, or '' when none was found.
 			 * @param object|null $competition Competition row.
@@ -1132,6 +1142,20 @@ class Competition_Settings {
 		}
 
 		return $url;
+	}
+
+	/**
+	 * Where the dead address is saved, when that's why page_url() finds no page.
+	 *
+	 * @since 0.8.0
+	 * @param string      $page        'voting_page', 'upload_page', 'results_page' or 'top3_page'.
+	 * @param object|null $competition Competition row, or null for the club's page.
+	 * @return string 'competition' or 'settings', or '' when there's a page or no address is saved.
+	 */
+	public static function dead_page_saved_in( string $page, ?object $competition = null ): string {
+		$saved = self::saved_page( $page, $competition );
+
+		return self::is_dead_address( $saved['url'] ) && '' === self::page_url( $page, $competition ) ? $saved['in'] : '';
 	}
 
 	/**
@@ -1148,6 +1172,82 @@ class Competition_Settings {
 		$url  = '' === $hash ? '' : self::page_url( $page, $competition );
 
 		return '' === $url ? '' : add_query_arg( self::SHARE_PARAM, $hash, $url );
+	}
+
+	/**
+	 * The address saved for a page: the competition's own, then the club's.
+	 *
+	 * A competition's copies of the results and top 3 addresses aren't used,
+	 * because no screen shows them. It reads the stored settings rather than
+	 * parse(), which fills in a shortcode page before the club's setting gets
+	 * a say.
+	 *
+	 * @param string      $page        Settings URL key.
+	 * @param object|null $competition Competition row, or null for the club's page.
+	 * @return array{url: string, in: string} The address, or '', and 'competition' or 'settings'.
+	 */
+	private static function saved_page( string $page, ?object $competition ): array {
+		if ( $competition && in_array( $page, array( 'upload_page', 'voting_page' ), true ) ) {
+			$url = self::stored_page_url( $competition->settings ?? '', $page );
+			if ( '' !== $url ) {
+				return array(
+					'url' => $url,
+					'in'  => 'competition',
+				);
+			}
+		}
+
+		return array(
+			'url' => self::stored_page_url( self::stored_club_settings(), $page ),
+			'in'  => 'settings',
+		);
+	}
+
+	/**
+	 * Whether an address belongs to this site but doesn't lead to a published
+	 * post or page. Another site's address can't be checked, so it never is.
+	 *
+	 * Emails look a page up for each member, so the answer is kept until a
+	 * post changes.
+	 *
+	 * @param string $url Saved address, or ''.
+	 * @return bool
+	 */
+	private static function is_dead_address( string $url ): bool {
+		if ( '' === $url || ! self::is_on_this_site( $url ) ) {
+			return false;
+		}
+
+		$last_changed = wp_cache_get_last_changed( 'posts' );
+		if ( ! isset( self::$dead_addresses[ $last_changed ] ) ) {
+			self::$dead_addresses = array( $last_changed => array() );
+		}
+
+		if ( ! isset( self::$dead_addresses[ $last_changed ][ $url ] ) ) {
+			// A plain address (?page_id=N) gives its ID back even when the page is gone, so its status decides.
+			$post_id = url_to_postid( $url );
+
+			self::$dead_addresses[ $last_changed ][ $url ] = 0 === $post_id || 'publish' !== get_post_status( $post_id );
+		}
+
+		return self::$dead_addresses[ $last_changed ][ $url ];
+	}
+
+	/**
+	 * Whether an address is under this site's, ignoring www. and the scheme
+	 * as url_to_postid() does.
+	 *
+	 * @param string $url Address.
+	 * @return bool
+	 */
+	private static function is_on_this_site( string $url ): bool {
+		$location = static function ( string $address ): string {
+			$parts = wp_parse_url( $address );
+
+			return str_replace( 'www.', '', $parts['host'] ?? '' ) . trailingslashit( $parts['path'] ?? '' );
+		};
+
+		return str_starts_with( $location( $url ), $location( home_url() ) );
 	}
 
 	/**

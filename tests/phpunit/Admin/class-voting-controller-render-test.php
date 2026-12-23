@@ -595,10 +595,11 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * The Results and Top 3 buttons use the competition's own pages, the same
-	 * ones the missing-pages check and the emails go by, over the club's.
+	 * The quick actions use the same pages the missing-pages check and the
+	 * emails go by: the competition's own voting page, and the club's results
+	 * and top 3 pages.
 	 */
-	public function test_render_quick_actions_link_the_competitions_own_pages(): void {
+	public function test_render_quick_actions_link_the_competitions_pages(): void {
 		update_option(
 			'photo_comp_default_settings',
 			Competition_Settings::encode(
@@ -624,8 +625,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 						),
 					),
 					'urls'       => array(
-						'results_page' => 'https://example.com/spring-results',
-						'top3_page'    => 'https://example.com/spring-top3',
+						'voting_page' => 'https://example.com/spring-vote',
 					),
 				),
 			)
@@ -651,10 +651,10 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'href="https://example.com/spring-results"', $html );
-		$this->assertStringContainsString( 'href="https://example.com/spring-top3"', $html );
-		$this->assertStringNotContainsString( 'club-results', $html );
-		$this->assertStringNotContainsString( 'club-top3', $html );
+		$this->assertStringContainsString( 'data-voting-url="https://example.com/spring-vote"', $html );
+		$this->assertStringNotContainsString( 'club-vote', $html );
+		$this->assertStringContainsString( 'href="https://example.com/club-results"', $html );
+		$this->assertStringContainsString( 'href="https://example.com/club-top3"', $html );
 	}
 
 	/**
@@ -870,6 +870,17 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * results are published, so they work while the club's results are private.
 	 */
 	public function test_render_results_buttons_carry_the_share_link(): void {
+		update_option(
+			'photo_comp_default_settings',
+			Competition_Settings::encode(
+				array(
+					'urls' => array(
+						'results_page' => 'https://example.com/results',
+						'top3_page'    => 'https://example.com/top3',
+					),
+				)
+			)
+		);
 		$hash      = '0123456789abcdef0123456789abcdef';
 		$comp_id   = $this->competitions->create(
 			array(
@@ -883,11 +894,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 							'slug'  => 'colour',
 							'label' => 'Colour',
 						),
-					),
-					'urls'       => array(
-						'voting_page'  => 'https://example.com/vote',
-						'results_page' => 'https://example.com/results',
-						'top3_page'    => 'https://example.com/top3',
 					),
 				),
 			)

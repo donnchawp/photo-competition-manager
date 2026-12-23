@@ -825,6 +825,161 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ways a page stops being published, with pretty permalinks and with plain ones.
+	 *
+	 * @return array<string, array{callable, string}>
+	 */
+	public function ways_to_unpublish_a_page(): array {
+		$to_status = static function ( string $status ): callable {
+			return static function ( int $page_id ) use ( $status ): void {
+				wp_update_post(
+					array(
+						'ID'          => $page_id,
+						'post_status' => $status,
+					)
+				);
+			};
+		};
+
+		$ways = array(
+			'binned'  => 'wp_trash_post',
+			'deleted' => static function ( int $page_id ): void {
+				wp_delete_post( $page_id, true );
+			},
+			'draft'   => $to_status( 'draft' ),
+			'private' => $to_status( 'private' ),
+		);
+
+		$cases = array();
+		foreach ( $ways as $name => $unpublish ) {
+			$cases[ "$name, pretty permalinks" ] = array( $unpublish, '/%postname%/' );
+			$cases[ "$name, plain permalinks" ]  = array( $unpublish, '' );
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * A saved address that leads nowhere means no page: the lookup doesn't go
+	 * on to the club's address, or to another page with the shortcode.
+	 *
+	 * @dataProvider ways_to_unpublish_a_page
+	 *
+	 * @param callable $unpublish Unpublishes the page with the given ID.
+	 * @param string   $structure Permalink structure.
+	 */
+	public function test_page_url_is_empty_once_the_saved_page_is_not_published( callable $unpublish, string $structure ): void {
+		// An admin can open private pages, but members can't.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->set_permalink_structure( $structure );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$this->create_page( '[competition_upload]' );
+		$this->set_club_urls( array( 'upload_page' => 'https://example.com/club-upload/' ) );
+		$address     = get_permalink( $page_id );
+		$competition = $this->competition_with_urls( array( 'upload_page' => $address ) );
+		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page', $competition ) );
+
+		$unpublish( $page_id );
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page', $competition ) );
+		$this->assertSame( 'competition', Competition_Settings::dead_page_saved_in( 'upload_page', $competition ) );
+	}
+
+	public function test_page_url_works_again_once_the_saved_page_is_restored(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$address = get_permalink( $page_id );
+		$this->set_club_urls( array( 'upload_page' => $address ) );
+		wp_trash_post( $page_id );
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( 'settings', Competition_Settings::dead_page_saved_in( 'upload_page' ) );
+
+		wp_untrash_post( $page_id );
+		wp_publish_post( $page_id );
+
+		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( '', Competition_Settings::dead_page_saved_in( 'upload_page' ) );
+	}
+
+	public function test_a_password_protected_page_and_the_static_front_page_are_published(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$protected = $this->create_page( '[competition_upload]' );
+		wp_update_post(
+			array(
+				'ID'            => $protected,
+				'post_password' => 'secret',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->create_page( '[competition_voting]' ) );
+		$this->set_club_urls(
+			array(
+				'upload_page' => get_permalink( $protected ),
+				'voting_page' => home_url( '/' ),
+			)
+		);
+
+		$this->assertSame( get_permalink( $protected ), Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( home_url( '/' ), Competition_Settings::page_url( 'voting_page' ) );
+	}
+
+	/**
+	 * Only this site's addresses can be checked. www. and the scheme don't
+	 * make an address another site's, but a folder beside this site's does.
+	 */
+	public function test_only_an_address_on_this_site_can_be_dead(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'home', 'http://example.org/club' );
+
+		$this->set_club_urls(
+			array(
+				'upload_page' => 'https://www.example.org/club/no-such-page/',
+				'voting_page' => 'http://example.org/other/vote/',
+			)
+		);
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( 'http://example.org/other/vote/', Competition_Settings::page_url( 'voting_page' ) );
+	}
+
+	public function test_results_and_top3_pages_come_from_the_club_not_the_competitions_copy(): void {
+		$copies = array(
+			'results_page' => 'https://example.com/old-results/',
+			'top3_page'    => 'https://example.com/old-top3/',
+		);
+		$this->set_club_urls(
+			array(
+				'results_page' => 'https://example.com/results/',
+				'top3_page'    => 'https://example.com/top3/',
+			)
+		);
+		$competition = $this->competition_with_urls( $copies );
+
+		$this->assertSame( 'https://example.com/results/', Competition_Settings::page_url( 'results_page', $competition ) );
+		$this->assertSame( 'https://example.com/top3/', Competition_Settings::page_url( 'top3_page', $competition ) );
+	}
+
+	/**
+	 * Emails look the page up for each member.
+	 */
+	public function test_a_saved_address_is_checked_once_for_many_lookups(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->set_club_urls( array( 'upload_page' => get_permalink( $this->create_page( '[competition_upload]' ) ) ) );
+		$checks = 0;
+		$count  = static function ( $url ) use ( &$checks ) {
+			++$checks;
+			return $url;
+		};
+		add_filter( 'url_to_postid', $count );
+
+		Competition_Settings::page_url( 'upload_page' );
+		Competition_Settings::page_url( 'upload_page' );
+		remove_filter( 'url_to_postid', $count );
+
+		$this->assertSame( 1, $checks );
+	}
+
+	/**
 	 * @dataProvider php_upload_limit_cases
 	 */
 	public function test_php_upload_limit_is_the_lower_of_the_two_ini_values( string $upload_max_filesize, string $post_max_size, int $expected ): void {
