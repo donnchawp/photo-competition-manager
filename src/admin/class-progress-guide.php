@@ -529,7 +529,15 @@ class Progress_Guide {
 				return $voting_controls
 					? array(
 						'label' => __( 'Close Uploads', 'photo-competition-manager' ),
-						'url'   => $this->action_url( 'photo-competition-manager', 'toggle_uploads', $id, array( 'ref_page' => 'voting' ) ),
+						'url'   => $this->action_url(
+							'photo-competition-manager',
+							'toggle_uploads',
+							$id,
+							array(
+								'uploads'  => 'close',
+								'ref_page' => 'voting',
+							)
+						),
 					)
 					: array(
 						'label' => __( 'Go to Voting Controls', 'photo-competition-manager' ),

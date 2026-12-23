@@ -96,6 +96,12 @@ The **Reopen** or **Open Uploads** button is greyed out. Hover over it to see wh
 | "Voting has started in … Reset that category before reopening uploads." | Reset the named categories on **Voting Controls**. |
 | "Votes have been cast, so uploads can't reopen. Reset the competition and clear its votes first." | Use **Reset Voting** on the competition's row and untick **Keep the votes**. |
 
+### "Uploads are already closed." or "Uploads are already open."
+
+**Why:** Uploads were changed after your page loaded: by a double click, in another tab, or by someone else. Your click changed nothing.
+
+**What to do:** Nothing, if that's how you want them. The page now shows whether uploads are open, and its button is up to date.
+
 ## Links and emails
 
 ### A member says they never got their upload link

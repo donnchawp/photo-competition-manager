@@ -662,6 +662,8 @@ class Members_Controller {
 		}
 
 		settings_errors( 'photo_competition_members' );
+		// From the Competitions screen, which handles this page's uploads links.
+		settings_errors( 'photo_competition_manager' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars to render appropriate admin view.
 		$member_action = isset( $_GET['member_action'] ) ? sanitize_text_field( wp_unslash( $_GET['member_action'] ) ) : '';
@@ -802,18 +804,7 @@ class Members_Controller {
 		$uploads_closed = $this->workflow->uploads_closed( $competition );
 		$reopen_check   = $uploads_closed ? $this->workflow->can_reopen_uploads( $competition ) : true;
 
-		$toggle_url = wp_nonce_url(
-			add_query_arg(
-				array(
-					'page'        => 'photo-competition-manager',
-					'action'      => 'toggle_uploads',
-					'competition' => (int) $competition->id,
-					'ref_page'    => 'members',
-				),
-				admin_url( 'admin.php' )
-			),
-			'photo_competition_toggle_uploads_' . (int) $competition->id
-		);
+		$toggle_url = $this->toggle_uploads_url( (int) $competition->id, $uploads_closed, 'members' );
 
 		$notice_class = $uploads_closed ? 'notice-warning' : 'notice-info';
 		$status_text  = $uploads_closed
