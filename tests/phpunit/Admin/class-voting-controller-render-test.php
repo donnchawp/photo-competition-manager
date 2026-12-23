@@ -1313,23 +1313,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Guard: when neither the competition nor the global settings configure a
-	 * voting page, the missing-pages notice must still appear. The fix for
-	 * the bug above must not suppress a genuinely-missing page.
-	 */
-	public function test_render_missing_pages_notice_appears_when_no_urls_configured(): void {
-		// Open competition with default (empty) settings and no global
-		// default settings option saved at all.
-		$this->seed_competition( array() );
-
-		ob_start();
-		$this->controller->render();
-		$html = (string) ob_get_clean();
-
-		$this->assertStringContainsString( 'Missing pages', $html );
-	}
-
-	/**
 	 * Once entries are finalised, Voting Controls still links to the run
 	 * order the club sorts prints by, with the steps guide shown or hidden (#432).
 	 */

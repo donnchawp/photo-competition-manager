@@ -471,7 +471,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 0, $this->count_matching( $html, $share . '//a[contains(@href, "share=") or contains(@href, "send_results_")]' ) );
 	}
 
-	public function test_without_a_results_page_there_is_no_link_to_share_or_send(): void {
+	public function test_without_a_results_page_it_sends_the_admin_to_set_one(): void {
 		$comp_id = $this->seed_competition(
 			'Summer Salon',
 			'summer-salon',
@@ -481,8 +481,8 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$share = '//div[@class="photo-comp-share-results"]';
 		$html  = $this->render_normalized();
 
-		$this->assertSame( 1, $this->count_matching( $html, $share ) );
-		$this->assertSame( 0, $this->count_matching( $html, $share . '//a' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $share . '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-settings' ) . '"]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, $share . '//a[contains(@href, "share=") or contains(@href, "send_results_")]' ) );
 	}
 
 	public function test_render_ungraded_entries_are_listed_with_a_warning(): void {
