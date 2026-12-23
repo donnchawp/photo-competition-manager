@@ -241,7 +241,18 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 		$screen->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'That competition has no votes to export.', $html );
+		$this->assertStringContainsString( 'setting-error-no_votes', $html );
+	}
+
+	public function test_a_competition_whose_only_votes_are_on_a_disqualified_entry_has_none_to_export(): void {
+		$this->competition_id = $this->create_competition();
+		$entries              = new Entries();
+		$entry_id             = $entries->add( Actor::admin(), $this->competition_id, $this->create_member(), 'colour', $this->photo( array( 200, 0, 0 ) ) );
+		$this->assertIsInt( $entry_id );
+		( new Votes_Repository() )->create_ballot( $this->competition_id, 'colour', 'Ann', array( $entry_id => 7 ) );
+		$this->assertTrue( $entries->set_entry_status( Actor::admin(), $this->competition_id, $entry_id, 'disqualified' ) );
+
+		$this->assertNull( ( new Export_Screen() )->votes_export( $this->competition_id ) );
 	}
 
 	public function test_exporting_a_large_original_puts_the_full_size_file_in_the_zip(): void {

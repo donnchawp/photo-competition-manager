@@ -275,21 +275,20 @@ class Export_Screen {
 	 * @since 0.8.0
 	 *
 	 * @param int $competition_id Competition ID.
-	 * @return array{filename: string, rows: array<int, array<int, int|string>>}|null Null when it has no votes.
+	 * @return array{filename: string, rows: array<int, array<int, int|string>>}|null Null when it has no votes that count.
 	 */
 	public function votes_export( int $competition_id ): ?array {
-		$votes = $this->votes_repository->get_votes_by_competition( $competition_id );
-		if ( empty( $votes ) ) {
-			return null;
-		}
-
 		// Votes on a disqualified entry don't count, and a substitute or an entry left out of the run has none.
 		$competition = $this->competitions_repository->find( $competition_id, true );
 		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
+		$rows        = $this->votes_csv_rows( $this->votes_repository->get_votes_by_competition( $competition_id ), $judged );
+		if ( ! $rows ) {
+			return null;
+		}
 
 		return array(
 			'filename' => $this->export_filename( 'votes', $competition_id, 'csv' ),
-			'rows'     => $this->votes_csv_rows( $votes, $judged ),
+			'rows'     => $rows,
 		);
 	}
 
