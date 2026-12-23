@@ -1,5 +1,7 @@
 Fixes #
 
+<!-- Add the issue number, or delete the line above if there's no issue. -->
+
 ## What changed
 
 <!-- What was wrong or missing, and what this PR does about it. Add screenshots if a screen changes. -->
@@ -13,11 +15,11 @@ Say how you reviewed it, what it found and what you fixed. If it found nothing, 
 
 ## How I tested it
 
-<!-- On a running site: what you did, what happened before the change, and what happens now. Automated tests alone aren't enough. -->
+<!-- On a running site: what you did, what happened before the change, and what happens now. Automated tests alone aren't enough. If the change can't affect a running site (only docs, CI or tests), say so. -->
 
 ## Checklist
 
 - [ ] I simplified the change, then reviewed the whole branch and checked its security. Only minor findings are left.
-- [ ] I tried it on a running site, as described above.
+- [ ] I tried it on a running site, as described above, or it can't affect one.
 - [ ] `make check` passes.
 - [ ] I have read every line of this diff and can explain it.

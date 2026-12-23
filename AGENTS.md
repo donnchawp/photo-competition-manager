@@ -7,7 +7,7 @@
 - Mirror the source layout in `tests/phpunit` and `tests/js` so failures map directly back to modules.
 
 ## Build, Test, and Development Commands
-- `npx @wordpress/env start` spins up a disposable WordPress install with the plugin symlinked from `src/`.
+- `make up` starts a disposable WordPress install in Docker, with `src/` mounted as the plugin. Use it rather than `npx @wordpress/env start`, so that `make test` finds the same containers.
 - `npm run dev` (run inside `assets/`) watches JS/CSS via `@wordpress/scripts`.
 - `npm run build` produces minified bundles for release packaging.
 - `composer install` in the repository root provisions PHP dependencies and the WordPress core test scaffold.
@@ -31,16 +31,16 @@
 1. **Simplify first**, because simplifying can introduce bugs of its own. In Claude Code, run `/simplify`.
 2. **Then review the full diff** against the linked issue or, if there is none, the contributor's request. Use a separate reviewer agent if you have one. The `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers) works in Claude Code, Codex and other agents, and `/code-review` works in Claude Code. Without these, use your tool's equivalent.
 3. **Check security**, with `/security-review` in Claude Code or by hand: capability checks and nonces, sanitized input, escaped output, prepared SQL, and who can see members' personal data and photos.
-4. **Fix what you find**, and repeat steps 1 to 3 until only minor findings, or none, are left. If a bug was there before your change, open an issue for it or mention it in the PR. Don't widen the PR to fix it.
-5. **Try it on a running site.** `make install`, then `make up`, starts WordPress in Docker with this checkout as the plugin. Log in as `admin` with the password `password`. Reproduce the problem first, then check that the change fixes it. `make check` must pass too, but passing tests aren't enough.
-6. **Contributors: read the whole diff yourself.** If you can't explain what a line does and why it's there, find out or take it out. You are responsible for the change, whichever tool wrote it. Agents: ask the contributor to do this before you open the PR. Don't do it for them.
+4. **Fix what you find**, and repeat steps 1 to 3 until only minor findings, or none, are left. If a bug was there before your change, open an issue for it or mention it in the PR. Don't widen the PR to fix it. The exception is a security hole that's already there: never describe it in a public issue or PR. Contact the maintainer privately, or open an issue that says only that you need to report one.
+5. **Try it on a running site.** Run `make install`, `make build` and `make up`. WordPress starts in Docker with this checkout as the plugin, at http://localhost:8888 unless you've set another port. Log in as `admin` with the password `password`, and activate Photo Competition Manager on the Plugins screen. Reproduce the problem first, then check that the change fixes it. Run `make build` again after changing anything in `assets/src/`. `make check` must pass too, but passing tests aren't enough. If the change can't affect a running site (only docs, CI or tests), skip the site check and say so in the PR.
+6. **Contributors: read the whole diff yourself.** If you can't explain what a line does and why it's there, find out or take it out. You are responsible for the change, whichever tool wrote it. Agents: ask the contributor to do this, and wait until they say they have before you open the PR. Don't do it for them, and don't tick that box in the PR template unless they've told you so.
 
-Repeat this after each round of changes.
+If step 5 or 6 changes the code, or you change it after opening the PR, go through the steps again.
 
 In the PR description, say what the review found, what you fixed, and what you tested by hand. If the review found nothing, say so. `gh pr create --body` skips the PR template, so copy its sections from `.github/pull_request_template.md` yourself.
 
 ## Commit & Pull Request Guidelines
-- Follow Conventional Commits (`feat:`, `fix:`, `docs:`), with the issue number at the end of the subject, such as `fix: … (#123)`.
+- Follow Conventional Commits (`feat:`, `fix:`, `docs:`), with the issue number, if there is one, at the end of the subject, such as `fix: … (#123)`.
 - Keep pull requests focused on a single logical change; include a summary, testing notes, and screenshots or screencasts for UI-impacting work.
 - When archiving competitions, pair repository updates with UI affordances (archive/restore links) and tests covering repository-state transitions.
 - Update supporting docs (`clubcompete_prd.md`, schema diagrams, configuration samples) alongside code changes.

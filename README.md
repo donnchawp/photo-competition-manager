@@ -13,9 +13,9 @@ This opens a throwaway WordPress in your browser with the development version in
 Each pull request gets its own Playground button with that branch's build.
 
 ## Quick Start
-- Clone the repository, then install PHP dependencies via `composer install`.
-- From `assets/`, run `npm install` to set up the JavaScript toolchain.
-- Start the local WordPress environment with `npx @wordpress/env start` and activate the plugin from the WordPress dashboard.
+- Clone the repository, then run `make install` for the PHP and JavaScript dependencies and `make build` for the scripts and styles.
+- Start the local WordPress environment with `make up`, and activate the plugin from the WordPress dashboard.
+- Before you open a pull request, follow [Review Before You Open a PR](AGENTS.md#review-before-you-open-a-pr).
 
 ## Shortcodes
 
