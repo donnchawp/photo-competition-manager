@@ -141,7 +141,11 @@ if ( ! empty( $data['share_hash'] ) && ! empty( $data['results_page'] ) ) {
 	echo '</p>';
 } else {
 	echo '<p class="description">';
-	echo esc_html__( 'No results page URL configured. Set one in competition settings.', 'photo-competition-manager' );
+	printf(
+		/* translators: %s: link to the plugin's Settings page */
+		esc_html__( 'No results page URL configured. Set one in %s.', 'photo-competition-manager' ),
+		'<a href="' . esc_url( admin_url( 'admin.php?page=photo-competition-manager-settings' ) ) . '">' . esc_html__( 'Settings', 'photo-competition-manager' ) . '</a>'
+	);
 	echo '</p>';
 }
 
