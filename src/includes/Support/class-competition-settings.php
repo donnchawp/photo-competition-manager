@@ -1159,6 +1159,36 @@ class Competition_Settings {
 	}
 
 	/**
+	 * Why there's no page to link to, once page_url() has found none.
+	 *
+	 * @since 0.8.0
+	 * @param string      $page        'voting_page', 'upload_page' or 'results_page'.
+	 * @param object|null $competition Competition row, or null for the club's page.
+	 * @param string      $not_set     What to say when no address is saved.
+	 * @return string The saved page isn't published and where to correct it, or $not_set.
+	 */
+	public static function no_page_reason( string $page, ?object $competition, string $not_set ): string {
+		$names = array(
+			'upload_page'  => _x( 'upload', 'the upload page', 'photo-competition-manager' ),
+			'voting_page'  => _x( 'voting', 'the voting page', 'photo-competition-manager' ),
+			'results_page' => _x( 'results', 'the results page', 'photo-competition-manager' ),
+		);
+
+		switch ( self::dead_page_saved_in( $page, $competition ) ) {
+			case 'competition':
+				/* translators: %s: which page, 'upload' or 'voting' */
+				return sprintf( __( 'The %s page saved in this competition\'s settings isn\'t published, so there is no link to it. Publish it again, or correct its address on the competition\'s Settings tab.', 'photo-competition-manager' ), $names[ $page ] );
+
+			case 'settings':
+				/* translators: %s: which page, 'upload', 'voting' or 'results' */
+				return sprintf( __( 'The %s page saved in Settings isn\'t published, so there is no link to it. Publish it again, or correct its address in Settings.', 'photo-competition-manager' ), $names[ $page ] );
+
+			default:
+				return $not_set;
+		}
+	}
+
+	/**
 	 * A competition's results or top three page with its share link, which
 	 * shows its results whoever the club lets see them.
 	 *

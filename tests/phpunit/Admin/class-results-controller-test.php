@@ -680,6 +680,27 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertContains( 'no_results_page', $this->settings_error_codes( 'photo_competition_results' ) );
 	}
 
+	public function test_send_results_with_an_unpublished_results_page_says_so(): void {
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'results_page' => home_url( '/no-such-page/' ) ) ) ) );
+		$id = $this->create_competition( array( 'share_hash' => 'abc123hash' ) );
+		$this->set_query(
+			array(
+				'action'      => 'send_results_committee',
+				'competition' => $id,
+			)
+		);
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$notices = wp_list_pluck( get_settings_errors( 'photo_competition_results' ), 'message', 'code' );
+		$this->assertStringContainsString( 'The results page saved in Settings isn\'t published', $notices['no_results_page'] );
+	}
+
 	/**
 	 * A missing/invalid nonce aborts the send-results action via wp_die().
 	 */
