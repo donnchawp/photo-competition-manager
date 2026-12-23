@@ -4,6 +4,14 @@ This page lists the problems clubs run into most, and the messages the plugin sh
 
 If your problem isn't here, look at **Competitions → Logs**. It records every email the plugin hands to your site's mail system, every upload and vote, and other events, and you can filter it by competition, type and date.
 
+## On every plugin screen
+
+### "Missing pages: Upload, Voting, Results."
+
+**Why:** The warning shows at the top of every plugin screen except the Setup Wizard. It names each of the upload, voting and results pages that can't be found: not set in **Settings**, and no published page has its shortcode. The upload and voting pages can also be set on the open competition's Settings tab. The Top 3, member and archive pages are optional and never named.
+
+**What to do:** Click **Run Setup Wizard**, or publish the pages yourself and set them in **Settings**.
+
 ## Competitions and dates
 
 ### "These dates overlap …, and only one competition can be open at a time."
@@ -171,12 +179,6 @@ A judge's link stays the same for the whole competition, and works for as long a
 **Why:** Results are ranked by grade, so an entrant with no grade, or one not on the club's list, would have no place. Voting Controls stops until it's fixed.
 
 **What to do:** Click **Go to Members Page to Assign Grades** and give each named member a grade.
-
-### "Missing pages: Upload, Voting, Results."
-
-**Why:** The warning shows at the top of every plugin screen except the Setup Wizard. It names each of the upload, voting and results pages that can't be found: not set in **Settings**, and no published page has its shortcode. The upload and voting pages can also be set on the open competition's Settings tab. The Top 3, member and archive pages are optional and never named.
-
-**What to do:** Click **Run Setup Wizard**, or publish the pages yourself and set them in **Settings**.
 
 ### "Voting is open in …, so it can't be opened here."
 
