@@ -662,6 +662,8 @@ class Members_Controller {
 		}
 
 		settings_errors( 'photo_competition_members' );
+		// From the Competitions screen, which handles this page's uploads links.
+		settings_errors( 'photo_competition_manager' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars to render appropriate admin view.
 		$member_action = isset( $_GET['member_action'] ) ? sanitize_text_field( wp_unslash( $_GET['member_action'] ) ) : '';

@@ -584,6 +584,8 @@ class Voting_Controller {
 		}
 
 		settings_errors( 'photo_competition_voting' );
+		// From the Competitions screen, which handles this page's uploads links.
+		settings_errors( 'photo_competition_manager' );
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_email_job_notice( $this->email_jobs );
