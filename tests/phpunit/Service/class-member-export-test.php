@@ -12,6 +12,7 @@ use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
+use PhotoCompetitionManager\Repository\Logs_Repository;
 use PhotoCompetitionManager\Repository\Judges_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
 use PhotoCompetitionManager\Repository\Upload_Token_Repository;
@@ -278,7 +279,7 @@ class Member_Export_Test extends WP_UnitTestCase {
 		$logger->log( $competition_id, 'voting_opened', 'voting', 'Voting opened.' );
 		// Give each row its own date, in the order logged, so a date on the wrong row shows.
 		global $wpdb;
-		$table = $wpdb->prefix . 'photocomp_logs';
+		$table = ( new Logs_Repository() )->table();
 		foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE competition_id = %d ORDER BY id', $table, $competition_id ) ) as $index => $log_id ) {
 			$wpdb->update( $table, array( 'created_at' => sprintf( '2026-01-%02d 10:00:00', $index + 1 ) ), array( 'id' => $log_id ) );
 		}
