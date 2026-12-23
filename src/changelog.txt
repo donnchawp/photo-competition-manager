@@ -29,6 +29,9 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * On the Competitions page, the open competition's title has a green **Open** label next to it, so you needn't read the dates to find it. If more than one is open, each gets the label
 * **Missing pages are flagged on every plugin page**
   * Every plugin page except the Setup Wizard now warns when the Upload, Voting or Results page can't be found, names the missing ones, and links to **Run Setup Wizard** and **Configure in Settings**. Before, only Voting Controls warned, and never about the Upload page
+  * The warning also covers a saved page that's no longer published, such as one in the Bin or changed to a draft. It says whether the address is saved in Settings or in the open competition, and links there. Pages on another site can't be checked
+  * Emails that need the link to an unpublished page are now refused, and the message says why. This covers upload links, voting links, "voting opened", judges' links, results links and announcements. Before, they could go out with a link to a page nobody could open. The plugin doesn't switch to another page: publish the page again, or correct its address
+  * The Results and Top 3 page addresses now come only from Settings, for every competition
 * **Fixes**
   * A competition can no longer be saved with its close date on or before its open date, which meant it never opened. The form says "The close date must be after the open date." and keeps what you typed. A competition already saved that way is refused the next time its dates are saved, until they're fixed
   * A double click on Close Uploads, or a click in a tab opened before uploads changed, could reopen uploads instead of closing them, or the other way round. Each Close Uploads and Reopen Uploads button now does only what it says. If uploads are already that way, nothing changes and the page says "Uploads are already closed." or "Uploads are already open."
