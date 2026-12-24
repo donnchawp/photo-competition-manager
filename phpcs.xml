@@ -36,6 +36,10 @@
 		<exclude-pattern>*/src/templates/*</exclude-pattern>
 	</rule>
 
+	<!-- Check several files at once, and skip files that passed last time and haven't changed. -->
+	<arg name="parallel" value="8"/>
+	<arg name="cache" value=".phpcs.cache"/>
+
 	<!-- Show progress and colors -->
 	<arg value="ps"/>
 	<arg name="colors"/>
