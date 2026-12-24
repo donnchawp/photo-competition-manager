@@ -4,14 +4,19 @@
 # so `make test` can skip `wp-env start`, which takes seconds even when nothing changed.
 #
 # Usage: tests-container-ready.sh <container>
+#        tests-container-ready.sh --started   Record the config wp-env has just started with.
+
+config=$(cat .wp-env.json .wp-env.override.json 2>/dev/null | cksum)
+
+if [ "$1" = --started ]; then
+	echo "$config" > .wp-env-started
+	exit
+fi
 
 container=$1
 
-# Never started from here, or .wp-env.json changed since.
-[ -f .wp-env-started ] || exit 1
-for config in .wp-env.json .wp-env.override.json; do
-	[ "$config" -nt .wp-env-started ] && exit 1
-done
+# Never started from here, or with other settings.
+[ "$(cat .wp-env-started 2>/dev/null)" = "$config" ] || exit 1
 
 # Stopped or removed.
 [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" = true ] || exit 1

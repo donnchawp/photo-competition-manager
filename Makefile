@@ -26,7 +26,7 @@ logs: ## Show WordPress environment logs
 
 up: ## Boot the local WordPress environment
 	$(WP_ENV) start
-	@touch .wp-env-started
+	@./scripts/tests-container-ready.sh --started
 	bash $(MAILPIT_SCRIPT)
 
 down: ## Stop the local WordPress environment
@@ -50,12 +50,13 @@ fix: ## Auto-fix PHP coding standard violations
 	vendor/bin/phpcbf --standard=WordPress --extensions=php src
 
 test: ## Execute the PHPUnit test suite (inside the wp-env tests container, same as CI). UPDATE_SNAPSHOTS=1 rewrites render goldens
-	@./scripts/tests-container-ready.sh $(TESTS_CONTAINER) || { $(WP_ENV) start && touch .wp-env-started; }
+	@./scripts/tests-container-ready.sh $(TESTS_CONTAINER) || { $(WP_ENV) start && ./scripts/tests-container-ready.sh --started; }
 	@# The tests image has ImageMagick without a JPEG coder, so WordPress would use GD (queryFormats() needs the imagemagick package's config too). Imagick keeps
 	@# image metadata on save, which the author-stripping tests need. wp-env can't run as root, docker can.
 	@docker exec $(TESTS_CONTAINER) php -r 'exit( Imagick::queryFormats( "JPEG" ) ? 0 : 1 );' 2>/dev/null || \
 		docker exec -u root $(TESTS_CONTAINER) apk add --no-cache imagemagick imagemagick-jpeg >/dev/null
-	docker exec -w /var/www/html/wp-content/pcm -e UPDATE_SNAPSHOTS=$(UPDATE_SNAPSHOTS) -e WP_CORE_DIR=/var/www/html -e WP_ENV_TEST_DB_HOST=tests-mysql \
+	@# Without a terminal attached, Ctrl-C would leave PHPUnit running in the container.
+	docker exec $$([ -t 0 ] && [ -t 2 ] && echo -it) -w /var/www/html/wp-content/pcm -e UPDATE_SNAPSHOTS=$(UPDATE_SNAPSHOTS) -e WP_CORE_DIR=/var/www/html -e WP_ENV_TEST_DB_HOST=tests-mysql \
 		$(TESTS_CONTAINER) ./vendor/bin/phpunit -c phpunit.xml.dist $(ARGS)
 
 test-js: ## Execute the JavaScript test suite
