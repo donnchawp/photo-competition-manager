@@ -52,7 +52,16 @@ jobs:
           cache: npm
           cache-dependency-path: assets/package-lock.json
 
+      # Unpacking the packages takes about a minute even with npm's download cache.
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: assets/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'assets/package-lock.json') }}
+
       - name: Install asset dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm --prefix assets ci
 
       - name: Run Jest
@@ -65,20 +74,36 @@ jobs:
       fail-fast: false
       matrix:
         php: [ '8.1', '8.2', '8.3' ]
+    env:
+      WP: /tmp/wordpress
+    services:
+      mariadb:
+        image: mariadb:lts
+        env:
+          MARIADB_ROOT_PASSWORD: password
+          MARIADB_DATABASE: tests-wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=2s
+          --health-timeout=5s
+          --health-retries=30
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-
+      # Imagick keeps image metadata on save, which is what the author-stripping tests need.
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+          extensions: imagick, mysqli, exif, gd, zip
           coverage: none
           tools: composer
+
+      - name: Check Imagick can read and write JPEGs
+        run: |
+          php -r 'exit( Imagick::queryFormats( "JPEG" ) ? 0 : 1 );'
 
       - name: Cache Composer packages
         uses: actions/cache@v6
@@ -90,30 +115,35 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
-      # Run the container's PHP on the matrix version. WordPress core is pinned
-      # in .wp-env.json so the render golden-masters stay deterministic.
-      - name: Pin container PHP version
-        run: echo '{"phpVersion":"${{ matrix.php }}"}' > .wp-env.override.json
-
-      - name: Start wp-env
-        run: npx --yes @wordpress/env start
-
-      # The tests image has ImageMagick without a JPEG coder, so WordPress would fall back
-      # to GD. Imagick keeps image metadata on save, which is what the author-stripping tests need.
-      - name: Install the Imagick JPEG coder
+      # The latest WordPress release and its test library, as `make test` gets from wp-env.
+      # wordpress-develop tags the first release of a branch 6.9.0, not 6.9.
+      - name: Download WordPress
         run: |
-          docker exec -u root "$(docker ps --filter name=tests-cli --format '{{.Names}}' | head -n 1)" \
-            apk add --no-cache imagemagick imagemagick-jpeg
+          set -euo pipefail
+          version=$(curl -fsS https://api.wordpress.org/core/version-check/1.7/ | jq -r '.offers[0].version')
+          tag=$version
+          [[ $tag =~ ^[0-9]+\.[0-9]+$ ]] && tag=$tag.0
+          echo "WordPress $version"
+          mkdir -p "$WP"
+          curl -fsS "https://wordpress.org/wordpress-$version.tar.gz" | tar -xz --strip-components=1 -C "$WP"
+          git clone -q --depth 1 --branch "$tag" --filter=blob:none --sparse https://github.com/WordPress/wordpress-develop.git /tmp/wordpress-develop
+          git -C /tmp/wordpress-develop sparse-checkout set tests/phpunit
 
-      # Tests run *inside* the tests container, where wp-env provides the
-      # PHPUnit library (WP_TESTS_DIR=/wordpress-phpunit) and the tests DB
-      # (tests-mysql). The repo is mounted at wp-content/pcm via .wp-env.json,
-      # so tests/, vendor/ and phpunit.xml.dist are on the container's disk.
+      # The same places as the mappings in .wp-env.json. Bind mounts, because PHP
+      # resolves symlinks and the plugin's URLs come from its path.
+      - name: Put the plugin inside WordPress
+        run: |
+          set -euo pipefail
+          mkdir -p "$WP/wp-content/pcm" "$WP/wp-content/mu-plugins" "$WP/wp-content/plugins/photo-competition-manager"
+          sudo mount --bind "$GITHUB_WORKSPACE" "$WP/wp-content/pcm"
+          sudo mount --bind "$GITHUB_WORKSPACE/mu-plugins" "$WP/wp-content/mu-plugins"
+          sudo mount --bind "$GITHUB_WORKSPACE/src" "$WP/wp-content/plugins/photo-competition-manager"
+
       - name: Run PHPUnit
+        env:
+          WP_TESTS_DIR: /tmp/wordpress-develop/tests/phpunit
+          WP_CORE_DIR: ${{ env.WP }}
+          WP_ENV_TEST_DB_HOST: 127.0.0.1
         run: |
-          npx --yes @wordpress/env run tests-cli --env-cwd=wp-content/pcm \
-            bash -c 'WP_CORE_DIR=/var/www/html WP_ENV_TEST_DB_HOST=tests-mysql ./vendor/bin/phpunit -c phpunit.xml.dist'
-
-      - name: Stop wp-env
-        if: always()
-        run: npx --yes @wordpress/env stop
+          cd "$WP/wp-content/pcm"
+          ./vendor/bin/phpunit -c phpunit.xml.dist
