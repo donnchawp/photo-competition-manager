@@ -111,4 +111,4 @@ Download a sample CSV template from the Members admin page.
 - The admin Submissions view lets you filter uploads by competition and member to audit entries quickly.
 
 ## Support
-Open issues or feature requests using GitHub Issues, and include environment details plus reproduction steps. For security disclosures, reach maintainers through the private channels listed in the organization profile.
+Open issues or feature requests using GitHub Issues, and include environment details plus reproduction steps. Don't open an issue for a security problem: [report it privately on GitHub](https://github.com/donnchawp/photo-competition-manager/security/advisories/new) instead.
