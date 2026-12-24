@@ -5,6 +5,7 @@
 - Bootstrap the WordPress plugin from `src/photo-competition-manager.php`, loading discrete modules from `src/includes/`.
 - Group admin interfaces under `src/admin/`, public features under `src/public/`, shared utilities in `src/includes/Support/`, templates in `src/templates/`, and assets in `assets/`.
 - Mirror the source layout in `tests/phpunit` and `tests/js` so failures map directly back to modules.
+- To read WordPress core's source, look in the running tests container, e.g. `docker exec photo-competition-manager-tests-cli-1 grep -rn 'function wp_tempnam' /var/www/html/wp-admin /var/www/html/wp-includes`. Don't search for it from `/`: that scans the whole disk and takes minutes.
 
 ## Build, Test, and Development Commands
 - `npx @wordpress/env start` spins up a disposable WordPress install with the plugin symlinked from `src/`.
