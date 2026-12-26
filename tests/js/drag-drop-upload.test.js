@@ -311,10 +311,38 @@ describe( 'drag-and-drop upload', () => {
 		await settle();
 		expect( FakeXhr.requests ).toHaveLength( 2 );
 
-		// Once the batch is done, the image added during it can be sent.
 		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, uploaded ) );
-		expect( selectedNames() ).toEqual( [ 'three.jpg' ] );
 		expect( uploadAll.disabled ).toBe( false );
+	} );
+
+	it( 'keeps an image added during a batch, so it can be sent once the batch is done', async () => {
+		await sendTwoWithFirstUploaded();
+		await selectUnassigned( [ 'three.jpg' ] );
+		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, uploaded ) );
+
+		// A reload would lose the image, so the member gets the button instead.
+		expect( window.location.reload ).not.toHaveBeenCalled();
+		const progress = document.querySelector( '.photo-comp-upload-progress' );
+		expect( progress.style.display ).toBe( 'block' );
+		expect( progress.querySelector( '.photo-comp-refresh-btn' ).textContent ).toBe( 'Show my entries' );
+		expect( summary().className ).toBe( 'success' );
+
+		document.querySelector( '.photo-comp-upload-all-btn' ).click();
+		await jest.advanceTimersByTimeAsync( 0 );
+		expect( FakeXhr.requests ).toHaveLength( 3 );
+		expect( FakeXhr.requests[ 2 ].body.get( 'file_0' ).name ).toBe( 'three.jpg' );
+	} );
+
+	it( "doesn't send an image removed while it was waiting its turn", async () => {
+		await selectFiles( [ 'one.jpg', 'two.jpg' ] );
+		document.querySelector( '.photo-comp-upload-all-btn' ).click();
+		await settle();
+
+		document.querySelectorAll( '.photo-comp-remove-btn' )[ 1 ].click();
+		await answerLastAndWait( () => FakeXhr.requests[ 0 ].respond( 200, uploaded ) );
+
+		expect( FakeXhr.requests ).toHaveLength( 1 );
+		expect( summary().textContent ).toBe( 'Successfully uploaded 1 image.' );
 	} );
 
 	it( "takes the last batch's summary away when the next batch starts", async () => {
