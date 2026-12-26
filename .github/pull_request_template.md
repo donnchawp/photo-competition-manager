@@ -28,4 +28,4 @@ Say how you reviewed it, what it found and what you fixed. If it found nothing, 
 - [ ] I simplified the change, then reviewed the whole branch and checked its security. Only minor findings are left.
 - [ ] I tried it on a running site, as described above, or it can't affect one.
 - [ ] `make check` passes.
-- [ ] I have read every line of this diff and can explain it.
+- [ ] I understand what this change does and why, and I've looked closely at the risky parts. I can answer questions about it.
