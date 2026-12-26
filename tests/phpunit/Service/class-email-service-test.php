@@ -20,6 +20,17 @@ use WP_UnitTestCase;
 class Email_Service_Test extends WP_UnitTestCase {
 
 	/**
+	 * Every tag the upload link email takes.
+	 */
+	private const UPLOAD_LINK_TAGS = array(
+		'{upload_link}'  => 'https://example.org/upload/?t=abc',
+		'{fee_info}'     => '',
+		'{voting_page}'  => 'https://example.org/vote/',
+		'{voting_info}'  => '',
+		'{archive_info}' => '',
+	);
+
+	/**
 	 * Service under test.
 	 *
 	 * @var Email_Service
@@ -113,13 +124,7 @@ class Email_Service_Test extends WP_UnitTestCase {
 			'upload_reminder',
 			$this->member(),
 			$this->competition(),
-			array(
-				'{upload_link}'  => 'https://example.org/upload/?t=abc',
-				'{fee_info}'     => '',
-				'{voting_page}'  => 'https://example.org/vote/',
-				'{voting_info}'  => '',
-				'{archive_info}' => '',
-			)
+			self::UPLOAD_LINK_TAGS
 		);
 	}
 
@@ -242,20 +247,8 @@ class Email_Service_Test extends WP_UnitTestCase {
 	public function wrong_tags(): array {
 		return array(
 			'missing a tag'     => array( array( '{upload_link}' => 'https://example.org/u' ) ),
-			'an undeclared one' => array(
-				array(
-					'{upload_link}' => 'https://example.org/u',
-					'{voting_page}' => '',
-					'{close_date}'  => 'Friday',
-				),
-			),
-			'a shared one'      => array(
-				array(
-					'{upload_link}' => 'https://example.org/u',
-					'{voting_page}' => '',
-					'{member_name}' => 'Bob',
-				),
-			),
+			'an undeclared one' => array( self::UPLOAD_LINK_TAGS + array( '{close_date}' => 'Friday' ) ),
+			'a shared one'      => array( self::UPLOAD_LINK_TAGS + array( '{member_name}' => 'Bob' ) ),
 		);
 	}
 

@@ -64,13 +64,13 @@ class Setup_Wizard_Controller_Test extends Admin_Controller_Test_Case {
 		$this->submit(
 			array(
 				'create_member_page' => '1',
-				'member_page_title'  => 'Your Entries',
+				'member_page_title'  => 'My Photos',
 			)
 		);
 
 		$pages = $this->member_pages();
 		$this->assertCount( 1, $pages );
-		$this->assertSame( 'Your Entries', $pages[0]->post_title );
+		$this->assertSame( 'My Photos', $pages[0]->post_title );
 	}
 
 	public function test_an_archive_page_made_by_the_wizard_has_working_permalinks_straight_away(): void {
