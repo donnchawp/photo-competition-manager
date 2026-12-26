@@ -701,6 +701,7 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		}
 
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $matches[1] ), PHP_URL_QUERY ), $query );
+		$_GET = array(); // A followed link keeps nothing from the address before it.
 		$this->set_query( $query );
 
 		return true;
