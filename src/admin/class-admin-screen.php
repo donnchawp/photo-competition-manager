@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Admin;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\API\Live_Judging_API;
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Dependencies;
 
 /**
@@ -18,6 +19,8 @@ use PhotoCompetitionManager\Dependencies;
  * @since 0.1.0
  */
 class Admin_Screen {
+
+	use Current_Plugin_Page;
 
 	/**
 	 * Competitions controller.
@@ -377,7 +380,7 @@ class Admin_Screen {
 		);
 
 		// Only load the slideshow on voting controls page.
-		if ( 'competitions_page_photo-competition-manager-voting' !== $hook ) {
+		if ( ! self::is_page_hook( $hook, Voting_Controller::PAGE ) ) {
 			return;
 		}
 

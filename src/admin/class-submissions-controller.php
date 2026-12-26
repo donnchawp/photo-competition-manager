@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Admin\Traits\Date_Formatting;
 use PhotoCompetitionManager\Admin\Traits\Form_Rendering;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
@@ -30,6 +31,7 @@ use PhotoCompetitionManager\Support\Competition_Settings;
  */
 class Submissions_Controller {
 
+	use Current_Plugin_Page;
 	use Date_Formatting;
 	use Form_Rendering;
 
@@ -111,7 +113,7 @@ class Submissions_Controller {
 	 */
 	public function enqueue_assets( string $hook ): void {
 		// Only load on submissions page.
-		if ( 'competitions_page_photo-competition-manager-submissions' !== $hook ) {
+		if ( ! self::is_page_hook( $hook, 'photo-competition-manager-submissions' ) ) {
 			return;
 		}
 
