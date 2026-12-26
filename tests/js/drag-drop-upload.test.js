@@ -323,6 +323,28 @@ describe( 'drag-and-drop upload', () => {
 		expect( quotaMessage() ).toBeNull();
 	} );
 
+	it( 'clears the file input once its files are read, so a removed image can be picked again', async () => {
+		// A browser fires no change event when the same file is picked again, unless the input was cleared.
+		// jsdom doesn't copy that, so this stands in for the input's value, which empties its files when cleared.
+		const input = document.querySelector( '#batch-file-input' );
+		let files = [ new File( [ 'data' ], 'one.jpg', { type: 'image/jpeg' } ) ];
+		Object.defineProperty( input, 'files', { get: () => files } );
+		Object.defineProperty( input, 'value', {
+			get: () => ( files.length ? `C:\\fakepath\\${ files[ 0 ].name }` : '' ),
+			set: () => {
+				files = [];
+			},
+		} );
+
+		input.dispatchEvent( new Event( 'change' ) );
+		for ( let i = 0; i < 50 && selectedNames().length === 0; i++ ) {
+			await settle();
+		}
+
+		expect( selectedNames() ).toEqual( [ 'one.jpg' ] );
+		expect( input.value ).toBe( '' );
+	} );
+
 	it( 'turns away an image in a second go once the quota is full', async () => {
 		await selectFiles( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
 
