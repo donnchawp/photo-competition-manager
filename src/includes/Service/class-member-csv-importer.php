@@ -88,8 +88,9 @@ class Member_CSV_Importer {
 
 		// Excel's "CSV UTF-8" files start with a byte order mark, which would become part of the first cell.
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
-		$data_start = "\xEF\xBB\xBF" === fread( $handle, 3 ) ? 3 : 0;
-		fseek( $handle, $data_start );
+		if ( "\xEF\xBB\xBF" !== fread( $handle, 3 ) ) {
+			rewind( $handle );
+		}
 
 		$stats = array(
 			'total'    => 0,
@@ -133,9 +134,6 @@ class Member_CSV_Importer {
 			$row_number = 1; // The header is row 1, as in a spreadsheet.
 		} else {
 			// First row is data - assume format: name,email or name,email,grade,active,committee.
-			// Go back to process first row as data.
-			fseek( $handle, $data_start );
-
 			// Assume columns: name, email, grade, active, committee and type, all but the first two optional.
 			$col_name      = 0;
 			$col_email     = 1;
@@ -157,8 +155,8 @@ class Member_CSV_Importer {
 			$col_type = false;
 		}
 
-		// Process each data row.
-		$row = fgetcsv( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fgetcsv -- Standard CSV reading pattern.
+		// Process each data row. Without a header, the first row is already one.
+		$row = $has_header ? fgetcsv( $handle ) : $first_row; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fgetcsv -- Standard CSV reading pattern.
 		while ( false !== $row ) {
 			++$row_number;
 			++$stats['total'];
