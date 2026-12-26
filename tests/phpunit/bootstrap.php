@@ -38,9 +38,10 @@ putenv( 'WP_TESTS_CONFIG_FILE_PATH=' . WP_TESTS_CONFIG_FILE_PATH );
 
 require_once $_tests_dir . '/includes/functions.php';
 
-// Give each run its own empty uploads folder. The WordPress test library lists every
-// file in uploads around each test, so sharing the test site's folder makes the suite
-// slower with every photo on that site, and two runs at once trip over each other.
+// Give each run its own empty uploads folder. The WordPress test library's
+// remove_added_uploads() checks every file in uploads against every file that was there
+// at the start, so sharing the test site's folder makes the tests that call it slower
+// with every photo on that site, and two runs at once trip over each other.
 $_tests_uploads = sys_get_temp_dir() . '/pcm-test-uploads-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
 
 if ( ! mkdir( $_tests_uploads, 0755 ) ) {
