@@ -17,6 +17,8 @@ Fixes #
 <!--
 Review the whole branch before you open the PR. See "Review Before You Open a PR" in AGENTS.md.
 Say how you reviewed it, what it found and what you fixed. If it found nothing, say so.
+Say which parts of the diff you didn't read yourself, if any. Look closely at anything that touches
+permissions, members' data, database upgrades, or deleting things.
 -->
 
 ## How I tested it
