@@ -366,7 +366,7 @@ class Competitions_Controller {
 					add_settings_error(
 						'photo_competition_manager',
 						'results_link_generated',
-						__( 'Results share hash generated. Configure a results page URL to get a shareable link.', 'photo-competition-manager' ),
+						__( 'Results share hash generated.', 'photo-competition-manager' ) . ' ' . Competition_Settings::no_page_reason( 'results_page', $competition, __( 'Configure a results page URL to get a shareable link.', 'photo-competition-manager' ) ),
 						'updated'
 					);
 				}
@@ -935,7 +935,7 @@ class Competitions_Controller {
 			$link = Judge_Link::url( $competition, $judge->token );
 
 			if ( '' === $link ) {
-				$this->queue_notice( 'judge_link_no_voting_page', __( 'No voting page is set for this competition and no published page has the voting shortcode, so there is no link to send.', 'photo-competition-manager' ), 'error' );
+				$this->queue_notice( 'judge_link_no_voting_page', Competition_Settings::no_page_reason( 'voting_page', $competition, __( 'No voting page is set for this competition and no published page has the voting shortcode, so there is no link to send.', 'photo-competition-manager' ) ), 'error' );
 				return;
 			}
 
@@ -993,19 +993,6 @@ class Competitions_Controller {
 	 */
 	private function settings_tab_url( int $competition_id ): string {
 		return $this->tab_url( $competition_id, 'settings' );
-	}
-
-	/**
-	 * A competition's edit screen URL, on a tab.
-	 *
-	 * @since 0.4.0
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $tab            Tab slug.
-	 * @return string
-	 */
-	private function tab_url( int $competition_id, string $tab ): string {
-		return add_query_arg( 'tab', $tab, $this->edit_url( $competition_id ) );
 	}
 
 	/**
@@ -1425,7 +1412,8 @@ class Competitions_Controller {
 	 * @return string
 	 */
 	private function render_competition_settings_form( object $competition ): string {
-		$settings            = Competition_Settings::parse( $competition->settings );
+		// Saving the form stores its page addresses, so it shows only the ones already saved.
+		$settings            = Competition_Settings::parse_without_pages( $competition->settings );
 		$categories          = Competition_Settings::get_categories( $settings );
 		$upload              = Competition_Settings::get_upload_constraints( $settings );
 		$voting              = Competition_Settings::get_voting_config( $settings );

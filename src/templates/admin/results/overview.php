@@ -18,6 +18,7 @@
  * $data['email_url']          string Nonced email-results URL.
  * $data['share_hash']         string Competition share hash, empty when not generated.
  * $data['results_page']       string Configured results page URL, empty when not set.
+ * $data['no_results_page_reason'] string Why there's no results page to link to; only shown when results_page is empty.
  * $data['share_url']          string Share link URL; only set when both share_hash and results_page are present.
  * $data['send_committee_url'] string Nonced send-to-committee URL; only set when both share_hash and results_page are present.
  * $data['send_all_url']       string Nonced send-to-all URL; only set when both share_hash and results_page are present.
@@ -141,11 +142,8 @@ if ( ! empty( $data['share_hash'] ) && ! empty( $data['results_page'] ) ) {
 	echo '</p>';
 } else {
 	echo '<p class="description">';
-	printf(
-		/* translators: %s: link to the plugin's Settings page */
-		esc_html__( 'No results page URL configured. Set one in %s.', 'photo-competition-manager' ),
-		'<a href="' . esc_url( admin_url( 'admin.php?page=photo-competition-manager-settings' ) ) . '">' . esc_html__( 'Settings', 'photo-competition-manager' ) . '</a>'
-	);
+	echo esc_html( $data['no_results_page_reason'] );
+	echo ' <a href="' . esc_url( admin_url( 'admin.php?page=photo-competition-manager-settings' ) ) . '">' . esc_html__( 'Open Settings', 'photo-competition-manager' ) . '</a>';
 	echo '</p>';
 }
 

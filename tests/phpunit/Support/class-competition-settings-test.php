@@ -634,14 +634,16 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	 * Create a published page with the given content.
 	 *
 	 * @param string $content Page content.
+	 * @param int    $parent  Page it's under, or 0.
 	 * @return int Page ID.
 	 */
-	private function create_page( string $content ): int {
+	private function create_page( string $content, int $parent = 0 ): int {
 		return self::factory()->post->create(
 			array(
 				'post_type'    => 'page',
 				'post_status'  => 'publish',
 				'post_content' => $content,
+				'post_parent'  => $parent,
 			)
 		);
 	}
@@ -825,6 +827,274 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ways a page stops being published, with pretty permalinks and with plain ones.
+	 *
+	 * @return array<string, array{callable, string}>
+	 */
+	public function ways_to_unpublish_a_page(): array {
+		$to_status = static function ( string $status ): callable {
+			return static function ( int $page_id ) use ( $status ): void {
+				wp_update_post(
+					array(
+						'ID'          => $page_id,
+						'post_status' => $status,
+					)
+				);
+			};
+		};
+
+		$ways = array(
+			'binned'  => 'wp_trash_post',
+			'deleted' => static function ( int $page_id ): void {
+				wp_delete_post( $page_id, true );
+			},
+			'draft'   => $to_status( 'draft' ),
+			'private' => $to_status( 'private' ),
+		);
+
+		$cases = array();
+		foreach ( $ways as $name => $unpublish ) {
+			$cases[ "$name, pretty permalinks" ] = array( $unpublish, '/%postname%/' );
+			$cases[ "$name, plain permalinks" ]  = array( $unpublish, '' );
+		}
+
+		return $cases;
+	}
+
+	/**
+	 * A saved address that leads nowhere means no page: the lookup doesn't go
+	 * on to the club's address, or to another page with the shortcode.
+	 *
+	 * @dataProvider ways_to_unpublish_a_page
+	 *
+	 * @param callable $unpublish Unpublishes the page with the given ID.
+	 * @param string   $structure Permalink structure.
+	 */
+	public function test_page_url_is_empty_once_the_saved_page_is_not_published( callable $unpublish, string $structure ): void {
+		// An admin can open private pages, but members can't.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->set_permalink_structure( $structure );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$this->create_page( '[competition_upload]' );
+		$this->set_club_urls( array( 'upload_page' => 'https://example.com/club-upload/' ) );
+		$address     = get_permalink( $page_id );
+		$competition = $this->competition_with_urls( array( 'upload_page' => $address ) );
+		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page', $competition ) );
+
+		$unpublish( $page_id );
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page', $competition ) );
+		$this->assertSame( 'competition', Competition_Settings::dead_page_saved_in( 'upload_page', $competition ) );
+	}
+
+	public function test_page_url_works_again_once_the_saved_page_is_restored(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$address = get_permalink( $page_id );
+		$this->set_club_urls( array( 'upload_page' => $address ) );
+		wp_trash_post( $page_id );
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( 'settings', Competition_Settings::dead_page_saved_in( 'upload_page' ) );
+
+		wp_untrash_post( $page_id );
+		wp_publish_post( $page_id );
+
+		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( '', Competition_Settings::dead_page_saved_in( 'upload_page' ) );
+	}
+
+	/**
+	 * Pages moved under or out of others, and whether WordPress redirects their old address.
+	 *
+	 * @return array<string, array{string, int, bool}>
+	 */
+	public function moved_pages(): array {
+		return array(
+			'from the top level'                    => array( '/%postname%/', 0, true ),
+			'out of one page'                       => array( '/%postname%/', 1, true ),
+			'out of two pages'                      => array( '/%postname%/', 2, false ),
+			'out of two pages, dates in permalinks' => array( '/%year%/%monthnum%/%day%/%postname%/', 2, true ),
+			'from the top level, fixed text first'  => array( '/blog/%postname%/', 0, false ),
+			'from the top level, category first'    => array( '/%category%/%postname%/', 0, false ),
+		);
+	}
+
+	/**
+	 * Links to a moved page's old address work only where WordPress redirects it.
+	 *
+	 * @dataProvider moved_pages
+	 *
+	 * @param string $structure Permalink structure.
+	 * @param int    $parents   How many pages the saved page is under before it moves. With none, it moves under one.
+	 * @param bool   $redirects Whether WordPress redirects the old address.
+	 */
+	public function test_a_moved_page_keeps_its_links_where_wordpress_redirects_them( string $structure, int $parents, bool $redirects ): void {
+		$this->set_permalink_structure( $structure );
+		list( $page_id, $address ) = $this->move_the_saved_upload_page( $parents );
+
+		$this->go_to( $address );
+		$this->assertSame( $redirects ? get_permalink( $page_id ) : null, redirect_canonical( $address, false ), 'What WordPress does.' );
+
+		$this->assertSame( $redirects ? $address : '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	/**
+	 * The site's own folder isn't one of the pages in the address.
+	 */
+	public function test_a_moved_page_keeps_its_links_on_a_site_in_a_folder(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'home', 'http://example.org/club' );
+		list( , $address ) = $this->move_the_saved_upload_page( 1 );
+
+		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	public function test_a_named_address_is_dead_once_the_site_uses_plain_permalinks(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->set_club_urls( array( 'upload_page' => get_permalink( $this->create_page( '[competition_upload]' ) ) ) );
+
+		$this->set_permalink_structure( '' );
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	public function test_a_moved_page_that_is_then_unpublished_is_dead(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		list( $page_id ) = $this->move_the_saved_upload_page( 0 );
+
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	/**
+	 * Save the club's upload page, then move it to the top level or, when it's there already, under another page.
+	 *
+	 * @param int $parents How many pages it's under when it's saved.
+	 * @return array{int, string} The page's ID and the address saved for it.
+	 */
+	private function move_the_saved_upload_page( int $parents ): array {
+		$parent = 0;
+		for ( $i = 0; $i < $parents; $i++ ) {
+			$parent = $this->create_page( 'Parent', $parent );
+		}
+		$page_id = $this->create_page( '[competition_upload]', $parent );
+		$address = get_permalink( $page_id );
+		$this->set_club_urls( array( 'upload_page' => $address ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_parent' => $parents ? 0 : $this->create_page( 'Parent' ),
+			)
+		);
+		$this->assertNotSame( $address, get_permalink( $page_id ) );
+
+		return array( $page_id, $address );
+	}
+
+	/**
+	 * WordPress may redirect to a page whose name only starts the same, but that could be a different page.
+	 */
+	public function test_a_page_with_a_similar_name_does_not_stand_in_for_the_saved_one(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$this->set_club_urls( array( 'upload_page' => get_permalink( $page_id ) ) );
+
+		wp_update_post(
+			array(
+				'ID'        => $page_id,
+				'post_name' => get_post( $page_id )->post_name . '-2025',
+			)
+		);
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	public function test_a_password_protected_page_and_the_static_front_page_are_published(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$protected = $this->create_page( '[competition_upload]' );
+		wp_update_post(
+			array(
+				'ID'            => $protected,
+				'post_password' => 'secret',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->create_page( '[competition_voting]' ) );
+		$this->set_club_urls(
+			array(
+				'upload_page' => get_permalink( $protected ),
+				'voting_page' => home_url( '/' ),
+			)
+		);
+
+		$this->assertSame( get_permalink( $protected ), Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( home_url( '/' ), Competition_Settings::page_url( 'voting_page' ) );
+	}
+
+	/**
+	 * Only this site's addresses can be checked. www. and the scheme don't
+	 * make an address another site's, but a folder beside this site's does.
+	 */
+	public function test_only_an_address_on_this_site_can_be_dead(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'home', 'http://example.org/club' );
+
+		$this->set_club_urls(
+			array(
+				'upload_page' => 'https://www.example.org/club/no-such-page/',
+				'voting_page' => 'http://example.org/other/vote/',
+			)
+		);
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+		$this->assertSame( 'http://example.org/other/vote/', Competition_Settings::page_url( 'voting_page' ) );
+	}
+
+	public function test_results_and_top3_pages_come_from_the_club_not_the_competitions_copy(): void {
+		$copies = array(
+			'results_page' => 'https://example.com/old-results/',
+			'top3_page'    => 'https://example.com/old-top3/',
+		);
+		$this->set_club_urls(
+			array(
+				'results_page' => 'https://example.com/results/',
+				'top3_page'    => 'https://example.com/top3/',
+			)
+		);
+		$competition = $this->competition_with_urls( $copies );
+
+		$this->assertSame( 'https://example.com/results/', Competition_Settings::page_url( 'results_page', $competition ) );
+		$this->assertSame( 'https://example.com/top3/', Competition_Settings::page_url( 'top3_page', $competition ) );
+	}
+
+	/**
+	 * Emails look the page up for each member.
+	 */
+	public function test_a_saved_address_is_checked_once_for_many_lookups(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->set_club_urls( array( 'upload_page' => get_permalink( $this->create_page( '[competition_upload]' ) ) ) );
+		$checks = 0;
+		$count  = static function ( $url ) use ( &$checks ) {
+			++$checks;
+			return $url;
+		};
+		add_filter( 'url_to_postid', $count );
+
+		Competition_Settings::page_url( 'upload_page' );
+		Competition_Settings::page_url( 'upload_page' );
+		remove_filter( 'url_to_postid', $count );
+
+		$this->assertSame( 1, $checks );
+	}
+
+	/**
 	 * @dataProvider php_upload_limit_cases
 	 */
 	public function test_php_upload_limit_is_the_lower_of_the_two_ini_values( string $upload_max_filesize, string $post_max_size, int $expected ): void {
@@ -901,7 +1171,14 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	public function test_settings_for_new_competition_copies_type_and_club_urls(): void {
 		update_option(
 			'photo_comp_default_settings',
-			wp_json_encode( array( 'urls' => array( 'upload_page' => 'https://example.com/upload/' ) ) )
+			wp_json_encode(
+				array(
+					'urls' => array(
+						'upload_page'  => 'https://example.com/upload/',
+						'results_page' => 'https://example.com/results/',
+					),
+				)
+			)
 		);
 		$type = (object) array(
 			'settings' => array(
@@ -922,6 +1199,7 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 10, 8 ), $settings['voting']['score_matrix'] );
 		$this->assertSame( Competition_Settings::defaults()['voting']['auth_mode'], $settings['voting']['auth_mode'] );
 		$this->assertSame( 'https://example.com/upload/', $settings['urls']['upload_page'] );
+		$this->assertArrayNotHasKey( 'results_page', $settings['urls'], 'The results page comes from Settings only.' );
 		$this->assertArrayNotHasKey( 'grades', $settings );
 		$this->assertEqualsCanonicalizing(
 			array_merge( Competition_Settings::TYPE_KEYS, array( 'urls' ) ),

@@ -155,7 +155,7 @@ class Voting_Link_Service {
 
 		$page_url = Competition_Settings::page_url( 'voting_page', $competition );
 		if ( '' === $page_url ) {
-			return new WP_Error( 'no_voting_page', __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) );
+			return new WP_Error( 'no_voting_page', Competition_Settings::no_page_reason( 'voting_page', $competition, __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) ) );
 		}
 
 		return $this->send( $competition, $member, $categories, $page_url );

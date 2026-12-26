@@ -78,7 +78,7 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 			return '';
 		}
 
-		return trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $match[0] ) ) );
+		return trim( preg_replace( '/\s+/', ' ', html_entity_decode( wp_strip_all_tags( $match[0] ), ENT_QUOTES ) ) );
 	}
 
 	public function test_another_plugin_page_names_a_missing_upload_page_and_links_to_the_setup_wizard(): void {
@@ -132,6 +132,58 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 		);
 
 		$this->assertSame( '', $this->warning_text( $this->notices_on( 'photo-competition-manager' ) ) );
+	}
+
+	/**
+	 * Create an open competition with page addresses of its own.
+	 *
+	 * @param array<string, string> $urls Page URLs, keyed by setting.
+	 * @return int Competition ID.
+	 */
+	private function open_competition_with_pages( array $urls ): int {
+		return (int) ( new Competitions_Repository() )->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'Spring Open',
+				'slug'     => 'spring-open',
+				'settings' => array( 'urls' => $urls ),
+			)
+		);
+	}
+
+	public function test_an_unpublished_page_saved_in_settings_is_named_and_points_there(): void {
+		$this->set_club_pages( array( 'upload_page' => home_url( '/no-such-page/' ) ) + $this->needed_pages() );
+
+		$html    = $this->notices_on( 'photo-competition-manager-members' );
+		$warning = $this->warning_text( $html );
+
+		$this->assertStringContainsString( 'Missing pages: Upload. The page saved in Settings isn\'t published', $warning );
+		$this->assertStringNotContainsString( 'Setup Wizard', $warning );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-missing-pages")]//a[contains(@href, "page=photo-competition-manager-settings")]' ) );
+	}
+
+	public function test_an_unpublished_page_saved_on_the_open_competition_points_to_its_settings_tab(): void {
+		$this->set_club_pages( $this->needed_pages() );
+		$id = $this->open_competition_with_pages( array( 'voting_page' => home_url( '/no-such-page/' ) ) );
+
+		$html = $this->notices_on( 'photo-competition-manager' );
+
+		$this->assertStringContainsString( 'Missing pages: Voting. The page saved in the competition "Spring Open" isn\'t published', $this->warning_text( $html ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-missing-pages")]//a[contains(@href, "action=edit") and contains(@href, "competition=' . $id . '") and contains(@href, "tab=settings")]' ) );
+		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-missing-pages")]//a[contains(@href, "page=photo-competition-manager-settings")]' ) );
+	}
+
+	/**
+	 * The next competition would copy the club's address.
+	 */
+	public function test_an_unpublished_page_in_settings_is_warned_about_though_the_open_competitions_own_works(): void {
+		$this->set_club_pages( array( 'upload_page' => home_url( '/no-such-page/' ) ) + $this->needed_pages() );
+		$this->open_competition_with_pages( array( 'upload_page' => 'https://example.com/spring-upload' ) );
+
+		$warning = $this->warning_text( $this->notices_on( 'photo-competition-manager' ) );
+
+		$this->assertStringContainsString( 'Missing pages: Upload. The page saved in Settings', $warning );
+		$this->assertStringNotContainsString( 'Spring Open', $warning );
 	}
 
 	public function test_the_setup_wizard_page_shows_no_warning(): void {

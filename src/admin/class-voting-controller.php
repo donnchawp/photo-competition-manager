@@ -271,7 +271,7 @@ class Voting_Controller {
 		$competition    = $this->load_competition_or_fail( $competition_id );
 
 		if ( '' === Competition_Settings::page_url( 'voting_page', $competition ) ) {
-			$this->fail_voting( 'no_voting_page', __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) );
+			$this->fail_voting( 'no_voting_page', Competition_Settings::no_page_reason( 'voting_page', $competition, __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) ) );
 		}
 
 		$categories = $this->workflow->categories_awaiting_links( $competition );
@@ -950,10 +950,14 @@ class Voting_Controller {
 			add_settings_error(
 				'photo_competition_voting',
 				'no_voting_page',
-				sprintf(
-					/* translators: %s: URL of the plugin's Settings screen */
-					__( 'Members weren\'t emailed that voting is open, because no voting page is set. <a href="%s">Set the voting page in Settings</a>, or publish a page with the [competition_voting] shortcode.', 'photo-competition-manager' ),
-					esc_url( $this->settings_url() )
+				__( 'Members weren\'t emailed that voting is open.', 'photo-competition-manager' ) . ' ' . Competition_Settings::no_page_reason(
+					'voting_page',
+					$competition,
+					sprintf(
+						/* translators: %s: URL of the plugin's Settings screen */
+						__( 'No voting page is set. <a href="%s">Set the voting page in Settings</a>, or publish a page with the [competition_voting] shortcode.', 'photo-competition-manager' ),
+						esc_url( $this->settings_url() )
+					)
 				),
 				'warning'
 			);
@@ -1463,7 +1467,7 @@ class Voting_Controller {
 			'admin/voting/notice-unpaid-entrants.php',
 			array(
 				'names'        => array_values( $names ),
-				'entrants_url' => add_query_arg( 'tab', 'entrants', $this->edit_url( (int) $competition->id ) ),
+				'entrants_url' => $this->tab_url( (int) $competition->id, 'entrants' ),
 			)
 		);
 	}

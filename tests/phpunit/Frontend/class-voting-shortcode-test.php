@@ -744,7 +744,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 			'auth_mode'    => 'judges',
 			'score_matrix' => array( 5, 4, 3 ),
 		);
-		$settings['urls']   = array( 'voting_page' => 'https://example.org/vote/' );
+		$settings['urls']   = array( 'voting_page' => 'https://example.com/vote/' );
 		$repo->update( $id, array( 'settings' => $settings ) );
 		$this->competition = $repo->find( $id );
 
@@ -1059,7 +1059,7 @@ class Voting_Shortcode_Test extends WP_UnitTestCase {
 		$token = $this->make_judged_with_judge();
 		$url   = \PhotoCompetitionManager\Service\Judge_Link::url( $this->competition, $token );
 
-		$this->assertSame( 'https://example.org/vote/?judge=' . $token, $url );
+		$this->assertSame( 'https://example.com/vote/?judge=' . $token, $url );
 	}
 
 	/**
