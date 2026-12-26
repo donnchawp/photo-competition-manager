@@ -41,6 +41,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * On the upload page, **Upload All** stays off until every image in the batch has been sent. Before, adding or removing an image, or changing a category, turned it back on, and pressing it again could enter the same image twice. An image added during a batch now stays selected, ready to send next, and one removed before its turn isn't sent
   * Importing members works with files saved in Excel's **CSV UTF-8** format. Before, the import missed the header row in these files and read the columns by position, and in a file without a header, the first member's name got an invisible extra character. Importing the file again corrects that name
   * The Active and Archived views on the Competitions page now have page links under the list when there are more than 10 competitions. Before, each view showed only the newest 10, so an older archived competition couldn't be restored or deleted
+  * On the upload page, a member with two entries in a competition with two categories can now put both in one category, if it has room for both. Before, choosing the same category for both always moved the other entry out. The two still swap when the category can't take both, and changing your mind puts the other entry back
 
 = 0.7.0 =
 * **Before you upgrade**
