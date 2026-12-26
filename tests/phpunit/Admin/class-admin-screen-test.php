@@ -34,25 +34,13 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 	 * didn't ask first.
 	 */
 	public function test_every_script_and_style_the_admin_screens_load_exists(): void {
-		global $submenu;
-
 		$screen = new Admin_Screen();
 		$screen->register();
-		$screen->register_menu();
-
-		$pages = wp_list_pluck( $submenu['photo-competition-manager'], 2 );
-		// The menu is a global other tests read too.
-		unset( $submenu['photo-competition-manager'] );
 
 		$loaded  = array();
 		$missing = array();
-		foreach ( $pages as $page ) {
-			$GLOBALS['wp_scripts'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Start each screen with nothing loaded.
-			$GLOBALS['wp_styles']  = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Start each screen with nothing loaded.
-
-			$hook = get_plugin_page_hookname( $page, 'photo-competition-manager' );
-			set_current_screen( $hook );
-			do_action( 'admin_enqueue_scripts', $hook );
+		foreach ( $this->menu_pages( $screen ) as $page ) {
+			$this->plugin_assets_on( get_plugin_page_hookname( $page, 'photo-competition-manager' ) );
 
 			foreach ( array( wp_scripts(), wp_styles() ) as $assets ) {
 				foreach ( $assets->queue as $handle ) {
@@ -113,12 +101,12 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Register the menu, then load each of its pages from nothing.
+	 * Register the menu and list its pages.
 	 *
-	 * @param Admin_Screen $screen Admin screen, with its hooks registered.
-	 * @return array<string, array<int, string>> The queued script and style handles, by page slug.
+	 * @param Admin_Screen $screen Admin screen.
+	 * @return array<int, string> The pages' slugs.
 	 */
-	private function handles_by_page( Admin_Screen $screen ): array {
+	private function menu_pages( Admin_Screen $screen ): array {
 		global $submenu;
 
 		$screen->register_menu();
@@ -126,8 +114,18 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 		// The menu is a global other tests read too.
 		unset( $submenu['photo-competition-manager'] );
 
+		return $pages;
+	}
+
+	/**
+	 * Register the menu, then load each of its pages from nothing.
+	 *
+	 * @param Admin_Screen $screen Admin screen, with its hooks registered.
+	 * @return array<string, array<int, string>> The queued script and style handles, by page slug.
+	 */
+	private function handles_by_page( Admin_Screen $screen ): array {
 		$handles = array();
-		foreach ( $pages as $page ) {
+		foreach ( $this->menu_pages( $screen ) as $page ) {
 			$this->plugin_assets_on( get_plugin_page_hookname( $page, 'photo-competition-manager' ) );
 			$handles[ $page ] = array_merge( wp_scripts()->queue, wp_styles()->queue );
 		}
