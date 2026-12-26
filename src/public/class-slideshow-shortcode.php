@@ -24,7 +24,8 @@ use PhotoCompetitionManager\Support\Competition_Settings;
  * Shortcode renderer for competition slideshow presentation.
  *
  * Displays images in full-screen mode for in-person voting at meetings.
- * Automatically opens and closes voting windows for the selected category.
+ * The shortcode's slideshow doesn't open or close voting. The class also gives
+ * the admin slideshows their slides, over AJAX.
  *
  * @since 0.1.0
  */
