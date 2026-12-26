@@ -634,14 +634,16 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	 * Create a published page with the given content.
 	 *
 	 * @param string $content Page content.
+	 * @param int    $parent  Page it's under, or 0.
 	 * @return int Page ID.
 	 */
-	private function create_page( string $content ): int {
+	private function create_page( string $content, int $parent = 0 ): int {
 		return self::factory()->post->create(
 			array(
 				'post_type'    => 'page',
 				'post_status'  => 'publish',
 				'post_content' => $content,
+				'post_parent'  => $parent,
 			)
 		);
 	}
@@ -902,34 +904,63 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Save the club's upload page at the top level, then move it under another page.
+	 * Pages moved under or out of others, and whether WordPress redirects their old address.
 	 *
-	 * @param string $structure Permalink structure.
-	 * @return array{int, string} The page's ID and the address saved for it.
+	 * @return array<string, array{string, int, bool}>
 	 */
-	private function move_the_saved_upload_page( string $structure ): array {
-		$this->set_permalink_structure( $structure );
-		$page_id = $this->create_page( '[competition_upload]' );
-		$address = get_permalink( $page_id );
-		$this->set_club_urls( array( 'upload_page' => $address ) );
-		wp_update_post(
-			array(
-				'ID'          => $page_id,
-				'post_parent' => $this->create_page( 'Competitions' ),
-			)
+	public function moved_pages(): array {
+		return array(
+			'from the top level'                    => array( '/%postname%/', 0, true ),
+			'out of one page'                       => array( '/%postname%/', 1, true ),
+			'out of two pages'                      => array( '/%postname%/', 2, false ),
+			'out of two pages, dates in permalinks' => array( '/%year%/%monthnum%/%day%/%postname%/', 2, true ),
+			'from the top level, fixed text first'  => array( '/blog/%postname%/', 0, false ),
+			'from the top level, category first'    => array( '/%category%/%postname%/', 0, false ),
 		);
-		$this->assertNotSame( $address, get_permalink( $page_id ) );
-
-		return array( $page_id, $address );
 	}
 
 	/**
-	 * WordPress redirects a moved page's old address, so links to it still work.
+	 * Links to a moved page's old address work only where WordPress redirects it.
+	 *
+	 * @dataProvider moved_pages
+	 *
+	 * @param string $structure Permalink structure.
+	 * @param int    $parents   How many pages the saved page is under before it moves. With none, it moves under one.
+	 * @param bool   $redirects Whether WordPress redirects the old address.
 	 */
-	public function test_a_saved_page_moved_under_another_page_keeps_its_links_until_it_is_unpublished(): void {
-		list( $page_id, $address ) = $this->move_the_saved_upload_page( '/%postname%/' );
+	public function test_a_moved_page_keeps_its_links_where_wordpress_redirects_them( string $structure, int $parents, bool $redirects ): void {
+		$this->set_permalink_structure( $structure );
+		list( $page_id, $address ) = $this->move_the_saved_upload_page( $parents );
+
+		$this->go_to( $address );
+		$this->assertSame( $redirects ? get_permalink( $page_id ) : null, redirect_canonical( $address, false ), 'What WordPress does.' );
+
+		$this->assertSame( $redirects ? $address : '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	/**
+	 * The site's own folder isn't one of the pages in the address.
+	 */
+	public function test_a_moved_page_keeps_its_links_on_a_site_in_a_folder(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'home', 'http://example.org/club' );
+		list( , $address ) = $this->move_the_saved_upload_page( 1 );
 
 		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	public function test_a_named_address_is_dead_once_the_site_uses_plain_permalinks(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->set_club_urls( array( 'upload_page' => get_permalink( $this->create_page( '[competition_upload]' ) ) ) );
+
+		$this->set_permalink_structure( '' );
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	public function test_a_moved_page_that_is_then_unpublished_is_dead(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		list( $page_id ) = $this->move_the_saved_upload_page( 0 );
 
 		wp_update_post(
 			array(
@@ -942,12 +973,29 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With the category first in the permalinks, WordPress looks for a category at the old address.
+	 * Save the club's upload page, then move it to the top level or, when it's there already, under another page.
+	 *
+	 * @param int $parents How many pages it's under when it's saved.
+	 * @return array{int, string} The page's ID and the address saved for it.
 	 */
-	public function test_a_moved_page_is_dead_where_wordpress_does_not_redirect_it(): void {
-		$this->move_the_saved_upload_page( '/%category%/%postname%/' );
+	private function move_the_saved_upload_page( int $parents ): array {
+		$parent = 0;
+		for ( $i = 0; $i < $parents; $i++ ) {
+			$parent = $this->create_page( 'Parent', $parent );
+		}
+		$page_id = $this->create_page( '[competition_upload]', $parent );
+		$address = get_permalink( $page_id );
+		$this->set_club_urls( array( 'upload_page' => $address ) );
 
-		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_parent' => $parents ? 0 : $this->create_page( 'Parent' ),
+			)
+		);
+		$this->assertNotSame( $address, get_permalink( $page_id ) );
+
+		return array( $page_id, $address );
 	}
 
 	/**

@@ -1273,8 +1273,8 @@ class Competition_Settings {
 
 	/**
 	 * Whether an address that leads to no post is the old address of a
-	 * published page, moved under another page or out of one. WordPress
-	 * redirects those, so links to them still work.
+	 * published page, moved under another page or out of one, that WordPress
+	 * redirects, so links to it still work.
 	 *
 	 * WordPress also redirects to a page whose name only starts the same. That
 	 * could be a different page, so it doesn't count.
@@ -1283,14 +1283,23 @@ class Competition_Settings {
 	 * @return bool
 	 */
 	private static function is_moved_page( string $url ): bool {
-		$structure = (string) get_option( 'permalink_structure' );
+		global $wp_rewrite;
 
-		// Plain permalinks have no page names, and with one of these first WordPress takes a page's name for it and doesn't redirect.
-		if ( '' === $structure || preg_match( '/^[^%]*%(?:category|tag|author)%/', $structure ) ) {
+		if ( ! $wp_rewrite->using_permalinks() ) {
 			return false;
 		}
 
-		$name = sanitize_title( wp_basename( (string) wp_parse_url( $url, PHP_URL_PATH ) ) );
+		$home  = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+		$path  = substr( (string) wp_parse_url( $url, PHP_URL_PATH ), strlen( $home ) );
+		$names = explode( '/', trim( preg_replace( '#^index\.php/#', '', $path ), '/' ) );
+
+		// With these permalinks an old page address isn't taken for a page's, but for a post's. It has to look like one to
+		// be redirected: the post's name comes first in them, and there are at most two names in the address.
+		if ( $wp_rewrite->use_verbose_page_rules && ( count( $names ) > 2 || ! preg_match( '#^/(?:index\.php/)?%postname%#', $wp_rewrite->permalink_structure ) ) ) {
+			return false;
+		}
+
+		$name = sanitize_title( end( $names ) );
 
 		return '' !== $name && array() !== get_posts(
 			array(
