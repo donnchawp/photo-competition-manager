@@ -140,7 +140,7 @@ There is no bulk delete.
 Use import to add many members at once, or to update existing ones. A member is matched by email address, deactivated members included. A matching row updates that member; any other row creates a new one.
 
 1. Click **Download sample CSV template** under **Import Members from CSV** for a file in the right shape.
-2. Fill it in with a spreadsheet and save it as CSV (`.csv` or `.txt`).
+2. Fill it in with a spreadsheet and save it as CSV (`.csv` or `.txt`). Excel's **CSV UTF-8** format works too.
 3. Under **CSV File**, choose the file and click **Import Members**.
 4. Read the message at the top. It says how many members were added, updated and skipped, and lists the first five problems by row number.
 
@@ -199,6 +199,7 @@ flowchart TD
 
 - The sign-up page gives the same answer whatever address is typed, so nobody can use it to check who is a member.
 - Each address can ask once every 5 minutes for each competition.
+- If your site can't send the email, the page says "The email couldn't be sent. Please try again." They can try again straight away. If it keeps happening, check that your site can send email.
 - Nothing counts until they finish from the emailed link.
 - A new address becomes a new member, with the competition's type and the grade they chose.
 - On the **Entrants** tab, they show as **Registered** rather than **Added by admin**.

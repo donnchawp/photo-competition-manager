@@ -97,6 +97,73 @@ describe( 'category changes', () => {
 		expect( saveButton().disabled ).toBe( false );
 	} );
 
+	describe( 'with two entries and two categories', () => {
+		const twoCategories = ( quota, substitutes = 0 ) => ( {
+			colour: { label: 'Colour', quota, substitutes },
+			mono: { label: 'Mono', quota, substitutes },
+		} );
+		const chosen = () => Array.from( document.querySelectorAll( '.submission-category-select' ), ( select ) => select.value );
+
+		it( 'swaps the other entry out of a category that takes one', () => {
+			renderPage( [ 'colour', 'mono' ], twoCategories( 1 ) );
+			move( 0, 'mono' );
+
+			expect( chosen() ).toEqual( [ 'mono', 'colour' ] );
+			expect( saveButton().disabled ).toBe( false );
+		} );
+
+		it( 'leaves the other entry where it is when the category takes both', () => {
+			renderPage( [ 'colour', 'mono' ], twoCategories( 2 ) );
+			move( 0, 'mono' );
+
+			expect( chosen() ).toEqual( [ 'mono', 'mono' ] );
+			expect( status().textContent ).toBe( '1 category change pending. Click "Save Category Changes" to apply.' );
+			expect( saveButton().disabled ).toBe( false );
+		} );
+
+		it( 'leaves a substitute beside the entry when the panel has a place for each', () => {
+			renderPage( [ 'colour', 'mono' ], twoCategories( 1, 1 ), [ 'entered', 'substitute' ] );
+			move( 0, 'mono' );
+
+			expect( chosen() ).toEqual( [ 'mono', 'mono' ] );
+			expect( saveButton().disabled ).toBe( false );
+		} );
+
+		it( 'has nothing to save once a swap is undone', () => {
+			renderPage( [ 'colour', 'mono' ], twoCategories( 1 ) );
+			move( 0, 'mono' );
+			move( 0, 'colour' );
+
+			expect( chosen() ).toEqual( [ 'colour', 'mono' ] );
+			expect( saveButton().style.display ).toBe( 'none' );
+		} );
+
+		it( 'puts the other entry back when a swap is undone, even where the first category takes both', () => {
+			const categories = twoCategories( 1 );
+			categories.colour.quota = 2;
+			renderPage( [ 'colour', 'mono' ], categories );
+			move( 0, 'mono' );
+			move( 0, 'colour' );
+
+			expect( chosen() ).toEqual( [ 'colour', 'mono' ] );
+			expect( saveButton().style.display ).toBe( 'none' );
+		} );
+
+		it( 'leaves the other entry where it is once the swap is saved', async () => {
+			global.fetch = jest.fn().mockResolvedValue( { ok: true, json: async () => ( {} ) } );
+			const categories = twoCategories( 1 );
+			categories.colour.quota = 2;
+			renderPage( [ 'colour', 'mono' ], categories );
+			move( 0, 'mono' );
+			saveButton().click();
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+			delete global.fetch;
+			move( 0, 'colour' );
+
+			expect( chosen() ).toEqual( [ 'colour', 'colour' ] );
+		} );
+	} );
+
 	it( 'shows a category label with HTML in it as written', () => {
 		renderPage( [ 'mono', 'nature' ], { ...threeCategories, colour: { label: '<b>Colour</b>', quota: 1 } } );
 		move( 1, 'colour' );

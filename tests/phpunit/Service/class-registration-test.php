@@ -621,6 +621,42 @@ class Registration_Test extends WP_UnitTestCase {
 		$this->assertNull( $this->members->find_by_email( 'new@example.com' ) );
 	}
 
+	public function test_when_the_email_cannot_be_sent_they_are_told_and_can_try_again_straight_away(): void {
+		$competition = $this->competition();
+		$this->member( 'member@example.com' );
+
+		// A member and a new address get the same answer, so it doesn't say who is a member.
+		foreach ( array( 'new@example.com', 'member@example.com' ) as $email ) {
+			$this->fail_mail();
+			$result = ( new Registration() )->request( (int) $competition->id, $email, self::PAGE );
+			$this->assertWPError( $result, $email );
+			$this->assertSame( 'registration_not_sent', $result->get_error_code(), $email );
+			$this->assertSame( array(), ( new Registrations_Repository() )->find_by_email( $email ), 'nothing is kept about an address that was sent no link' );
+
+			$this->catch_mail();
+			$this->assertSame( 'registered', $this->confirm( $this->register( $competition, $email ) )['status'], $email );
+		}
+	}
+
+	public function test_when_the_sign_up_cannot_be_saved_they_are_told_and_can_try_again_straight_away(): void {
+		global $wpdb;
+		$competition = $this->competition();
+
+		$break_insert = function ( $query ) {
+			return preg_match( '/^INSERT INTO `\w*photocomp_registrations`/', $query ) ? 'INSERT INTO no_such_table VALUES (1)' : $query;
+		};
+		add_filter( 'query', $break_insert );
+		$suppress = $wpdb->suppress_errors( true );
+		$result   = ( new Registration() )->request( (int) $competition->id, 'new@example.com', self::PAGE );
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', $break_insert );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'registration_not_sent', $result->get_error_code() );
+		$this->assertSame( array(), $this->sent_mail );
+		$this->assertNotSame( '', $this->register( $competition, 'new@example.com' ) );
+	}
+
 	public function test_asking_again_from_the_same_address_soon_after_sends_nothing(): void {
 		$competition = $this->competition();
 		$this->register( $competition, 'new@example.com' );

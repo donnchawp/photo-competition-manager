@@ -7,9 +7,11 @@
 /package-lock.json
 /yarn.lock
 /.phpunit.result.cache
+/.wp-env-started
 /wp-env.json
 /.wp-env
 /*.log
+/.phpcs.cache
 
 # Release artifacts
 /release/
