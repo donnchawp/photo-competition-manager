@@ -295,6 +295,15 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 		$_POST    = $choices;
 		$_REQUEST = $_POST;
 
+		return $this->handle();
+	}
+
+	/**
+	 * Handle the request, the way template_redirect does.
+	 *
+	 * @return string Where the page redirects to, or '' when it doesn't.
+	 */
+	private function handle(): string {
 		try {
 			( new Member_Page_Shortcode() )->handle_visibility();
 		} catch ( Redirect_Exception $e ) {
@@ -366,18 +375,31 @@ class Member_Page_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertTrue( ( new Member_Visibility() )->status( ( new Members_Repository() )->find( (int) $this->ann->id ) )['shown'] );
 	}
 
+	/**
+	 * Mail scanners open links, so only a posted form may change a choice.
+	 */
 	public function test_opening_a_members_link_changes_nothing(): void {
 		$entry = $this->ann_entry();
 		\PhotoCompetitionManager\Service\Public_Results::save( \PhotoCompetitionManager\Service\Public_Results::WITH_ARCHIVE );
 		Competition_Archive::save_settings( false );
-		$_GET = array(
-			Member_Page_Link::QUERY_ARG => $this->ann_key(),
-			'visibility_all'            => 'hide',
-			'visibility'                => array( $entry => 'hide' ),
+		$forms = array(
+			array(
+				'photo_comp_visibility' => '1',
+				'visibility_all'        => 'hide',
+				'visibility'            => array( $entry => 'hide' ),
+			),
+			array( 'announcements' => 'off' ),
 		);
 
-		$this->render();
+		foreach ( $forms as $form ) {
+			$_GET     = array( Member_Page_Link::QUERY_ARG => $this->ann_key() ) + $form;
+			$_REQUEST = $_GET;
 
+			$this->handle();
+			$this->render();
+		}
+
+		$this->assertTrue( ( new Announcements() )->may_send( $this->ann ) );
 		$this->assertSame(
 			array(
 				'shown'        => true,

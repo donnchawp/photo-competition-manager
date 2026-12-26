@@ -1216,6 +1216,14 @@ class Competitions_Repository_Test extends WP_UnitTestCase {
 	public function test_find_by_share_hash_returns_null_for_empty(): void {
 		$repository = new Competitions_Repository( $GLOBALS['wpdb'] );
 
+		$id = $repository->create(
+			array(
+				'type_id' => Type_Fixtures::id(),
+				'title'   => 'Never Shared',
+			)
+		);
+		$this->assertSame( '', $repository->find( $id )->share_hash );
+
 		$this->assertNull( $repository->find_by_share_hash( '' ) );
 	}
 
