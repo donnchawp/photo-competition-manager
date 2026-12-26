@@ -21,10 +21,10 @@ Mailpit is a lightweight SMTP server designed for development and testing. It ca
 
 ### 1. Start the Environment
 
-The Mailpit container is configured in `docker-compose.override.yml` and will start automatically with wp-env:
+`make up` starts wp-env and then Mailpit, with `start-mailpit.sh`. `mu-plugins/mailpit-smtp.php`, which `.wp-env.json` maps into the site, sends the site's emails to it:
 
 ```bash
-npx @wordpress/env start
+make up
 ```
 
 This starts:
@@ -202,7 +202,7 @@ exit;
 **Expected output**:
 ```
 bool(true)
-string(7) "mailpit"
+string(33) "photo-competition-manager-mailpit"
 ```
 
 **Check PHPMailer configuration**:
@@ -265,7 +265,7 @@ npx @wordpress/env run cli bash
 
 ```bash
 # Inside container
-telnet mailpit 1025
+telnet photo-competition-manager-mailpit 1025
 # Should connect successfully
 # Type QUIT to exit
 ```
@@ -379,8 +379,8 @@ Use Mailpit's HTML preview to verify emails look good on mobile devices.
 
 **Important**: Mailpit is for **development only**. In production:
 
-1. **Disable Mailpit_SMTP**:
-   The `Mailpit_SMTP::init()` only runs when `WP_DEBUG` is true, so it's automatically disabled in production.
+1. **Nothing to turn off**:
+   `mu-plugins/mailpit-smtp.php` isn't part of the released plugin, so it never runs on a live site. The released plugin leaves the site's mail settings alone.
 
 2. **Use a real SMTP service**:
    - SendGrid
@@ -393,16 +393,6 @@ Use Mailpit's HTML preview to verify emails look good on mobile devices.
    - WP Mail SMTP
    - Easy WP SMTP
    - Post SMTP
-
-4. **Configure WordPress constants** (in production wp-config.php):
-   ```php
-   define('SMTP_HOST', 'smtp.sendgrid.net');
-   define('SMTP_PORT', 587);
-   define('SMTP_USER', 'apikey');
-   define('SMTP_PASS', 'your-api-key');
-   define('SMTP_FROM', 'notifications@yoursite.com');
-   define('SMTP_NAME', 'Your Site Name');
-   ```
 
 ---
 

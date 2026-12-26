@@ -118,7 +118,7 @@ var_dump(SMTP_HOST);
 exit;
 ```
 
-**Expected:** `bool(true)` and `string(7) "mailpit"`
+**Expected:** `bool(true)` and `string(33) "photo-competition-manager-mailpit"`
 
 ---
 
@@ -142,7 +142,7 @@ In production, use a real SMTP service like:
 - AWS SES
 - Your hosting provider
 
-The Mailpit_SMTP configuration only runs when `WP_DEBUG=true`, so it's automatically disabled in production.
+The MU plugin isn't part of the released plugin, so it never runs on a live site. The released plugin leaves the site's mail settings alone.
 
 ---
 
