@@ -53,24 +53,6 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	/**
-	 * How many entries and substitutes a category takes.
-	 */
-	function getLimits(slug) {
-		return {
-			quota: categories[slug]?.quota || 1,
-			substituteLimit: categories[slug]?.substitutes || 0,
-		};
-	}
-
-	/**
-	 * Whether a category has more entries or substitutes than it takes.
-	 */
-	function isOverLimit(slug, { entered, substitutes }) {
-		const { quota, substituteLimit } = getLimits(slug);
-		return entered > quota || substitutes > substituteLimit;
-	}
-
-	/**
 	 * Validate if current category distribution is valid.
 	 */
 	function validateQuotas() {
@@ -79,7 +61,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		Object.keys(counts).forEach((slug) => {
 			const { entered, substitutes } = counts[slug];
-			const { quota, substituteLimit } = getLimits(slug);
+			const quota = categories[slug]?.quota || 1;
+			const substituteLimit = categories[slug]?.substitutes || 0;
 			const label = categories[slug]?.label || slug;
 
 			if (entered > quota) {
@@ -145,7 +128,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		const newCategory = changedSelect.value;
 		const otherCategory = otherSelect.value;
 
-		if (newCategory === otherCategory && isOverLimit(newCategory, getCategoryCounts()[newCategory])) {
+		// Both entries are in the chosen category, so any quota error is about that one.
+		if (newCategory === otherCategory && validateQuotas().length > 0) {
 			const categoryKeys = Object.keys(categories);
 			const targetCategory = categoryKeys.find((key) => key !== newCategory);
 
