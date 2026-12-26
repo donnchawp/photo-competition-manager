@@ -1,6 +1,6 @@
 <?php
 /**
- * Pagination partial for the admin logs page.
+ * Pagination partial for paged admin lists.
  *
  * Reads $data keys: current_page, total_pages, base_url.
  *
