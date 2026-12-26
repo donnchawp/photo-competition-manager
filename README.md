@@ -13,9 +13,9 @@ This opens a throwaway WordPress in your browser with the development version in
 Each pull request gets its own Playground button with that branch's build.
 
 ## Quick Start
-- Clone the repository, then install PHP dependencies via `composer install`.
-- From `assets/`, run `npm install` to set up the JavaScript toolchain.
-- Start the local WordPress environment with `npx @wordpress/env start` and activate the plugin from the WordPress dashboard.
+- Clone the repository, then run `make install` for the PHP and JavaScript dependencies and `make build` for the scripts and styles.
+- Start the local WordPress environment with `make up`, and activate the plugin from the WordPress dashboard.
+- Before you open a pull request, follow [Review Before You Open a PR](AGENTS.md#review-before-you-open-a-pr).
 
 ## Shortcodes
 
@@ -104,11 +104,10 @@ Download a sample CSV template from the Members admin page.
 - **Shortcode Usage:** See `SHORTCODE_USAGE.md` for detailed examples and implementation guides
 
 ## Development Workflow
-- Use `npm run dev` inside `assets/` to watch and rebuild JS/CSS bundles; `npm run build` outputs minified assets.
-- Run backend tests with `composer test` (PHPUnit) and lint PHP using `composer lint`.
-- Execute JavaScript tests via `npm run test:js` inside `assets/`.
+- Run `make build` after changing the JS or CSS in `assets/src/`. `make dev` watches and rebuilds too, but only in `assets/build/`, which the plugin doesn't load.
+- Run every check with `make check`, or one at a time with `make lint` (PHP coding standards), `make test` (PHPUnit) and `make test-js` (Jest).
 - The WordPress dashboard exposes a Competitions overview (with quick create/edit/archive flows) and a Members list sourced from custom tables; verify these pages after activating the plugin.
 - The admin Submissions view lets you filter uploads by competition and member to audit entries quickly.
 
 ## Support
-Open issues or feature requests using GitHub Issues, and include environment details plus reproduction steps. For security disclosures, reach maintainers through the private channels listed in the organization profile.
+Open issues or feature requests using GitHub Issues, and include environment details plus reproduction steps. Don't open an issue or pull request for a security problem: [report it privately on GitHub](https://github.com/donnchawp/photo-competition-manager/security/advisories/new) instead.
