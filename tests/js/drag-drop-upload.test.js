@@ -107,13 +107,22 @@ require( '../../assets/src/js/drag-drop-upload' );
 /**
  * Pick files in the file input, without waiting for the uploader to read them.
  *
+ * jsdom doesn't let a test set the input's files, so this stands in for them. As in a browser, clearing the
+ * input's value empties them.
+ *
  * @param {string[]} names The file names.
  * @param {string}   type  The files' MIME type.
  */
 function pickFiles( names, type = 'image/jpeg' ) {
 	const input = document.querySelector( '#batch-file-input' );
-	const files = names.map( ( name ) => new File( [ 'data' ], name, { type } ) );
-	Object.defineProperty( input, 'files', { value: files, configurable: true } );
+	let files = names.map( ( name ) => new File( [ 'data' ], name, { type } ) );
+	Object.defineProperty( input, 'files', { get: () => files, configurable: true } );
+	Object.defineProperty( input, 'value', {
+		set: () => {
+			files = [];
+		},
+		configurable: true,
+	} );
 	input.dispatchEvent( new Event( 'change' ) );
 }
 
@@ -325,24 +334,10 @@ describe( 'drag-and-drop upload', () => {
 
 	it( 'clears the file input once its files are read, so a removed image can be picked again', async () => {
 		// A browser fires no change event when the same file is picked again, unless the input was cleared.
-		// jsdom doesn't copy that, so this stands in for the input's value, which empties its files when cleared.
-		const input = document.querySelector( '#batch-file-input' );
-		let files = [ new File( [ 'data' ], 'one.jpg', { type: 'image/jpeg' } ) ];
-		Object.defineProperty( input, 'files', { get: () => files } );
-		Object.defineProperty( input, 'value', {
-			get: () => ( files.length ? `C:\\fakepath\\${ files[ 0 ].name }` : '' ),
-			set: () => {
-				files = [];
-			},
-		} );
-
-		input.dispatchEvent( new Event( 'change' ) );
-		for ( let i = 0; i < 50 && selectedNames().length === 0; i++ ) {
-			await settle();
-		}
+		await selectFiles( [ 'one.jpg' ] );
 
 		expect( selectedNames() ).toEqual( [ 'one.jpg' ] );
-		expect( input.value ).toBe( '' );
+		expect( document.querySelector( '#batch-file-input' ).files ).toHaveLength( 0 );
 	} );
 
 	it( 'turns away an image in a second go once the quota is full', async () => {
