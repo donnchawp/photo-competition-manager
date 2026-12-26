@@ -2,9 +2,9 @@
 /**
  * Filters form partial for the admin logs page.
  *
- * Reads $data keys: competitions (competition rows, archived ones included),
- * event_categories (array of ['value' => string, 'label' => string],
- * pre-labeled by the controller), event_types (same shape as event_categories),
+ * Reads $data keys: competitions (array of ['value' => int, 'label' => string],
+ * pre-labeled by the controller, archived ones included), event_categories and
+ * event_types (same shape, with string values),
  * selected_competition, selected_category, selected_type, date_from, date_to.
  *
  * Pure function of $data — reaches into no controller/trait state.
@@ -26,14 +26,9 @@ echo '<div>';
 echo '<label for="competition-filter"><strong>' . esc_html__( 'Competition', 'photo-competition-manager' ) . '</strong></label><br>';
 echo '<select id="competition-filter" name="competition" style="width: 100%;">';
 echo '<option value="0">' . esc_html__( 'All Competitions', 'photo-competition-manager' ) . '</option>';
-$labels = new \PhotoCompetitionManager\Service\Competition_Labels();
-foreach ( $data['competitions'] as $comp ) {
-	$selected = ( (int) $comp->id === $data['selected_competition'] ) ? ' selected' : '';
-	$label    = $labels->title_for_everyone( $comp );
-	if ( ! empty( $comp->deleted_at ) ) {
-		$label .= ' ' . __( '(Archived)', 'photo-competition-manager' );
-	}
-	echo '<option value="' . esc_attr( $comp->id ) . '"' . esc_attr( $selected ) . '>' . esc_html( $label ) . '</option>';
+foreach ( $data['competitions'] as $competition ) {
+	$selected = ( $competition['value'] === $data['selected_competition'] ) ? ' selected' : '';
+	echo '<option value="' . esc_attr( $competition['value'] ) . '"' . esc_attr( $selected ) . '>' . esc_html( $competition['label'] ) . '</option>';
 }
 echo '</select>';
 echo '</div>';

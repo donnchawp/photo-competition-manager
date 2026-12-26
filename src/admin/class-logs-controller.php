@@ -42,6 +42,13 @@ class Logs_Controller {
 	private $competitions;
 
 	/**
+	 * Competition names, shared by the filter and the table so each is worked out once.
+	 *
+	 * @var Competition_Labels
+	 */
+	private $labels;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Logs_Repository         $logs         Logs repository.
@@ -53,6 +60,7 @@ class Logs_Controller {
 	) {
 		$this->logs         = $logs;
 		$this->competitions = $competitions;
+		$this->labels       = new Competition_Labels();
 	}
 
 	/**
@@ -180,7 +188,7 @@ class Logs_Controller {
 		$total_pages = ceil( $total_logs / $per_page );
 
 		// Every competition, archived ones included: logs outlive the archiving.
-		$competitions = $this->competitions->all( PHP_INT_MAX, true );
+		$competitions = $this->competitions->all_with_archived();
 
 		// Get distinct categories and types for filters.
 		$event_categories = $this->logs->get_event_categories();
@@ -300,6 +308,14 @@ class Logs_Controller {
 		$date_from            = isset( $filters['date_from'] ) ? gmdate( 'Y-m-d', strtotime( $filters['date_from'] ) ) : '';
 		$date_to              = isset( $filters['date_to'] ) ? gmdate( 'Y-m-d', strtotime( $filters['date_to'] ) ) : '';
 
+		$competition_options = array();
+		foreach ( $competitions as $competition ) {
+			$competition_options[] = array(
+				'value' => (int) $competition->id,
+				'label' => $this->labels->picker_title( $competition ),
+			);
+		}
+
 		$category_options = array();
 		foreach ( $event_categories as $category ) {
 			$category_options[] = array(
@@ -319,7 +335,7 @@ class Logs_Controller {
 		return $this->render_template(
 			'admin/logs/filters.php',
 			array(
-				'competitions'         => $competitions,
+				'competitions'         => $competition_options,
 				'event_categories'     => $category_options,
 				'event_types'          => $type_options,
 				'selected_competition' => $selected_competition,
@@ -468,7 +484,7 @@ class Logs_Controller {
 	 * @return array<int, array<int, string>>
 	 */
 	public function csv_rows( array $logs ): array {
-		$titles = $this->competition_titles( $this->competitions->all( PHP_INT_MAX, true ) );
+		$titles = $this->competition_titles( $this->competitions->all_with_archived() );
 
 		$rows = array(
 			array(
@@ -506,10 +522,9 @@ class Logs_Controller {
 	 * @return array<int, string>
 	 */
 	private function competition_titles( array $competitions ): array {
-		$labels = new Competition_Labels();
 		$titles = array();
 		foreach ( $competitions as $competition ) {
-			$titles[ (int) $competition->id ] = $labels->title_for_everyone( $competition );
+			$titles[ (int) $competition->id ] = $this->labels->title_for_everyone( $competition );
 		}
 
 		return $titles;

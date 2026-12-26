@@ -46,6 +46,20 @@ class Competitions_Repository extends Abstract_Repository {
 	}
 
 	/**
+	 * Fetch every competition, archived ones included, newest first.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @return array<int, object>
+	 */
+	public function all_with_archived(): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY created_at DESC', $this->table() ) );
+	}
+
+	/**
 	 * Fetch open competitions, newest first.
 	 *
 	 * @since 0.3.0
