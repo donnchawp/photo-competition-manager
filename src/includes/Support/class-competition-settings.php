@@ -1173,7 +1173,7 @@ class Competition_Settings {
 	 * @param string      $page        'voting_page', 'upload_page' or 'results_page'.
 	 * @param object|null $competition Competition row, or null for the club's page.
 	 * @param string      $not_set     What to say when no address is saved.
-	 * @return string The saved page isn't published and where to correct it, or $not_set.
+	 * @return string The saved page isn't published or has a new address, and where to correct it, or $not_set.
 	 */
 	public static function no_page_reason( string $page, ?object $competition, string $not_set ): string {
 		$names = array(
@@ -1185,11 +1185,11 @@ class Competition_Settings {
 		switch ( self::dead_page_saved_in( $page, $competition ) ) {
 			case 'competition':
 				/* translators: %s: which page, 'upload' or 'voting' */
-				return sprintf( __( 'The %s page saved in this competition\'s settings isn\'t published, so there is no link to it. Publish it again, or correct its address on the competition\'s Settings tab.', 'photo-competition-manager' ), $names[ $page ] );
+				return sprintf( __( 'The %s page saved in this competition\'s settings isn\'t published, or its address has changed, so there is no link to it. Publish it again, or correct its address on the competition\'s Settings tab.', 'photo-competition-manager' ), $names[ $page ] );
 
 			case 'settings':
 				/* translators: %s: which page, 'upload', 'voting' or 'results' */
-				return sprintf( __( 'The %s page saved in Settings isn\'t published, so there is no link to it. Publish it again, or correct its address in Settings.', 'photo-competition-manager' ), $names[ $page ] );
+				return sprintf( __( 'The %s page saved in Settings isn\'t published, or its address has changed, so there is no link to it. Publish it again, or correct its address in Settings.', 'photo-competition-manager' ), $names[ $page ] );
 
 			default:
 				return $not_set;
@@ -1265,10 +1265,42 @@ class Competition_Settings {
 			// A plain address (?page_id=N) gives its ID back even when the page is gone, so its status decides.
 			$post_id = url_to_postid( $url );
 
-			self::$dead_addresses[ $last_changed ][ $url ] = 0 === $post_id || 'publish' !== get_post_status( $post_id );
+			self::$dead_addresses[ $last_changed ][ $url ] = $post_id ? 'publish' !== get_post_status( $post_id ) : ! self::is_moved_page( $url );
 		}
 
 		return self::$dead_addresses[ $last_changed ][ $url ];
+	}
+
+	/**
+	 * Whether an address that leads to no post is the old address of a
+	 * published page, moved under another page or out of one. WordPress
+	 * redirects those, so links to them still work.
+	 *
+	 * WordPress also redirects to a page whose name only starts the same. That
+	 * could be a different page, so it doesn't count.
+	 *
+	 * @param string $url Address on this site.
+	 * @return bool
+	 */
+	private static function is_moved_page( string $url ): bool {
+		$structure = (string) get_option( 'permalink_structure' );
+
+		// Plain permalinks have no page names, and with one of these first WordPress takes a page's name for it and doesn't redirect.
+		if ( '' === $structure || preg_match( '/^[^%]*%(?:category|tag|author)%/', $structure ) ) {
+			return false;
+		}
+
+		$name = sanitize_title( wp_basename( (string) wp_parse_url( $url, PHP_URL_PATH ) ) );
+
+		return '' !== $name && array() !== get_posts(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'name'        => $name,
+				'numberposts' => 1,
+				'fields'      => 'ids',
+			)
+		);
 	}
 
 	/**

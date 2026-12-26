@@ -36,8 +36,8 @@ if ( $data['in_competition'] ) {
 		esc_html(
 			/* translators: 1: comma-separated list of pages, 2: competition title */
 			_n(
-				'Missing pages: %1$s. The page saved in the competition "%2$s" isn\'t published. Publish it again, or correct its address.',
-				'Missing pages: %1$s. The pages saved in the competition "%2$s" aren\'t published. Publish them again, or correct their addresses.',
+				'Missing pages: %1$s. The page saved in the competition "%2$s" isn\'t published, or its address has changed. Publish it again, or correct its address.',
+				'Missing pages: %1$s. The pages saved in the competition "%2$s" aren\'t published, or their addresses have changed. Publish them again, or correct their addresses.',
 				count( $data['in_competition'] ),
 				'photo-competition-manager'
 			)
@@ -55,8 +55,8 @@ if ( $data['in_settings'] ) {
 		esc_html(
 			/* translators: %s: comma-separated list of pages */
 			_n(
-				'Missing pages: %s. The page saved in Settings isn\'t published. Publish it again, or correct its address.',
-				'Missing pages: %s. The pages saved in Settings aren\'t published. Publish them again, or correct their addresses.',
+				'Missing pages: %s. The page saved in Settings isn\'t published, or its address has changed. Publish it again, or correct its address.',
+				'Missing pages: %s. The pages saved in Settings aren\'t published, or their addresses have changed. Publish them again, or correct their addresses.',
 				count( $data['in_settings'] ),
 				'photo-competition-manager'
 			)
