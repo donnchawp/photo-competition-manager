@@ -127,7 +127,7 @@ exit;
 - ✅ **Zero config** - Works automatically with wp-env
 - ✅ **Web UI** - View emails in browser
 - ✅ **API access** - Automate testing
-- ✅ **Dev only** - Auto-disabled in production (WP_DEBUG=false)
+- ✅ **Dev only** - Not part of the released plugin
 - ✅ **No cleanup** - Safe to test with any email addresses
 
 ---

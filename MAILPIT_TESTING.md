@@ -377,19 +377,16 @@ Use Mailpit's HTML preview to verify emails look good on mobile devices.
 
 ## Production Deployment
 
-**Important**: Mailpit is for **development only**. In production:
+**Important**: Mailpit is for **development only**: `mu-plugins/mailpit-smtp.php` isn't part of the released plugin. In production:
 
-1. **Nothing to turn off**:
-   `mu-plugins/mailpit-smtp.php` isn't part of the released plugin, so it never runs on a live site. The released plugin leaves the site's mail settings alone.
-
-2. **Use a real SMTP service**:
+1. **Use a real SMTP service**:
    - SendGrid
    - Mailgun
    - AWS SES
    - Postmark
    - Your hosting provider's SMTP
 
-3. **Install SMTP plugin**:
+2. **Install SMTP plugin**:
    - WP Mail SMTP
    - Easy WP SMTP
    - Post SMTP
