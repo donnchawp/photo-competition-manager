@@ -12,11 +12,11 @@ If your problem isn't here, look at **Competitions → Logs**. It records every 
 
 **What to do:** Click **Run Setup Wizard**, or publish the pages yourself and set them in **Settings**.
 
-### "Missing pages: Upload. The page saved in Settings isn't published."
+### "Missing pages: Upload. The page saved in Settings isn't published, or its address has changed."
 
 It can also say the page is saved in the competition that's open, by name.
 
-**Why:** An address is saved for the page, but it doesn't lead to a published page on your site. The page is in the Bin, deleted, private, a draft or scheduled, or its address has changed. The plugin doesn't switch to another page. Until it's fixed, emails that need the link are refused, such as upload links, voting links and the results link, and the message says why. The page saved in **Settings** is checked even when the open competition has a working one of its own, because the next competition would copy it. Addresses on another site can't be checked, so they're never named.
+**Why:** An address is saved for the page, but it doesn't lead to a published page on your site. The page is in the Bin, deleted, private, a draft or scheduled, or its address has changed. Moving a page under another one doesn't usually matter, because WordPress sends visitors on to the new address. The plugin doesn't switch to another page. Until it's fixed, emails that need the link are refused, such as upload links, voting links and the results link, and the message says why. The page saved in **Settings** is checked even when the open competition has a working one of its own, because the next competition would copy it. Addresses on another site can't be checked, so they're never named.
 
 **What to do:** Publish or restore the page at the same address, and the warning goes. Or correct the address where the warning says it's saved:
 

@@ -901,6 +901,73 @@ class Competition_Settings_Test extends WP_UnitTestCase {
 		$this->assertSame( '', Competition_Settings::dead_page_saved_in( 'upload_page' ) );
 	}
 
+	/**
+	 * Save the club's upload page at the top level, then move it under another page.
+	 *
+	 * @param string $structure Permalink structure.
+	 * @return array{int, string} The page's ID and the address saved for it.
+	 */
+	private function move_the_saved_upload_page( string $structure ): array {
+		$this->set_permalink_structure( $structure );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$address = get_permalink( $page_id );
+		$this->set_club_urls( array( 'upload_page' => $address ) );
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_parent' => $this->create_page( 'Competitions' ),
+			)
+		);
+		$this->assertNotSame( $address, get_permalink( $page_id ) );
+
+		return array( $page_id, $address );
+	}
+
+	/**
+	 * WordPress redirects a moved page's old address, so links to it still work.
+	 */
+	public function test_a_saved_page_moved_under_another_page_keeps_its_links_until_it_is_unpublished(): void {
+		list( $page_id, $address ) = $this->move_the_saved_upload_page( '/%postname%/' );
+
+		$this->assertSame( $address, Competition_Settings::page_url( 'upload_page' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	/**
+	 * With the category first in the permalinks, WordPress looks for a category at the old address.
+	 */
+	public function test_a_moved_page_is_dead_where_wordpress_does_not_redirect_it(): void {
+		$this->move_the_saved_upload_page( '/%category%/%postname%/' );
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
+	/**
+	 * WordPress may redirect to a page whose name only starts the same, but that could be a different page.
+	 */
+	public function test_a_page_with_a_similar_name_does_not_stand_in_for_the_saved_one(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$page_id = $this->create_page( '[competition_upload]' );
+		$this->set_club_urls( array( 'upload_page' => get_permalink( $page_id ) ) );
+
+		wp_update_post(
+			array(
+				'ID'        => $page_id,
+				'post_name' => get_post( $page_id )->post_name . '-2025',
+			)
+		);
+
+		$this->assertSame( '', Competition_Settings::page_url( 'upload_page' ) );
+	}
+
 	public function test_a_password_protected_page_and_the_static_front_page_are_published(): void {
 		$this->set_permalink_structure( '/%postname%/' );
 		$protected = $this->create_page( '[competition_upload]' );

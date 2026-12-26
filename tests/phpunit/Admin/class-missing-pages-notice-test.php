@@ -157,7 +157,7 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 		$html    = $this->notices_on( 'photo-competition-manager-members' );
 		$warning = $this->warning_text( $html );
 
-		$this->assertStringContainsString( 'Missing pages: Upload. The page saved in Settings isn\'t published.', $warning );
+		$this->assertStringContainsString( 'Missing pages: Upload. The page saved in Settings isn\'t published', $warning );
 		$this->assertStringNotContainsString( 'Setup Wizard', $warning );
 		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-missing-pages")]//a[contains(@href, "page=photo-competition-manager-settings")]' ) );
 	}
@@ -168,7 +168,7 @@ class Missing_Pages_Notice_Test extends Admin_Controller_Test_Case {
 
 		$html = $this->notices_on( 'photo-competition-manager' );
 
-		$this->assertStringContainsString( 'Missing pages: Voting. The page saved in the competition "Spring Open" isn\'t published.', $this->warning_text( $html ) );
+		$this->assertStringContainsString( 'Missing pages: Voting. The page saved in the competition "Spring Open" isn\'t published', $this->warning_text( $html ) );
 		$this->assertSame( 1, $this->count_matching( $html, '//div[contains(@class, "photo-comp-missing-pages")]//a[contains(@href, "action=edit") and contains(@href, "competition=' . $id . '") and contains(@href, "tab=settings")]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//div[contains(@class, "photo-comp-missing-pages")]//a[contains(@href, "page=photo-competition-manager-settings")]' ) );
 	}
