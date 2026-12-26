@@ -36,7 +36,11 @@
 		<exclude-pattern>*/src/templates/*</exclude-pattern>
 	</rule>
 
-	<!-- Check several files at once, and skip files that passed last time and haven't changed. -->
+	<!--
+		Check several files at once, and reuse the last results for files that haven't changed.
+		Either one can hide Generic.Classes.DuplicateClassName, which compares files with each other.
+		To check for that too, run phpcs with no-cache and parallel=1.
+	-->
 	<arg name="parallel" value="8"/>
 	<arg name="cache" value=".phpcs.cache"/>
 
