@@ -391,7 +391,7 @@ class Slideshow_Shortcode {
 		wp_enqueue_style(
 			'photo-competition-manager-slideshow',
 			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/slideshow.css',
-			array(),
+			array( 'dashicons' ),
 			PHOTO_COMPETITION_MANAGER_VERSION
 		);
 
