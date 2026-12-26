@@ -25,6 +25,8 @@ logs: ## Show WordPress environment logs
 	$(WP_ENV) logs
 
 up: ## Boot the local WordPress environment
+	@# Forget the last start first, so an interrupted one can't pass for ready.
+	@rm -f .wp-env-started
 	$(WP_ENV) start
 	@./scripts/tests-container-ready.sh --started
 	bash $(MAILPIT_SCRIPT)
@@ -49,8 +51,8 @@ lint: ## Run PHP_CodeSniffer against the plugin
 fix: ## Auto-fix PHP coding standard violations
 	vendor/bin/phpcbf --standard=WordPress --extensions=php src
 
-test: ## Execute the PHPUnit test suite (inside the wp-env tests container, same as CI). UPDATE_SNAPSHOTS=1 rewrites render goldens
-	@./scripts/tests-container-ready.sh $(TESTS_CONTAINER) || { $(WP_ENV) start && ./scripts/tests-container-ready.sh --started; }
+test: ## Execute the PHPUnit test suite (inside the wp-env tests container). UPDATE_SNAPSHOTS=1 rewrites render goldens
+	@./scripts/tests-container-ready.sh $(TESTS_CONTAINER) || { rm -f .wp-env-started; $(WP_ENV) start && ./scripts/tests-container-ready.sh --started; }
 	@# The tests image has ImageMagick without a JPEG coder, so WordPress would use GD (queryFormats() needs the imagemagick package's config too). Imagick keeps
 	@# image metadata on save, which the author-stripping tests need. wp-env can't run as root, docker can.
 	@docker exec $(TESTS_CONTAINER) php -r 'exit( Imagick::queryFormats( "JPEG" ) ? 0 : 1 );' 2>/dev/null || \

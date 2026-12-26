@@ -6,7 +6,8 @@
 # Usage: tests-container-ready.sh <container>
 #        tests-container-ready.sh --started   Record the config wp-env has just started with.
 
-config=$(cat .wp-env.json .wp-env.override.json 2>/dev/null | cksum)
+# wp-env takes settings from these files and from WP_ENV_* variables, such as WP_ENV_PHP_VERSION.
+config=$({ cat .wp-env.json .wp-env.override.json 2>/dev/null; env | grep '^WP_ENV_' | sort; } | cksum)
 
 if [ "$1" = --started ]; then
 	echo "$config" > .wp-env-started
