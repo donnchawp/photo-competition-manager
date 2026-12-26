@@ -541,11 +541,9 @@ class DragDropUpload {
 		const allPhotographersNamed = !this.interclub.enabled || this.selectedFiles.every((f) => f.photographer !== '');
 		const quotaValid = this.validateQuotas();
 
-		if (!this.uploading && allCategoriesAssigned && allPhotographersNamed && this.selectedFiles.length > 0 && quotaValid) {
-			this.uploadButton.disabled = false;
-		} else {
-			this.uploadButton.disabled = true;
-		}
+		const ready = this.selectedFiles.length > 0 && allCategoriesAssigned && allPhotographersNamed && quotaValid;
+
+		this.uploadButton.disabled = this.uploading || !ready;
 	}
 
 	validateQuotas() {

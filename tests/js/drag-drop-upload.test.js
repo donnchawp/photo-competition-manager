@@ -129,6 +129,20 @@ async function selectFiles( names ) {
 }
 
 /**
+ * Select files and wait until each one's preview is on the page.
+ *
+ * @param {string[]} names The file names.
+ */
+async function selectUnassigned( names ) {
+	const before = document.querySelectorAll( '.photo-comp-preview-item' ).length;
+	pickFiles( names );
+
+	for ( let i = 0; i < 50 && document.querySelectorAll( '.photo-comp-preview-item' ).length < before + names.length; i++ ) {
+		await settle();
+	}
+}
+
+/**
  * Let the uploader move on to its next request.
  */
 function settle() {
@@ -286,10 +300,7 @@ describe( 'drag-and-drop upload', () => {
 		await sendTwoWithFirstUploaded();
 		const uploadAll = document.querySelector( '.photo-comp-upload-all-btn' );
 
-		pickFiles( [ 'three.jpg' ] );
-		for ( let i = 0; i < 50 && selectedNames().length < 3; i++ ) {
-			await settle();
-		}
+		await selectUnassigned( [ 'three.jpg' ] );
 		expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
 		expect( uploadAll.disabled ).toBe( true );
 
@@ -849,20 +860,6 @@ describe( 'drag-and-drop upload', () => {
 			document.dispatchEvent( new Event( 'DOMContentLoaded' ) );
 			window.photoCompUpload = config;
 		} );
-
-		/**
-		 * Select files and wait until each one's preview is on the page.
-		 *
-		 * @param {string[]} names The file names.
-		 */
-		async function selectUnassigned( names ) {
-			const before = document.querySelectorAll( '.photo-comp-preview-item' ).length;
-			pickFiles( names );
-
-			for ( let i = 0; i < 50 && document.querySelectorAll( '.photo-comp-preview-item' ).length < before + names.length; i++ ) {
-				await settle();
-			}
-		}
 
 		/**
 		 * The category control under a file's preview.
