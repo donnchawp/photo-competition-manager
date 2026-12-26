@@ -98,12 +98,8 @@ class Email_Service_Test extends WP_UnitTestCase {
 			$this->member(),
 			$this->competition(),
 			array(
-				'{upload_link}'  => 'https://example.org/upload/?t=abc',
-				'{fee_info}'     => '',
-				'{voting_page}'  => 'https://example.org/vote/',
-				'{voting_info}'  => '<p>Once voting opens, you can vote at <a href="https://example.org/vote/">https://example.org/vote/</a></p>',
-				'{archive_info}' => '',
-			)
+				'{voting_info}' => '<p>Once voting opens, you can vote at <a href="https://example.org/vote/">https://example.org/vote/</a></p>',
+			) + self::UPLOAD_LINK_TAGS
 		);
 
 		$this->assertSame( 'sent', $result );
@@ -261,12 +257,9 @@ class Email_Service_Test extends WP_UnitTestCase {
 			$this->member( 'Seán & <Co>' ),
 			$this->competition(),
 			array(
-				'{upload_link}'  => 'https://example.org/upload/?a=1&b="><script>',
-				'{fee_info}'     => '',
-				'{voting_page}'  => 'javascript:alert(1)',
-				'{voting_info}'  => '',
-				'{archive_info}' => '',
-			)
+				'{upload_link}' => 'https://example.org/upload/?a=1&b="><script>',
+				'{voting_page}' => 'javascript:alert(1)',
+			) + self::UPLOAD_LINK_TAGS
 		);
 
 		$message = $this->last_mail['message'];
@@ -326,13 +319,7 @@ class Email_Service_Test extends WP_UnitTestCase {
 			'upload_reminder',
 			$this->member( '{upload_link}' ),
 			$this->competition(),
-			array(
-				'{upload_link}'  => 'https://example.org/upload/?t=abc',
-				'{fee_info}'     => '',
-				'{voting_page}'  => '',
-				'{voting_info}'  => '',
-				'{archive_info}' => '',
-			)
+			self::UPLOAD_LINK_TAGS
 		);
 
 		$this->assertStringContainsString( '<p>Hi {upload_link},</p>', $this->last_mail['message'] );
@@ -459,13 +446,7 @@ class Email_Service_Test extends WP_UnitTestCase {
 			'upload_reminder',
 			$member,
 			( new Competitions_Repository() )->find( $id ),
-			array(
-				'{upload_link}'  => 'https://example.org/upload/?t=abc',
-				'{fee_info}'     => '',
-				'{voting_page}'  => 'https://example.org/vote/',
-				'{voting_info}'  => '',
-				'{archive_info}' => '',
-			)
+			self::UPLOAD_LINK_TAGS
 		);
 
 		$this->assertStringContainsString( 'Cup 2026', $this->last_mail['subject'] );
