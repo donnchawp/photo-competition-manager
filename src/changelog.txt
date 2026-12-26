@@ -46,6 +46,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * On the upload page, a photo you've removed can be chosen again straight away, and so can one turned away because you'd no room left for it. Before, choosing the same file twice in a row did nothing
   * On the sign-up page, when the email with the link can't be sent, the page now says "The email couldn't be sent. Please try again.", and trying again straight away works. Before, it said "Check your email" anyway, and asking again did nothing for five minutes
   * The plugin no longer changes how your site sends email. Before, on a site with `WP_DEBUG` on and an `SMTP_HOST` constant defined, it turned off the mail server login and TLS for every email WordPress sent, and used port 1025 unless `SMTP_PORT` was set. If your site relied on that to send its mail, use an SMTP plugin instead
+  * Anyone who can see a page with the `[competition_slideshow]` shortcode can now stop the slideshow. Stop, Escape and the X button all end it straight away. Before, for anyone who doesn't manage competitions, Stop and Escape gave an error and the slideshow carried on, and for everyone the X button only left full screen, with the slideshow still covering the page
 
 = 0.7.0 =
 * **Before you upgrade**
