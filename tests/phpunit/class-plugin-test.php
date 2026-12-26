@@ -65,4 +65,21 @@ class Plugin_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $logs->count( array( 'date_to' => '2015-01-01 00:00:00' ) ) );
 	}
+
+	/**
+	 * A site's own mail settings survive the plugin. It used to turn off login and
+	 * TLS for every email on a site with WP_DEBUG on and SMTP_HOST defined, so the
+	 * mail server refused them (#459).
+	 *
+	 * @return void
+	 */
+	public function test_a_sites_own_mail_settings_are_left_alone(): void {
+		$command = array( PHP_BINARY, __DIR__ . '/fixtures/site-mail-settings.php', ABSPATH );
+		exec( implode( ' ', array_map( 'escapeshellarg', $command ) ) . ' 2>&1', $output );
+
+		$this->assertSame(
+			'{"host":"smtp.example.com","port":587,"login":true,"secure":"tls","from":"wordpress@example.com"}',
+			implode( "\n", $output )
+		);
+	}
 }
