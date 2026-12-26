@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Admin\Traits\Date_Formatting;
 use PhotoCompetitionManager\Admin\Traits\Form_Rendering;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
@@ -24,6 +25,7 @@ use function PhotoCompetitionManager\Support\sanitize_csv_row;
  */
 class Logs_Controller {
 
+	use Current_Plugin_Page;
 	use Date_Formatting;
 	use Form_Rendering;
 
@@ -81,7 +83,7 @@ class Logs_Controller {
 	 */
 	public function enqueue_scripts( string $hook_suffix ): void {
 		// Only load on logs page.
-		if ( 'competitions_page_photo-competition-manager-logs' !== $hook_suffix ) {
+		if ( ! self::is_page_hook( $hook_suffix, 'photo-competition-manager-logs' ) ) {
 			return;
 		}
 

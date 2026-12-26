@@ -17,11 +17,12 @@ require_once __DIR__ . '/class-admin-controller-test-case.php';
 class Admin_Screen_Test extends Admin_Controller_Test_Case {
 
 	/**
-	 * Leave the script and style registries empty for later tests.
+	 * Leave the script and style registries, and the menu's hook name, empty for later tests.
 	 *
 	 * @return void
 	 */
 	public function tear_down(): void {
+		unset( $GLOBALS['admin_page_hooks']['photo-competition-manager'] );
 		$GLOBALS['wp_scripts'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Drop what these tests loaded.
 		$GLOBALS['wp_styles']  = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Drop what these tests loaded.
 		parent::tear_down();
@@ -73,6 +74,28 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * WordPress names a submenu page's hook after the menu's translated title.
+	 * Every screen loads the same scripts and styles when "Competitions" is
+	 * translated as when it isn't (#464).
+	 */
+	public function test_screens_load_their_assets_when_the_menu_title_is_translated(): void {
+		$screen = new Admin_Screen();
+		$screen->register();
+
+		$english = $this->handles_by_page( $screen );
+		add_filter(
+			'gettext',
+			static fn( $translation, $text ) => 'Competitions' === $text ? 'Wettbewerbe' : $translation,
+			10,
+			2
+		);
+		$translated = $this->handles_by_page( $screen );
+
+		$this->assertContains( 'photo-competition-manager-admin-slideshow', $translated['photo-competition-manager-voting'] );
+		$this->assertSame( $english, $translated );
+	}
+
+	/**
 	 * The Competitions page's Open label (#437) and Voting Controls' badges are
 	 * styled, and the Competitions page doesn't load Voting Controls' script
 	 * to get that style.
@@ -87,6 +110,29 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 		$this->assertStringContainsString( '.photo-comp-badge-success', $competitions['css'] );
 		$this->assertStringContainsString( '.photo-comp-badge-success', $voting['css'] );
 		$this->assertNotContains( 'assets/js/admin-slideshow.js', $competitions['scripts'] );
+	}
+
+	/**
+	 * Register the menu, then load each of its pages from nothing.
+	 *
+	 * @param Admin_Screen $screen Admin screen, with its hooks registered.
+	 * @return array<string, array<int, string>> The queued script and style handles, by page slug.
+	 */
+	private function handles_by_page( Admin_Screen $screen ): array {
+		global $submenu;
+
+		$screen->register_menu();
+		$pages = wp_list_pluck( $submenu['photo-competition-manager'], 2 );
+		// The menu is a global other tests read too.
+		unset( $submenu['photo-competition-manager'] );
+
+		$handles = array();
+		foreach ( $pages as $page ) {
+			$this->plugin_assets_on( get_plugin_page_hookname( $page, 'photo-competition-manager' ) );
+			$handles[ $page ] = array_merge( wp_scripts()->queue, wp_styles()->queue );
+		}
+
+		return $handles;
 	}
 
 	/**
