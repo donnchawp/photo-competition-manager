@@ -21,6 +21,8 @@ class DragDropUpload {
 		// In an interclub competition each image names its photographer and may be a substitute.
 		this.interclub = config.interclub || { enabled: false, substitutes: 0 };
 		this.selectedFiles = [];
+		// True while a batch is being sent, when Upload All stays off so no image is sent twice.
+		this.uploading = false;
 
 		this.init();
 	}
@@ -416,7 +418,8 @@ class DragDropUpload {
 		// Refresh all category selects/labels to reflect current quota availability.
 		this.selectedFiles.forEach((fileData) => {
 			const item = this.previewGrid.querySelector(`[data-file-id="${fileData.id}"]`);
-			if (!item) {
+			// Rebuilding a locked image's control would unlock it.
+			if (!item || fileData.locked) {
 				return;
 			}
 
@@ -528,6 +531,7 @@ class DragDropUpload {
 		}
 
 		this.updateUploadButton();
+		this.updateQuotaWarning();
 	}
 
 	updateUploadButton() {
@@ -539,11 +543,9 @@ class DragDropUpload {
 		const allPhotographersNamed = !this.interclub.enabled || this.selectedFiles.every((f) => f.photographer !== '');
 		const quotaValid = this.validateQuotas();
 
-		if (allCategoriesAssigned && allPhotographersNamed && this.selectedFiles.length > 0 && quotaValid) {
-			this.uploadButton.disabled = false;
-		} else {
-			this.uploadButton.disabled = true;
-		}
+		const ready = this.selectedFiles.length > 0 && allCategoriesAssigned && allPhotographersNamed && quotaValid;
+
+		this.uploadButton.disabled = this.uploading || !ready;
 	}
 
 	validateQuotas() {
@@ -661,8 +663,8 @@ class DragDropUpload {
 			return;
 		}
 
-		// Disable upload button.
-		this.uploadButton.disabled = true;
+		this.uploading = true;
+		this.updateUploadButton();
 		this.uploadButton.textContent = __('Uploading...', 'photo-competition-manager');
 
 		// Show progress section with progress bar.
@@ -693,11 +695,22 @@ class DragDropUpload {
 		const files = this.selectedFiles.slice();
 		const results = [];
 		const entered = [];
+		let removed = 0;
 
 		for (const [index, fileData] of files.entries()) {
+			// The member took it out while it waited its turn.
+			if (!this.selectedFiles.includes(fileData)) {
+				removed += 1;
+				continue;
+			}
+
+			this.setLocked(fileData, true);
 			const result = await this.uploadOne(fileData, (sent) => {
 				this.updateProgressBar(Math.round(((index + sent) / files.length) * 100));
 			});
+			if (!result.success) {
+				this.setLocked(fileData, false);
+			}
 
 			// The link or session was refused, so the rest would be too: say why once and stop.
 			if (result.refused) {
@@ -734,10 +747,34 @@ class DragDropUpload {
 			}
 			this.removeFile(fileData.id);
 		});
+		this.uploading = false;
 		this.uploadButton.textContent = __('Upload All', 'photo-competition-manager');
 		this.updateUI();
 
-		this.showResults(results, files.length);
+		this.showResults(results, files.length - removed);
+	}
+
+	/**
+	 * Lock or unlock an image's controls.
+	 *
+	 * An image is locked once it's being sent, because removing it or changing
+	 * its category then couldn't change what's entered.
+	 *
+	 * @param {Object}  fileData The selected file.
+	 * @param {boolean} locked   Whether to lock it.
+	 */
+	setLocked(fileData, locked) {
+		fileData.locked = locked;
+		this.previewGrid
+			.querySelectorAll(`[data-file-id="${fileData.id}"] :is(select, input, button)`)
+			.forEach((control) => {
+				control.disabled = locked;
+			});
+
+		// Its category control wasn't rebuilt while it was locked.
+		if (!locked) {
+			this.refreshCategorySelects();
+		}
 	}
 
 	/**
@@ -829,12 +866,12 @@ class DragDropUpload {
 	 * notice when some did, and as an error when none did. It's announced
 	 * through the page's live region, and takes focus when anything failed.
 	 *
-	 * When every image went in, the page reloads to show the new entries. When
-	 * some failed, the failures stay listed with a button to reload, so the
-	 * member can see which images to fix first.
+	 * When every image went in and none was added meanwhile, the page reloads to
+	 * show the new entries. Otherwise there's a button to reload, so the member
+	 * can see which images to fix, or send the ones they added, first.
 	 *
 	 * @param {Object[]} results One { success, error } per image sent, or one error for a refused upload.
-	 * @param {number}   total   How many images were selected.
+	 * @param {number}   total   How many images the batch had, less any removed before their turn.
 	 */
 	showResults(results, total) {
 		const failures = results.filter((result) => !result.success);
@@ -893,19 +930,47 @@ class DragDropUpload {
 			return;
 		}
 
-		// Everything went in: reload to show the new entries once the message has been seen.
-		if (failedCount === 0) {
-			setTimeout(() => window.location.reload(), 2000);
+		// Everything went in and nothing is left to send: reload to show the new entries once the message has been seen.
+		if (failedCount === 0 && this.selectedFiles.length === 0) {
+			setTimeout(() => this.reloadOrOffer(), 2000);
 			return;
 		}
 
-		// Some failed: keep the list on screen and let the member reload when they've read it.
+		// A reload would lose the images still selected and any failures listed, so leave it to the member.
+		this.offerReload();
+	}
+
+	/**
+	 * Reload the page to show the new entries, unless the member has picked more images since.
+	 */
+	reloadOrOffer() {
+		// The batch that's uploading shows its own results when it ends.
+		if (this.uploading) {
+			return;
+		}
+
+		if (this.selectedFiles.length > 0) {
+			this.offerReload();
+			return;
+		}
+
+		window.location.reload();
+	}
+
+	/**
+	 * Show a button that reloads the page.
+	 */
+	offerReload() {
+		// A second batch may have shown one already.
+		this.progressSection.querySelector('.photo-comp-refresh-btn')?.remove();
+
 		const refreshButton = document.createElement('button');
 		refreshButton.type = 'button';
 		refreshButton.className = 'photo-comp-refresh-btn';
 		refreshButton.textContent = __('Show my entries', 'photo-competition-manager');
 		refreshButton.addEventListener('click', () => window.location.reload());
 		this.progressSection.appendChild(refreshButton);
+		this.progressSection.style.display = 'block';
 	}
 
 	showError(message) {
