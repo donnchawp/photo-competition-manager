@@ -1096,7 +1096,7 @@ class Competitions_Controller {
 		echo $this->render_email_job_notice( $this->email_jobs );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars for filtering only; no data mutation.
-		$view = isset( $_GET['view'] ) ? sanitize_text_field( wp_unslash( $_GET['view'] ) ) : 'active';
+		$view = isset( $_GET['view'] ) && 'archived' === $_GET['view'] ? 'archived' : 'active';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars for paging only; no data mutation.
 		$paged = isset( $_GET['paged'] ) ? absint( wp_unslash( $_GET['paged'] ) ) : 1;
 
@@ -1627,7 +1627,7 @@ class Competitions_Controller {
 	/**
 	 * Render one page of the competitions list, with links to the other pages.
 	 *
-	 * @param  string $view  Current view.
+	 * @param  string $view  Current view, 'active' or 'archived'.
 	 * @param  int    $paged Page asked for; one past the end shows the last page.
 	 * @return string
 	 */
@@ -1656,7 +1656,7 @@ class Competitions_Controller {
 		}
 
 		$is_archived_view = 'archived' === $view;
-		$total_pages      = max( 1, (int) ceil( $view_counts[ $is_archived_view ? 'archived' : 'active' ] / self::PER_PAGE ) );
+		$total_pages      = max( 1, (int) ceil( $view_counts[ $view ] / self::PER_PAGE ) );
 		$paged            = min( max( 1, $paged ), $total_pages );
 		$competitions     = $this->competitions->all( self::PER_PAGE, $is_archived_view, $is_archived_view, ( $paged - 1 ) * self::PER_PAGE );
 
@@ -1812,7 +1812,7 @@ class Competitions_Controller {
 				array(
 					'current_page' => $paged,
 					'total_pages'  => $total_pages,
-					'base_url'     => add_query_arg( 'view', $is_archived_view ? 'archived' : 'active', $this->dashboard_url() ),
+					'base_url'     => add_query_arg( 'view', $view, $this->dashboard_url() ),
 				)
 			);
 		}
