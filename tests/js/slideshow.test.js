@@ -64,6 +64,13 @@ describe( 'the public slideshow ends straight away, without a request', () => {
 		expect( isPlaying() ).toBe( false );
 	} );
 
+	// Full screen can be refused or unsupported; then the page does see the key.
+	it( 'when Escape is pressed outside full screen', () => {
+		document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape' } ) );
+
+		expect( isPlaying() ).toBe( false );
+	} );
+
 	it( 'after the last image', async () => {
 		await jest.advanceTimersByTimeAsync( 20000 );
 
