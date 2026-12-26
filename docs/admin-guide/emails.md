@@ -242,9 +242,9 @@ The batch size is set by the site, not on a screen. Whoever runs the site can ch
 **Competitions → Logs** opens **Competition Logs**, a record of emails sent, uploads, votes, settings changes and other events, newest first, 50 to a page.
 
 - Every email sent is logged as "Email sent to *name*: *email*", such as "Email sent to Mary Byrne: Upload link". **View** in the **Details** column shows the address it went to.
-- Filter by **Competition**, **Category** (Email, Voting, Upload, Competition or Settings), **Event Type**, **From Date** and **To Date**, then click **Filter**. **Clear Filters** resets them.
+- Filter by **Competition**, **Category** (Email, Voting, Upload, Competition or Settings), **Event Type**, **From Date** and **To Date**, then click **Filter**. **Clear Filters** resets them. Archived competitions are listed too, marked **(Archived)**.
 - **Export to CSV** downloads the entries that match your filters.
-- Events not about one competition show **Global** in the Competition column.
+- Events not about one competition show **Global** in the Competition column. Events about a competition that has since been deleted show **Unknown**.
 - Some problems only show here. For example, if a member asks for an upload link and no upload page is set, or the saved one isn't published, the member just sees that it failed, and the log says why.
 
 ### How long logs are kept

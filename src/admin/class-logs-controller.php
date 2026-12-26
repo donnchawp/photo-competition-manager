@@ -42,6 +42,13 @@ class Logs_Controller {
 	private $competitions;
 
 	/**
+	 * Competition names, shared by the filter and the table so each is worked out once.
+	 *
+	 * @var Competition_Labels
+	 */
+	private $labels;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Logs_Repository         $logs         Logs repository.
@@ -53,6 +60,7 @@ class Logs_Controller {
 	) {
 		$this->logs         = $logs;
 		$this->competitions = $competitions;
+		$this->labels       = new Competition_Labels();
 	}
 
 	/**
@@ -179,8 +187,8 @@ class Logs_Controller {
 		$total_logs  = $this->logs->count( $filters );
 		$total_pages = ceil( $total_logs / $per_page );
 
-		// Get all competitions for dropdown.
-		$competitions = $this->competitions->all( 100, false, false );
+		// Every competition, archived ones included: logs outlive the archiving.
+		$competitions = $this->competitions->all_with_archived();
 
 		// Get distinct categories and types for filters.
 		$event_categories = $this->logs->get_event_categories();
@@ -300,6 +308,14 @@ class Logs_Controller {
 		$date_from            = isset( $filters['date_from'] ) ? gmdate( 'Y-m-d', strtotime( $filters['date_from'] ) ) : '';
 		$date_to              = isset( $filters['date_to'] ) ? gmdate( 'Y-m-d', strtotime( $filters['date_to'] ) ) : '';
 
+		$competition_options = array();
+		foreach ( $competitions as $competition ) {
+			$competition_options[] = array(
+				'value' => (int) $competition->id,
+				'label' => $this->labels->picker_title( $competition ),
+			);
+		}
+
 		$category_options = array();
 		foreach ( $event_categories as $category ) {
 			$category_options[] = array(
@@ -319,7 +335,7 @@ class Logs_Controller {
 		return $this->render_template(
 			'admin/logs/filters.php',
 			array(
-				'competitions'         => $competitions,
+				'competitions'         => $competition_options,
 				'event_categories'     => $category_options,
 				'event_types'          => $type_options,
 				'selected_competition' => $selected_competition,
@@ -339,19 +355,12 @@ class Logs_Controller {
 	 * @return string
 	 */
 	private function render_logs_table( array $logs, array $competitions ): string {
-		// Build competition lookup.
-		$comp_lookup = array();
-		$labels      = new Competition_Labels();
-		foreach ( $competitions as $comp ) {
-			$comp_lookup[ (int) $comp->id ] = $labels->title_for_everyone( $comp );
-		}
+		$titles = $this->competition_titles( $competitions );
 
 		// Pre-format each row so the partial only reads $data; helper calls
 		// live here, where $this is unambiguous.
 		$rows = array();
 		foreach ( $logs as $log ) {
-			$competition_title = $log->competition_id ? ( $comp_lookup[ (int) $log->competition_id ] ?? __( 'Unknown', 'photo-competition-manager' ) ) : __( 'Global', 'photo-competition-manager' );
-
 			$rows[] = (object) array(
 				'id'                 => $log->id,
 				'formatted_datetime' => $this->format_datetime( $log->created_at ),
@@ -359,7 +368,7 @@ class Logs_Controller {
 				'category_label'     => $this->get_category_label( $log->event_category ),
 				'description'        => $log->description,
 				'actor_name'         => $log->actor_name,
-				'competition_title'  => $competition_title,
+				'competition_title'  => $this->competition_title( $log, $titles ),
 				'metadata'           => $log->metadata,
 			);
 		}
@@ -446,14 +455,6 @@ class Logs_Controller {
 		// Fetch all logs with filters (no pagination for export).
 		$logs = $this->logs->paginate( 10000, 0, $filters );
 
-		// Get all competitions for lookup.
-		$competitions = $this->competitions->all( 100, false, false );
-		$comp_lookup  = array();
-		$labels       = new Competition_Labels();
-		foreach ( $competitions as $comp ) {
-			$comp_lookup[ (int) $comp->id ] = $labels->title_for_everyone( $comp );
-		}
-
 		// Set headers for CSV download.
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename=competition-logs-' . gmdate( 'Y-m-d-H-i-s' ) . '.csv' );
@@ -466,46 +467,82 @@ class Logs_Controller {
 		// Write BOM for proper UTF-8 encoding in Excel.
 		fprintf( $output, "\xEF\xBB\xBF" );
 
-		// Write header row.
-		fputcsv(
-			$output,
-			sanitize_csv_row(
-				array(
-					__( 'Date/Time', 'photo-competition-manager' ),
-					__( 'Category', 'photo-competition-manager' ),
-					__( 'Event Type', 'photo-competition-manager' ),
-					__( 'Description', 'photo-competition-manager' ),
-					__( 'Actor Type', 'photo-competition-manager' ),
-					__( 'Actor Name', 'photo-competition-manager' ),
-					__( 'Competition', 'photo-competition-manager' ),
-					__( 'Metadata', 'photo-competition-manager' ),
-				)
-			)
-		);
-
-		// Write data rows.
-		foreach ( $logs as $log ) {
-			$competition_title = $log->competition_id ? ( $comp_lookup[ (int) $log->competition_id ] ?? __( 'Unknown', 'photo-competition-manager' ) ) : __( 'Global', 'photo-competition-manager' );
-
-			fputcsv(
-				$output,
-				sanitize_csv_row(
-					array(
-						$log->created_at,
-						$this->get_category_label( $log->event_category ),
-						$log->event_type,
-						$log->description,
-						$log->actor_type,
-						$log->actor_name,
-						$competition_title,
-						$log->metadata ?? '',
-					)
-				)
-			);
+		foreach ( $this->csv_rows( $logs ) as $row ) {
+			fputcsv( $output, sanitize_csv_row( $row ) );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $output );
+	}
+
+	/**
+	 * The logs CSV's rows, headings first.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array<int, object> $logs Log entries.
+	 * @return array<int, array<int, string>>
+	 */
+	public function csv_rows( array $logs ): array {
+		$titles = $this->competition_titles( $this->competitions->all_with_archived() );
+
+		$rows = array(
+			array(
+				__( 'Date/Time', 'photo-competition-manager' ),
+				__( 'Category', 'photo-competition-manager' ),
+				__( 'Event Type', 'photo-competition-manager' ),
+				__( 'Description', 'photo-competition-manager' ),
+				__( 'Actor Type', 'photo-competition-manager' ),
+				__( 'Actor Name', 'photo-competition-manager' ),
+				__( 'Competition', 'photo-competition-manager' ),
+				__( 'Metadata', 'photo-competition-manager' ),
+			),
+		);
+
+		foreach ( $logs as $log ) {
+			$rows[] = array(
+				$log->created_at,
+				$this->get_category_label( $log->event_category ),
+				$log->event_type,
+				$log->description,
+				$log->actor_type,
+				$log->actor_name,
+				$this->competition_title( $log, $titles ),
+				$log->metadata ?? '',
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Competition titles by competition ID.
+	 *
+	 * @param array<int, object> $competitions Competition rows.
+	 * @return array<int, string>
+	 */
+	private function competition_titles( array $competitions ): array {
+		$titles = array();
+		foreach ( $competitions as $competition ) {
+			$titles[ (int) $competition->id ] = $this->labels->title_for_everyone( $competition );
+		}
+
+		return $titles;
+	}
+
+	/**
+	 * What a log entry shows as its competition: "Unknown" once the competition is deleted.
+	 *
+	 * @param object             $log    Log entry.
+	 * @param array<int, string> $titles Titles of every competition, by ID.
+	 * @return string
+	 */
+	private function competition_title( object $log, array $titles ): string {
+		if ( ! $log->competition_id ) {
+			return __( 'Global', 'photo-competition-manager' );
+		}
+
+		return $titles[ (int) $log->competition_id ] ?? __( 'Unknown', 'photo-competition-manager' );
 	}
 
 	/**
