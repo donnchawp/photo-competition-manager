@@ -43,6 +43,7 @@ The full history of Photo Competition Manager releases. readme.txt carries the l
   * The Active and Archived views on the Competitions page now have page links under the list when there are more than 10 competitions. Before, each view showed only the newest 10, so an older archived competition couldn't be restored or deleted
   * On the upload page, a member with two entries in a competition with two categories can now put both in one category, if it has room for both. Before, choosing the same category for both always moved the other entry out. The two still swap when the category can't take both, and changing your mind puts the other entry back
   * The Logs screen and its CSV export name archived competitions, and those older than the newest 100. Before, their entries showed "Unknown", which now only means the competition has been deleted. The competition filter lists archived competitions too, marked "(Archived)"
+  * On the upload page, a photo you've removed can be chosen again straight away, and so can one turned away because you'd no room left for it. Before, choosing the same file twice in a row did nothing
 
 = 0.7.0 =
 * **Before you upgrade**
