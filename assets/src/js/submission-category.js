@@ -53,6 +53,24 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	/**
+	 * How many entries and substitutes a category takes.
+	 */
+	function getLimits(slug) {
+		return {
+			quota: categories[slug]?.quota || 1,
+			substituteLimit: categories[slug]?.substitutes || 0,
+		};
+	}
+
+	/**
+	 * Whether a category has more entries or substitutes than it takes.
+	 */
+	function isOverLimit(slug, { entered, substitutes }) {
+		const { quota, substituteLimit } = getLimits(slug);
+		return entered > quota || substitutes > substituteLimit;
+	}
+
+	/**
 	 * Validate if current category distribution is valid.
 	 */
 	function validateQuotas() {
@@ -61,8 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		Object.keys(counts).forEach((slug) => {
 			const { entered, substitutes } = counts[slug];
-			const quota = categories[slug]?.quota || 1;
-			const substituteLimit = categories[slug]?.substitutes || 0;
+			const { quota, substituteLimit } = getLimits(slug);
 			const label = categories[slug]?.label || slug;
 
 			if (entered > quota) {
@@ -94,7 +111,21 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	/**
-	 * Auto-swap categories for 2-image case.
+	 * Note an entry's new category as a change to save, or drop it when the entry is back where it started.
+	 */
+	function trackChange(select) {
+		const { submissionId, originalCategory } = select.dataset;
+
+		if (select.value === originalCategory) {
+			pendingChanges.delete(submissionId);
+		} else {
+			pendingChanges.set(submissionId, select.value);
+		}
+	}
+
+	/**
+	 * With two entries and two categories, swap the other entry out of the
+	 * chosen category when it can't take both.
 	 */
 	function autoSwapForTwoImages(changedSelect) {
 		if (categorySelects.length !== 2) {
@@ -114,14 +145,13 @@ document.addEventListener('DOMContentLoaded', () => {
 		const newCategory = changedSelect.value;
 		const otherCategory = otherSelect.value;
 
-		// If both are now in the same category, swap the other one
-		if (newCategory === otherCategory) {
+		if (newCategory === otherCategory && isOverLimit(newCategory, getCategoryCounts()[newCategory])) {
 			const categoryKeys = Object.keys(categories);
 			const targetCategory = categoryKeys.find((key) => key !== newCategory);
 
 			if (targetCategory) {
 				otherSelect.value = targetCategory;
-				pendingChanges.set(otherSelect.dataset.submissionId, targetCategory);
+				trackChange(otherSelect);
 				return true;
 			}
 		}
@@ -185,17 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	 */
 	categorySelects.forEach((select) => {
 		select.addEventListener('change', () => {
-			const submissionId = select.dataset.submissionId;
-			const originalCategory = select.dataset.originalCategory;
-			const newCategory = select.value;
-
-			if (newCategory === originalCategory) {
-				// Reverted to original
-				pendingChanges.delete(submissionId);
-			} else {
-				// Track pending change
-				pendingChanges.set(submissionId, newCategory);
-			}
+			trackChange(select);
 
 			// Auto-swap for 2-image case
 			autoSwapForTwoImages(select);
