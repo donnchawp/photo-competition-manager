@@ -11,6 +11,11 @@
  * @package PhotoCompetitionManager\Tests
  */
 
+// Local sites serve the whole repository, so keep requests out.
+if ( 'cli' !== PHP_SAPI ) {
+	exit;
+}
+
 define( 'ABSPATH', $argv[1] );
 define( 'WP_DEBUG', true );
 define( 'SMTP_HOST', 'smtp.example.com' );
