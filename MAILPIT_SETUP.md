@@ -24,7 +24,7 @@ npx @wordpress/env start
 This starts:
 - ✅ WordPress (http://localhost:8888)
 - ✅ Mailpit Web UI (http://localhost:8026)
-- ✅ Mailpit SMTP Server (localhost:1025)
+- ✅ Mailpit SMTP Server (localhost:1026)
 
 **Subsequent starts:**
 After the first setup, just run:
@@ -118,7 +118,7 @@ var_dump(SMTP_HOST);
 exit;
 ```
 
-**Expected:** `bool(true)` and `string(7) "mailpit"`
+**Expected:** `bool(true)` and `string(33) "photo-competition-manager-mailpit"`
 
 ---
 
@@ -127,7 +127,7 @@ exit;
 - ✅ **Zero config** - Works automatically with wp-env
 - ✅ **Web UI** - View emails in browser
 - ✅ **API access** - Automate testing
-- ✅ **Dev only** - Auto-disabled in production (WP_DEBUG=false)
+- ✅ **Dev only** - Not part of the released plugin
 - ✅ **No cleanup** - Safe to test with any email addresses
 
 ---
@@ -142,7 +142,7 @@ In production, use a real SMTP service like:
 - AWS SES
 - Your hosting provider
 
-The Mailpit_SMTP configuration only runs when `WP_DEBUG=true`, so it's automatically disabled in production.
+The MU plugin isn't part of the released plugin, so it never runs on a live site. The released plugin leaves the site's mail settings alone.
 
 ---
 

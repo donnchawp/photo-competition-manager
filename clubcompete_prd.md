@@ -189,7 +189,7 @@ Admins can upload or replace images for any member directly from the dashboard.
 - Results of a competition that gives awards can't be published until every category and grade has all its awards, or one per image when it has fewer images than awards; the refusal names what's missing. If correcting a member's grade leaves two images in a grade with the same award, its slot is empty until the organiser gives it again. The first time results are published locks the awards, and neither hiding the results nor resetting the competition unlocks them. If a member's grade is corrected after that, an admin can change the awards of the old and new grades in each category the member entered, on the Awards page; every other grade stays locked. Until then, a reset that clears votes clears their awards. The results page shows each award beside the image's score while results are published; opened from the share link before then, it shows scores but no awards.
 
 ### 4.5 Slideshow Display
-- Separate shortcode (e.g. `[competition_slideshow]`) for admin use.
+- The `[competition_slideshow]` shortcode puts a slideshow of one category on a page. Anyone who can see the page can start and stop it: Stop, Escape, the X button and leaving full screen all end it.
 - Displays images full screen with:
   - Image number overlay: the image number, the same one the ballot and results show.
   - Counter ("3 / 12"): the run position. Once entries are finalised it's the saved position, so a gap left by a disqualified or removed entry shows as a skipped number.
@@ -293,7 +293,7 @@ Admins can upload or replace images for any member directly from the dashboard.
 |------------|-------------|
 | `[competition_upload]` | Member upload form for the active competition. |
 | `[competition_voting competition="slug"]` | Public/mobile voting interface. |
-| `[competition_slideshow competition="slug"]` | Admin slideshow view. |
+| `[competition_slideshow competition="slug" category="slug"]` | Slideshow of one category, for anyone who can see the page. |
 | `[competition_results]` | Complete results table for the latest competition with visible results; while results are private, only with that competition's share link. |
 | `[competition_results competition="slug"]` | Complete results table for specific competition. |
 | `[competition_top3]` | Top 3 winners per grade for the latest competition with visible results; while results are private, only with that competition's share link. |

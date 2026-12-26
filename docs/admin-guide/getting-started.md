@@ -66,7 +66,7 @@ You can put any shortcode on a page of your own instead of using the wizard. Use
 | `[competition_my_entries]` | A member types their email address and is sent a link to a page of every image they've entered. | None. |
 | `[competition_archive]` | The past competitions page: every competition with published results, each at its own address. It shows nothing until you choose **Public, with past competitions** in Settings. | `show_names="true"` says who each image is by (names are hidden without it). `columns="4"` sets the number of columns, 1 to 8 (3 by default). |
 | `[competition_registration]` | People, or clubs in interclub competitions, sign up for competitions that take registrations. | None. |
-| `[competition_slideshow]` | A slideshow of one category, with **Start Slideshow**, **Pause**, **Resume** and **Stop Slideshow** buttons. | `competition="slug"` and `category="slug"`, both required. |
+| `[competition_slideshow]` | A slideshow of one category, with **Start Slideshow**, **Pause**, **Resume** and **Stop Slideshow** buttons. Escape and the X button stop it too. | `competition="slug"` and `category="slug"`, both required. |
 
 ## The Settings screen
 
