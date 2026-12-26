@@ -199,6 +199,7 @@ flowchart TD
 
 - The sign-up page gives the same answer whatever address is typed, so nobody can use it to check who is a member.
 - Each address can ask once every 5 minutes for each competition.
+- If your site can't send the email, the page says "The email couldn't be sent. Please try again." They can try again straight away. If it keeps happening, check that your site can send email.
 - Nothing counts until they finish from the emailed link.
 - A new address becomes a new member, with the competition's type and the grade they chose.
 - On the **Entrants** tab, they show as **Registered** rather than **Added by admin**.
