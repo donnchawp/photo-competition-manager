@@ -84,3 +84,32 @@ describe( 'the public slideshow ends straight away, without a request', () => {
 		expect( isPlaying() ).toBe( false );
 	} );
 } );
+
+it( 'keeps playing when it goes full screen, and Stop leaves full screen', async () => {
+	const setFullScreen = ( element ) => {
+		document.fullscreenElement = element;
+		document.dispatchEvent( new Event( 'fullscreenchange' ) );
+	};
+	window.HTMLElement.prototype.requestFullscreen = async function () {
+		setFullScreen( this );
+	};
+	document.exitFullscreen = async () => setFullScreen( null );
+
+	try {
+		click( '.slideshow-stop' );
+		click( '.slideshow-start' );
+		await settle();
+
+		expect( document.fullscreenElement ).not.toBeNull();
+		expect( isPlaying() ).toBe( true );
+
+		click( '.slideshow-stop' );
+
+		expect( document.fullscreenElement ).toBeNull();
+		expect( isPlaying() ).toBe( false );
+	} finally {
+		delete window.HTMLElement.prototype.requestFullscreen;
+		delete document.exitFullscreen;
+		delete document.fullscreenElement;
+	}
+} );
