@@ -11,6 +11,9 @@ Fixes #
 <!--
 Review the whole branch before you open the PR. See "Review Before You Open a PR" in AGENTS.md.
 Say how you reviewed it, what it found and what you fixed. If it found nothing, say so.
+
+If you found a security hole that's already in the plugin, don't describe it here. Report it privately:
+https://github.com/donnchawp/photo-competition-manager/security/advisories/new
 -->
 
 ## How I tested it
