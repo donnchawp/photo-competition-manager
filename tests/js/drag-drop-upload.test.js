@@ -282,6 +282,30 @@ describe( 'drag-and-drop upload', () => {
 		expect( FakeXhr.requests[ 2 ].body.get( 'file_0' ).name ).toBe( 'two.jpg' );
 	} );
 
+	it( 'keeps Upload All off while a batch is uploading, whatever changes in the selection', async () => {
+		await sendTwoWithFirstUploaded();
+		const uploadAll = document.querySelector( '.photo-comp-upload-all-btn' );
+
+		pickFiles( [ 'three.jpg' ] );
+		for ( let i = 0; i < 50 && selectedNames().length < 3; i++ ) {
+			await settle();
+		}
+		expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
+		expect( uploadAll.disabled ).toBe( true );
+
+		document.querySelector( '.photo-comp-remove-btn' ).click();
+		expect( uploadAll.disabled ).toBe( true );
+
+		uploadAll.click();
+		await settle();
+		expect( FakeXhr.requests ).toHaveLength( 2 );
+
+		// Once the batch is done, the image added during it can be sent.
+		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, uploaded ) );
+		expect( selectedNames() ).toEqual( [ 'three.jpg' ] );
+		expect( uploadAll.disabled ).toBe( false );
+	} );
+
 	it( "takes the last batch's summary away when the next batch starts", async () => {
 		await sendTwoWithFirstUploaded();
 		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, refused( 'Only JPEG images are allowed.' ) ) );
@@ -896,6 +920,20 @@ describe( 'drag-and-drop upload', () => {
 
 			expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
 			expect( quotaMessage() ).toBeNull();
+		} );
+
+		it( 'finishes the batch when a category is cleared after its image was sent', async () => {
+			await selectUnassigned( [ 'one.jpg', 'two.jpg' ] );
+			choose( 'one.jpg', 'colour' );
+			document.querySelector( '.photo-comp-upload-all-btn' ).click();
+			await settle();
+
+			choose( 'one.jpg', '' );
+			FakeXhr.requests[ 0 ].respond( 200, uploaded );
+			await settle();
+			await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, uploaded ) );
+
+			expect( summary().textContent ).toBe( 'Successfully uploaded 2 images.' );
 		} );
 
 		it( 'counts every selected image against the total when a category has more than its quota', async () => {

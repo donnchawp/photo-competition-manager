@@ -21,6 +21,8 @@ class DragDropUpload {
 		// In an interclub competition each image names its photographer and may be a substitute.
 		this.interclub = config.interclub || { enabled: false, substitutes: 0 };
 		this.selectedFiles = [];
+		// True while a batch is being sent, when Upload All stays off so no image is sent twice.
+		this.uploading = false;
 
 		this.init();
 	}
@@ -539,7 +541,7 @@ class DragDropUpload {
 		const allPhotographersNamed = !this.interclub.enabled || this.selectedFiles.every((f) => f.photographer !== '');
 		const quotaValid = this.validateQuotas();
 
-		if (allCategoriesAssigned && allPhotographersNamed && this.selectedFiles.length > 0 && quotaValid) {
+		if (!this.uploading && allCategoriesAssigned && allPhotographersNamed && this.selectedFiles.length > 0 && quotaValid) {
 			this.uploadButton.disabled = false;
 		} else {
 			this.uploadButton.disabled = true;
@@ -661,8 +663,8 @@ class DragDropUpload {
 			return;
 		}
 
-		// Disable upload button.
-		this.uploadButton.disabled = true;
+		this.uploading = true;
+		this.updateUploadButton();
 		this.uploadButton.textContent = __('Uploading...', 'photo-competition-manager');
 
 		// Show progress section with progress bar.
@@ -694,7 +696,9 @@ class DragDropUpload {
 		const results = [];
 		const entered = [];
 
-		for (const [index, fileData] of files.entries()) {
+		for (const [index, file] of files.entries()) {
+			// A copy as it's sent, since the member can still change the image's category while it uploads.
+			const fileData = { ...file };
 			const result = await this.uploadOne(fileData, (sent) => {
 				this.updateProgressBar(Math.round(((index + sent) / files.length) * 100));
 			});
@@ -734,6 +738,7 @@ class DragDropUpload {
 			}
 			this.removeFile(fileData.id);
 		});
+		this.uploading = false;
 		this.uploadButton.textContent = __('Upload All', 'photo-competition-manager');
 		this.updateUI();
 
