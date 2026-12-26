@@ -102,6 +102,8 @@ class DragDropUpload {
 
 	handleFileSelect(e) {
 		const files = Array.from(e.target.files);
+		// Browsers don't fire change when the same file is picked twice in a row, so clear the input for the next pick.
+		e.target.value = '';
 		this.addFiles(files);
 	}
 
