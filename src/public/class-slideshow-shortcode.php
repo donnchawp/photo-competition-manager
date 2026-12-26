@@ -93,8 +93,6 @@ class Slideshow_Shortcode {
 		add_shortcode( 'competition_slideshow', array( $this, 'render' ) );
 		add_action( 'wp_ajax_photo_comp_get_slideshow_images', array( $this, 'handle_get_images' ) );
 		add_action( 'wp_ajax_photo_comp_get_score_slides', array( $this, 'handle_get_score_slides' ) );
-		add_action( 'wp_ajax_photo_comp_slideshow_start', array( $this, 'handle_slideshow_start' ) );
-		add_action( 'wp_ajax_photo_comp_slideshow_stop', array( $this, 'handle_slideshow_stop' ) );
 	}
 
 	/**
@@ -148,7 +146,7 @@ class Slideshow_Shortcode {
 
 		// Output slideshow interface.
 		ob_start();
-		$this->render_slideshow_interface( $competition, $category, $category_config['label'], $image_data, $settings, $this->workflow->run_length( $competition, $category, $images ) );
+		$this->render_slideshow_interface( $competition, $category_config['label'], $image_data, $settings, $this->workflow->run_length( $competition, $category, $images ) );
 		$output = ob_get_clean();
 
 		return $output ? $output : '';
@@ -158,21 +156,15 @@ class Slideshow_Shortcode {
 	 * Render slideshow interface.
 	 *
 	 * @param object               $competition    Competition object.
-	 * @param string               $category       Category slug.
 	 * @param string               $category_label Category label.
 	 * @param array<int, array>    $image_data     Image data for JavaScript.
 	 * @param array<string, mixed> $settings       Competition settings.
 	 * @param int                  $total          Run positions in the category, gaps included.
 	 * @return void
 	 */
-	private function render_slideshow_interface( object $competition, string $category, string $category_label, array $image_data, array $settings, int $total ): void {
-		$nonce = wp_create_nonce( 'photo_comp_slideshow' );
+	private function render_slideshow_interface( object $competition, string $category_label, array $image_data, array $settings, int $total ): void {
 		?>
 		<div class="photo-comp-slideshow-container"
-			data-competition-id="<?php echo esc_attr( $competition->id ); ?>"
-			data-category="<?php echo esc_attr( $category ); ?>"
-			data-nonce="<?php echo esc_attr( $nonce ); ?>"
-			data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>"
 			data-images="<?php echo esc_attr( wp_json_encode( $image_data ) ); ?>"
 			data-meter-type="<?php echo esc_attr( $settings['slideshow']['progress_meter_type'] ?? 'bar' ); ?>">
 
@@ -224,7 +216,7 @@ class Slideshow_Shortcode {
 				<div class="slideshow-progress">
 					<div class="progress-bar" style="width: 0%;"></div>
 				</div>
-				<button type="button" class="slideshow-exit" aria-label="<?php esc_attr_e( 'Exit fullscreen', 'photo-competition-manager' ); ?>">
+				<button type="button" class="slideshow-exit" aria-label="<?php esc_attr_e( 'Exit slideshow', 'photo-competition-manager' ); ?>">
 					<span class="dashicons dashicons-no-alt"></span>
 				</button>
 			</div>
@@ -408,70 +400,6 @@ class Slideshow_Shortcode {
 			array( 'jquery' ),
 			PHOTO_COMPETITION_MANAGER_VERSION,
 			true
-		);
-	}
-
-	/**
-	 * Handle AJAX request to start slideshow.
-	 *
-	 * Note: This does NOT open voting. Admin must manually open voting
-	 * using the "Open Voting" button on the Voting Controls page.
-	 *
-	 * @return void
-	 */
-	public function handle_slideshow_start(): void {
-		check_ajax_referer( 'photo_comp_slideshow', 'nonce' );
-
-		if ( ! current_user_can( 'manage_photo_competitions' ) ) {
-			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'photo-competition-manager' ) ) );
-		}
-
-		$competition_id = isset( $_POST['competition_id'] ) ? absint( $_POST['competition_id'] ) : 0;
-		$category       = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
-
-		if ( ! $competition_id || ! $category ) {
-			wp_send_json_error( array( 'message' => __( 'Invalid request.', 'photo-competition-manager' ) ) );
-		}
-
-		$competition = $this->competitions_repo->find( $competition_id );
-		if ( ! $competition ) {
-			wp_send_json_error( array( 'message' => __( 'Competition not found.', 'photo-competition-manager' ) ) );
-		}
-
-		wp_send_json_success( array( 'message' => __( 'Slideshow started.', 'photo-competition-manager' ) ) );
-	}
-
-	/**
-	 * Handle AJAX request to stop slideshow.
-	 *
-	 * Note: This does NOT control voting. Admin must use the Voting Controls page
-	 * to open or close voting independently.
-	 *
-	 * @return void
-	 */
-	public function handle_slideshow_stop(): void {
-		check_ajax_referer( 'photo_comp_slideshow', 'nonce' );
-
-		if ( ! current_user_can( 'manage_photo_competitions' ) ) {
-			wp_send_json_error( array( 'message' => __( 'Permission denied.', 'photo-competition-manager' ) ) );
-		}
-
-		$competition_id = isset( $_POST['competition_id'] ) ? absint( $_POST['competition_id'] ) : 0;
-		$category       = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
-
-		if ( ! $competition_id || ! $category ) {
-			wp_send_json_error( array( 'message' => __( 'Invalid request.', 'photo-competition-manager' ) ) );
-		}
-
-		$competition = $this->competitions_repo->find( $competition_id );
-		if ( ! $competition ) {
-			wp_send_json_error( array( 'message' => __( 'Competition not found.', 'photo-competition-manager' ) ) );
-		}
-
-		wp_send_json_success(
-			array(
-				'message' => __( 'Slideshow stopped.', 'photo-competition-manager' ),
-			)
 		);
 	}
 }
