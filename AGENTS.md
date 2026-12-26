@@ -8,7 +8,7 @@
 
 ## Build, Test, and Development Commands
 - `make up` starts a disposable WordPress install in Docker, with `src/` mounted as the plugin. Use it rather than `npx @wordpress/env start`, so that `make test` finds the same containers.
-- `npm run dev` (run inside `assets/`) watches JS/CSS via `@wordpress/scripts`.
+- `make dev` watches JS/CSS via `@wordpress/scripts`, but only builds into `assets/build/`. Run `make build` to see a change on the site.
 - `make build` produces the minified bundles, and copies them to `src/assets/build/` where the plugin loads them.
 - `make install` installs the PHP and JavaScript dependencies. WordPress's PHPUnit library comes with the Docker environment.
 
@@ -28,11 +28,11 @@
 
 **Do not open a PR until the whole branch has been reviewed against `main`.** Agents: if you can't complete a step, tell the contributor what blocked it and stop. Do not open the PR.
 
-1. **Simplify first**, because simplifying can introduce bugs of its own. In Claude Code, run `/simplify`.
+1. **Simplify first**, because simplifying can introduce bugs of its own. In Claude Code, run `/simplify`. Otherwise, take out duplication, dead code and anything the change doesn't need by hand.
 2. **Then review the full diff** against the linked issue or, if there is none, the contributor's request. Use a separate reviewer agent if you have one. The `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers) works in Claude Code, Codex and other agents, and `/code-review` works in Claude Code. Without these, use your tool's equivalent, or review it yourself.
 3. **Check security**, with `/security-review` in Claude Code or by hand: capability checks and nonces, sanitized input, escaped output, prepared SQL, and who can see members' personal data and photos.
 4. **Fix what you find**, and repeat steps 1 to 3 until only minor findings, or none, are left. If a bug was there before your change, open an issue for it or mention it in the PR. Don't widen the PR to fix it. The exception is a security hole that's already there: never describe it in a public issue or PR. [Report it privately on GitHub](https://github.com/donnchawp/photo-competition-manager/security/advisories/new) instead.
-5. **Try it on a running site.** Run `make install`, `make build` and `make up`. WordPress starts in Docker with this checkout as the plugin, at http://localhost:8888, with a second site for the tests on port 8889. If either port is taken, run `export WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891` first, and use the same shell for `make test`. Log in as `admin` with the password `password`, and activate Photo Competition Manager on the Plugins screen. Emails the site sends, such as upload and voting links, show up at http://localhost:8026. Reproduce the problem first, then check that the change fixes it. Run `make build` again after changing anything in `assets/src/`. `make check` must pass too, but passing tests aren't enough. If the change can't affect a running site (only docs, CI or tests), skip the site check and say so in the PR.
+5. **Try it on a running site.** Run `make install`, `make build` and `make up`. WordPress starts in Docker with this checkout as the plugin, at http://localhost:8888, with a second site for the tests on port 8889. If either port is taken, put `WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891` in front of every `make up`, `make test` and `make check`, or export both in the shell you run them from. Log in as `admin` with the password `password`, and activate Photo Competition Manager on the Plugins screen. Emails the site sends, such as upload and voting links, show up at http://localhost:8026. Reproduce the problem first, then check that the change fixes it. Run `make build` again after changing anything in `assets/src/`. `make check` must pass too, but passing tests aren't enough. If the change can't affect a running site (only docs, CI or tests), skip the site check and say so in the PR.
 6. **Contributors: read the whole diff yourself.** If you can't explain what a line does and why it's there, find out or take it out. You are responsible for the change, whichever tool wrote it. Agents: ask the contributor to do this, and wait until they say they have before you open the PR. Don't do it for them, and don't tick that box in the PR template unless they've told you so.
 
 If step 5 or 6 changes the code, or you change it after opening the PR, go through the steps again.
