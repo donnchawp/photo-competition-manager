@@ -160,6 +160,23 @@ class Member_CSV_Importer_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, $result['skipped'] );
 	}
 
+	/**
+	 * Excel's "CSV UTF-8" files start with a byte order mark, which hid the
+	 * header row, so columns were read by position (#462).
+	 */
+	public function test_import_reads_columns_by_header_in_a_file_with_a_bom(): void {
+		$result = $this->importer->import(
+			$this->csv_upload( "\xEF\xBB\xBFname,email,committee,grade\nAlice,alice@example.com,1,advanced\n" )
+		);
+
+		$this->assertSame( array(), $result['errors'] );
+		$this->assertSame( 1, $result['total'] );
+		$alice = $this->members_repo->find_by_email( 'alice@example.com' );
+		$this->assertSame( 'Alice', $alice->name );
+		$this->assertSame( 'advanced', $alice->grade );
+		$this->assertEquals( 1, $alice->committee );
+	}
+
 	// ---------------------------------------------------------------
 	// import() — without header row
 	// ---------------------------------------------------------------
@@ -177,6 +194,16 @@ class Member_CSV_Importer_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Alice', $alice->name );
 		$this->assertSame( 1, (int) $alice->active );
 		$this->assertSame( 0, (int) $this->members_repo->find_by_email( 'bob@example.com' )->active );
+	}
+
+	/**
+	 * The byte order mark isn't part of the first member's name (#462).
+	 */
+	public function test_import_leaves_the_bom_out_of_the_first_name_in_a_headerless_file(): void {
+		$result = $this->importer->import( $this->csv_upload( "\xEF\xBB\xBFAlice,alice@example.com,beginner,1\n" ) );
+
+		$this->assertSame( 1, $result['imported'] );
+		$this->assertSame( 'Alice', $this->members_repo->find_by_email( 'alice@example.com' )->name );
 	}
 
 	public function test_import_reactivates_deactivated_member_by_original_address(): void {

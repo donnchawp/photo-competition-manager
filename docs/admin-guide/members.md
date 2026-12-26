@@ -140,7 +140,7 @@ There is no bulk delete.
 Use import to add many members at once, or to update existing ones. A member is matched by email address, deactivated members included. A matching row updates that member; any other row creates a new one.
 
 1. Click **Download sample CSV template** under **Import Members from CSV** for a file in the right shape.
-2. Fill it in with a spreadsheet and save it as CSV (`.csv` or `.txt`).
+2. Fill it in with a spreadsheet and save it as CSV (`.csv` or `.txt`). Excel's **CSV UTF-8** format works too.
 3. Under **CSV File**, choose the file and click **Import Members**.
 4. Read the message at the top. It says how many members were added, updated and skipped, and lists the first five problems by row number.
 
