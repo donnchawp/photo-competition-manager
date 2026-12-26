@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	const pendingChanges = new Map(); // Track unsaved changes
+	let lastSwap = null; // The entry the page last swapped, and the category it came from, until saved
 
 	// The button's label as the page printed it, already in the site's language.
 	const saveLabel = saveButton.textContent.trim();
@@ -107,6 +108,19 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	/**
+	 * Put back the entry the page swapped when the member moves their own one again.
+	 * If they move the swapped entry themselves, their choice stands.
+	 */
+	function undoLastSwap(changedSelect) {
+		if (lastSwap && lastSwap.select !== changedSelect) {
+			lastSwap.select.value = lastSwap.from;
+			trackChange(lastSwap.select);
+		}
+
+		lastSwap = null;
+	}
+
+	/**
 	 * With two entries and two categories, swap the other entry out of the
 	 * chosen category when it can't take both.
 	 */
@@ -134,6 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			const targetCategory = categoryKeys.find((key) => key !== newCategory);
 
 			if (targetCategory) {
+				lastSwap = { select: otherSelect, from: otherCategory };
 				otherSelect.value = targetCategory;
 				trackChange(otherSelect);
 				return true;
@@ -200,6 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	categorySelects.forEach((select) => {
 		select.addEventListener('change', () => {
 			trackChange(select);
+			undoLastSwap(select);
 
 			// Auto-swap for 2-image case
 			autoSwapForTwoImages(select);
@@ -290,6 +306,7 @@ document.addEventListener('DOMContentLoaded', () => {
 					}
 				});
 				pendingChanges.clear();
+				lastSwap = null;
 				saveButton.style.display = 'none';
 			} else {
 				showError(data.message || __('Failed', 'photo-competition-manager'));

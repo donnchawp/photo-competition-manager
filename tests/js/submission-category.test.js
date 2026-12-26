@@ -137,6 +137,31 @@ describe( 'category changes', () => {
 			expect( chosen() ).toEqual( [ 'colour', 'mono' ] );
 			expect( saveButton().style.display ).toBe( 'none' );
 		} );
+
+		it( 'puts the other entry back when a swap is undone, even where the first category takes both', () => {
+			const categories = twoCategories( 1 );
+			categories.colour.quota = 2;
+			renderPage( [ 'colour', 'mono' ], categories );
+			move( 0, 'mono' );
+			move( 0, 'colour' );
+
+			expect( chosen() ).toEqual( [ 'colour', 'mono' ] );
+			expect( saveButton().style.display ).toBe( 'none' );
+		} );
+
+		it( 'leaves the other entry where it is once the swap is saved', async () => {
+			global.fetch = jest.fn().mockResolvedValue( { ok: true, json: async () => ( {} ) } );
+			const categories = twoCategories( 1 );
+			categories.colour.quota = 2;
+			renderPage( [ 'colour', 'mono' ], categories );
+			move( 0, 'mono' );
+			saveButton().click();
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+			delete global.fetch;
+			move( 0, 'colour' );
+
+			expect( chosen() ).toEqual( [ 'colour', 'colour' ] );
+		} );
 	} );
 
 	it( 'shows a category label with HTML in it as written', () => {
