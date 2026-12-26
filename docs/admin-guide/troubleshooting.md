@@ -12,6 +12,17 @@ If your problem isn't here, look at **Competitions → Logs**. It records every 
 
 **What to do:** Click **Run Setup Wizard**, or publish the pages yourself and set them in **Settings**.
 
+### "Missing pages: Upload. The page saved in Settings isn't published, or its address has changed."
+
+It can also say the page is saved in the competition that's open, by name.
+
+**Why:** An address is saved for the page, but it doesn't lead to a published page on your site. The page is in the Bin, deleted, private, a draft or scheduled, or its address has changed. Moving a page under another one doesn't usually matter, because WordPress sends visitors on to the new address. The plugin doesn't switch to another page. Until it's fixed, emails that need the link are refused, such as upload links, voting links and the results link, and the message says why. The page saved in **Settings** is checked even when the open competition has a working one of its own, because the next competition would copy it. Addresses on another site can't be checked, so they're never named.
+
+**What to do:** Publish or restore the page at the same address, and the warning goes. Or correct the address where the warning says it's saved:
+
+- **Upload and voting pages:** in **Settings**, and on the **Settings** tab of each competition that has the old address. A competition keeps its own copy, so correcting one doesn't correct the other.
+- **Results and top 3 pages:** only in **Settings**. Every competition uses those. The warning never names the Top 3 page, but its links also go missing while its page isn't published.
+
 ## Competitions and dates
 
 ### "These dates overlap …, and only one competition can be open at a time."
@@ -174,7 +185,7 @@ A judge's link stays the same for the whole competition, and works for as long a
 
 ### Members weren't told voting is open
 
-**Why:** The "voting opened" email is off until you switch it on in **Email Templates**. It's never sent in a judged competition, nor when members vote with emailed links (they get their links instead). If no voting page is set, Voting Controls warns "Members weren't emailed that voting is open, because no voting page is set."
+**Why:** The "voting opened" email is off until you switch it on in **Email Templates**. It's never sent in a judged competition, nor when members vote with emailed links (they get their links instead). If no voting page is set, or the saved one isn't published, Voting Controls warns "Members weren't emailed that voting is open." and says why.
 
 **What to do:** Switch the email on, and check the voting page in **Settings**. See [Emails](emails.md).
 

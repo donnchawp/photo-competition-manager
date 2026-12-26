@@ -52,6 +52,13 @@ class Competitions_Controller {
 	use Form_Rendering;
 
 	/**
+	 * Competitions listed per page.
+	 *
+	 * @since 0.8.0
+	 */
+	private const PER_PAGE = 10;
+
+	/**
 	 * Competitions repository.
 	 *
 	 * @var Competitions_Repository
@@ -366,7 +373,7 @@ class Competitions_Controller {
 					add_settings_error(
 						'photo_competition_manager',
 						'results_link_generated',
-						__( 'Results share hash generated. Configure a results page URL to get a shareable link.', 'photo-competition-manager' ),
+						__( 'Results share hash generated.', 'photo-competition-manager' ) . ' ' . Competition_Settings::no_page_reason( 'results_page', $competition, __( 'Configure a results page URL to get a shareable link.', 'photo-competition-manager' ) ),
 						'updated'
 					);
 				}
@@ -935,7 +942,7 @@ class Competitions_Controller {
 			$link = Judge_Link::url( $competition, $judge->token );
 
 			if ( '' === $link ) {
-				$this->queue_notice( 'judge_link_no_voting_page', __( 'No voting page is set for this competition and no published page has the voting shortcode, so there is no link to send.', 'photo-competition-manager' ), 'error' );
+				$this->queue_notice( 'judge_link_no_voting_page', Competition_Settings::no_page_reason( 'voting_page', $competition, __( 'No voting page is set for this competition and no published page has the voting shortcode, so there is no link to send.', 'photo-competition-manager' ) ), 'error' );
 				return;
 			}
 
@@ -993,19 +1000,6 @@ class Competitions_Controller {
 	 */
 	private function settings_tab_url( int $competition_id ): string {
 		return $this->tab_url( $competition_id, 'settings' );
-	}
-
-	/**
-	 * A competition's edit screen URL, on a tab.
-	 *
-	 * @since 0.4.0
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $tab            Tab slug.
-	 * @return string
-	 */
-	private function tab_url( int $competition_id, string $tab ): string {
-		return add_query_arg( 'tab', $tab, $this->edit_url( $competition_id ) );
 	}
 
 	/**
@@ -1102,8 +1096,9 @@ class Competitions_Controller {
 		echo $this->render_email_job_notice( $this->email_jobs );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars for filtering only; no data mutation.
-		$view         = isset( $_GET['view'] ) ? sanitize_text_field( wp_unslash( $_GET['view'] ) ) : 'active';
-		$competitions = $this->competitions->all( 10, 'archived' === $view, 'archived' === $view );
+		$view = isset( $_GET['view'] ) && 'archived' === $_GET['view'] ? 'archived' : 'active';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars for paging only; no data mutation.
+		$paged = isset( $_GET['paged'] ) ? absint( wp_unslash( $_GET['paged'] ) ) : 1;
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Photo Competition Manager Dashboard', 'photo-competition-manager' ) . '</h1>';
@@ -1114,7 +1109,7 @@ class Competitions_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_judges_needed_notice();
 
-		echo $this->render_competition_table( $competitions, $view ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		echo $this->render_competition_table( $view, $paged ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 		echo $this->render_create_form(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
@@ -1425,7 +1420,8 @@ class Competitions_Controller {
 	 * @return string
 	 */
 	private function render_competition_settings_form( object $competition ): string {
-		$settings            = Competition_Settings::parse( $competition->settings );
+		// Saving the form stores its page addresses, so it shows only the ones already saved.
+		$settings            = Competition_Settings::parse_without_pages( $competition->settings );
 		$categories          = Competition_Settings::get_categories( $settings );
 		$upload              = Competition_Settings::get_upload_constraints( $settings );
 		$voting              = Competition_Settings::get_voting_config( $settings );
@@ -1629,13 +1625,13 @@ class Competitions_Controller {
 
 
 	/**
-	 * Render competitions list table.
+	 * Render one page of the competitions list, with links to the other pages.
 	 *
-	 * @param  array<int, object> $competitions Competitions.
-	 * @param  string             $view         Current view.
+	 * @param  string $view  Current view, 'active' or 'archived'.
+	 * @param  int    $paged Page asked for; one past the end shows the last page.
 	 * @return string
 	 */
-	private function render_competition_table( array $competitions, string $view ): string {
+	private function render_competition_table( string $view, int $paged ): string {
 		$total_active   = $this->competitions->count( false );
 		$total_archived = $this->competitions->count( true );
 
@@ -1654,16 +1650,15 @@ class Competitions_Controller {
 			$views[] = array(
 				'label'      => $view_label,
 				'count'      => $view_counts[ $view_slug ],
-				'url'        => add_query_arg(
-					array(
-						'page' => 'photo-competition-manager',
-						'view' => $view_slug,
-					),
-					admin_url( 'admin.php' )
-				),
+				'url'        => add_query_arg( 'view', $view_slug, $this->dashboard_url() ),
 				'is_current' => $view_slug === $view,
 			);
 		}
+
+		$is_archived_view = 'archived' === $view;
+		$total_pages      = max( 1, (int) ceil( $view_counts[ $view ] / self::PER_PAGE ) );
+		$paged            = min( max( 1, $paged ), $total_pages );
+		$competitions     = $this->competitions->all( self::PER_PAGE, $is_archived_view, $is_archived_view, ( $paged - 1 ) * self::PER_PAGE );
 
 		$rows   = array();
 		$labels = new Competition_Labels();
@@ -1803,13 +1798,26 @@ class Competitions_Controller {
 			);
 		}
 
-		return $this->render_template(
+		$html = $this->render_template(
 			'admin/competitions/competitions-table.php',
 			array(
 				'views' => $views,
 				'rows'  => $rows,
 			)
 		);
+
+		if ( $total_pages > 1 ) {
+			$html .= $this->render_template(
+				'admin/shared/pagination.php',
+				array(
+					'current_page' => $paged,
+					'total_pages'  => $total_pages,
+					'base_url'     => add_query_arg( 'view', $view, $this->dashboard_url() ),
+				)
+			);
+		}
+
+		return $html;
 	}
 
 	/**

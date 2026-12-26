@@ -244,17 +244,18 @@ class Registration {
 	 * Otherwise the answer is always the same, whatever the address: who
 	 * is a member, and why they couldn't enter, is only said to the
 	 * address's owner. An address can ask for a competition once every few
-	 * minutes.
+	 * minutes, or straight away when the email couldn't be sent.
 	 *
 	 * @since 0.6.0
 	 * @since 0.7.0 Takes only the email address; the name and grade are asked for on the link's page.
 	 *              Takes whether they opted out of announcements, which counts once they finish.
+	 * @since 0.8.0 Says when the email couldn't be sent.
 	 *
 	 * @param int    $competition_id     Competition ID.
 	 * @param string $email              Email address typed in.
 	 * @param string $page_url           URL of the registration page.
 	 * @param bool   $stop_announcements Whether they opted out of announcements.
-	 * @return true|WP_Error 'registration_closed' or 'invalid_email'.
+	 * @return true|WP_Error 'registration_closed', 'invalid_email' or 'registration_not_sent'.
 	 */
 	public function request( int $competition_id, string $email, string $page_url, bool $stop_announcements = false ) {
 		$email       = strtolower( sanitize_email( $email ) );
@@ -293,7 +294,7 @@ class Registration {
 			)
 		);
 		if ( ! $id ) {
-			return true;
+			return $this->not_sent( $address_key );
 		}
 
 		// The address isn't confirmed yet: the email greets the address.
@@ -302,9 +303,28 @@ class Registration {
 			'email' => $email,
 			'grade' => '',
 		);
-		$this->email->send( 'registration_link', $recipient, $competition, array( '{registration_link}' => add_query_arg( self::QUERY_ARG, $key, $page_url ) ) );
+		$sent      = $this->email->send( 'registration_link', $recipient, $competition, array( '{registration_link}' => add_query_arg( self::QUERY_ARG, $key, $page_url ) ) );
+		if ( is_wp_error( $sent ) ) {
+			// Nobody has this link, so don't keep the address with it.
+			$this->registrations->delete( $id );
+			return $this->not_sent( $address_key );
+		}
 
 		return true;
+	}
+
+	/**
+	 * The answer when no link went out, letting the address ask again
+	 * straight away. It's the same for any address, so it doesn't say who
+	 * is a member.
+	 *
+	 * @param string $address_key Transient holding the address's wait.
+	 * @return WP_Error
+	 */
+	private function not_sent( string $address_key ): WP_Error {
+		delete_transient( $address_key );
+
+		return new WP_Error( 'registration_not_sent', __( "The email couldn't be sent. Please try again.", 'photo-competition-manager' ) );
 	}
 
 	/**

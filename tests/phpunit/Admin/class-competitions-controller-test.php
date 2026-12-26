@@ -2272,6 +2272,33 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * Otherwise saving the form for any other reason would pick a page nobody chose.
+	 */
+	public function test_the_settings_form_leaves_a_page_address_blank_when_the_competition_has_none(): void {
+		$dead = home_url( '/no-such-page/' );
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => $dead ) ) ) );
+		self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '[competition_upload] [competition_voting]',
+			)
+		);
+		$id = $this->competitions->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'No Address',
+				'slug'     => 'no-address',
+				'settings' => array( 'urls' => array( 'voting_page' => $dead ) ),
+			)
+		);
+
+		$html = $this->render_settings_tab( $id );
+
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="upload_page_url"][@value=""]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//input[@name="voting_page_url"][@value="' . $dead . '"]' ), 'A saved address is still shown, to correct it.' );
+	}
+
+	/**
 	 * A competition's Settings tab.
 	 *
 	 * @param int $id Competition ID.
@@ -2664,6 +2691,29 @@ class Competitions_Controller_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( array( 'judges_not_scoring' ), $this->settings_error_codes( 'photo_competition_manager' ) );
 		$this->assertCount( 0, tests_retrieve_phpmailer_instance()->mock_sent );
+	}
+
+	public function test_send_judge_link_with_an_unpublished_voting_page_says_so_and_sends_nothing(): void {
+		$id    = $this->competitions->create(
+			array(
+				'type_id'  => Type_Fixtures::id(),
+				'title'    => 'Binned Page',
+				'slug'     => 'binned-page',
+				'settings' => array(
+					'voting' => array( 'auth_mode' => 'judges' ),
+					'urls'   => array( 'voting_page' => home_url( '/no-such-page/' ) ),
+				),
+			)
+		);
+		$judge = ( new Judges_Repository() )->create( 'Ann', 'ann@example.com' );
+		( new Competition_Judges_Repository() )->assign( $id, $judge );
+		reset_phpmailer_instance();
+
+		$this->post_judges_action( $id, 'send_judge_link', array( 'judge_id' => (string) $judge ) );
+
+		$notices = wp_list_pluck( get_settings_errors( 'photo_competition_manager' ), 'message', 'code' );
+		$this->assertStringContainsString( 'The voting page saved in this competition\'s settings isn\'t published', $notices['judge_link_no_voting_page'] );
+		$this->assertSame( array(), tests_retrieve_phpmailer_instance()->mock_sent );
 	}
 
 	/**

@@ -245,7 +245,7 @@ The batch size is set by the site, not on a screen. Whoever runs the site can ch
 - Filter by **Competition**, **Category** (Email, Voting, Upload, Competition or Settings), **Event Type**, **From Date** and **To Date**, then click **Filter**. **Clear Filters** resets them. Archived competitions are listed too, marked **(Archived)**.
 - **Export to CSV** downloads the entries that match your filters.
 - Events not about one competition show **Global** in the Competition column. Events about a competition that has since been deleted show **Unknown**.
-- Some problems only show here. For example, if a member asks for an upload link and no upload page is set, the member just sees that it failed, and the log says why.
+- Some problems only show here. For example, if a member asks for an upload link and no upload page is set, or the saved one isn't published, the member just sees that it failed, and the log says why.
 
 ### How long logs are kept
 
@@ -262,7 +262,7 @@ The top of the Logs screen says which you've chosen, with a link to **Change how
 
 - **Notifications you haven't switched on don't send.** New sites send neither **Voting opened** nor **Submission confirmed** until you tick **Enable this email notification** and save.
 - **Voting opened only goes when members vote with the password.** With emailed voting links, members get their **Voting link** email instead. In a judged competition, members aren't emailed about voting at all.
-- **Voting opened needs a voting page.** If none is set, Voting Controls warns you and nobody is emailed.
+- **Voting opened needs a voting page.** If none is set, or the saved one isn't published, Voting Controls warns you and nobody is emailed.
 - **Email voting links works once per category.** Sending again would replace the links of members part-way through voting. For a member whose link didn't arrive, use **Send links** on Voting Controls or **Send Voting Links** on the Members screen.
 - **A new voting link replaces the old one** for that category, whoever sends it.
 - **Deactivated members get none of the emails sent in batches,** and the one-member buttons refuse them. Their stored address is deliberately undeliverable.

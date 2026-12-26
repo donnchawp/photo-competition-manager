@@ -98,6 +98,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$this->controller   = $this->build_controller();
 
 		$this->competition_id = $this->create_competition();
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ) ) );
 	}
 
 	/**
@@ -356,7 +357,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition(
 			array(
 				'share_hash' => 'abc123hash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			)
 		);
 		$this->seed_member_with_image( $id, 'colour' );
@@ -424,7 +424,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition(
 			array(
 				'share_hash' => 'def456hash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			)
 		);
 		$this->seed_member_with_image( $id, 'colour' );
@@ -458,7 +457,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 			array(
 				'type_id'    => $own_type,
 				'share_hash' => 'def456hash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			)
 		);
 		Workflow_Fixtures::publish_results( $id );
@@ -509,7 +507,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_open_competition(
 			array(
 				'share_hash' => 'jkl012hash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			)
 		);
 		$this->seed_member_with_image( $id, 'colour' );
@@ -540,7 +537,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition(
 			array(
 				'share_hash' => 'closedhash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			)
 		);
 		$this->seed_member_with_image( $id, 'colour' );
@@ -570,7 +566,6 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		$id = $this->create_competition(
 			array(
 				'share_hash' => 'ghi789hash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			)
 		);
 
@@ -642,9 +637,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * A competition without a share hash is rejected.
 	 */
 	public function test_send_results_no_share_hash(): void {
-		$id = $this->create_competition(
-			array( 'settings' => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ) )
-		);
+		$id = $this->create_competition();
 
 		$this->set_query(
 			array(
@@ -667,6 +660,7 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 	 * A competition with a share hash but no results-page URL is rejected.
 	 */
 	public function test_send_results_no_results_page(): void {
+		delete_option( 'photo_comp_default_settings' );
 		$id = $this->create_competition( array( 'share_hash' => 'hash-no-url' ) );
 
 		$this->set_query(
@@ -684,6 +678,27 @@ class Results_Controller_Test extends Admin_Controller_Test_Case {
 		);
 
 		$this->assertContains( 'no_results_page', $this->settings_error_codes( 'photo_competition_results' ) );
+	}
+
+	public function test_send_results_with_an_unpublished_results_page_says_so(): void {
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'results_page' => home_url( '/no-such-page/' ) ) ) ) );
+		$id = $this->create_competition( array( 'share_hash' => 'abc123hash' ) );
+		$this->set_query(
+			array(
+				'action'      => 'send_results_committee',
+				'competition' => $id,
+			)
+		);
+		$this->set_query_nonce( 'photo_competition_send_results_committee_' . $id );
+
+		$this->capture_redirect(
+			function () {
+				$this->controller->handle_actions();
+			}
+		);
+
+		$notices = wp_list_pluck( get_settings_errors( 'photo_competition_results' ), 'message', 'code' );
+		$this->assertStringContainsString( 'The results page saved in Settings isn\'t published', $notices['no_results_page'] );
 	}
 
 	/**

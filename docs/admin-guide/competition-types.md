@@ -143,7 +143,7 @@ The Settings tab has the same **Categories**, **Upload Constraints** and **Votin
 - Its **Slideshow** section has only **Progress Meter Style**. The durations aren't here.
 - It has no **Interclub** or **Grade Names** sections. A competition's interclub settings come from its type and can't be changed on the competition.
 
-It also has a **URLs** section with the **Upload Page URL** and **Voting Page URL** used in emails, and the **Results Share Hash** with its share link. For a judged competition, the judges panel appears below the form; see [Judges](judges.md).
+It also has a **URLs** section with the **Upload Page URL** and **Voting Page URL** used in emails, and the **Results Share Hash** with its share link. If a URL is blank, the competition uses the one in **Competitions → Settings**. For a judged competition, the judges panel appears below the form; see [Judges](judges.md).
 
 ### When competition settings lock
 

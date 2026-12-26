@@ -407,7 +407,7 @@ class Logs_Controller {
 		);
 
 		return $this->render_template(
-			'admin/logs/pagination.php',
+			'admin/shared/pagination.php',
 			array(
 				'current_page' => $current_page,
 				'total_pages'  => $total_pages,

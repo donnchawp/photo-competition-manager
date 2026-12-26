@@ -368,6 +368,7 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 		// image has a real thumbnail on disk (the <img> branch); the others
 		// fall back to the dashicon placeholder. Share results section hits
 		// the "share hash + results page configured" branch.
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ) ) );
 		$winter_id = $this->seed_competition(
 			'Winter Salon',
 			'winter-salon',
@@ -382,7 +383,6 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 			'spring-show',
 			array(
 				'share_hash' => 'abc123sharehash',
-				'settings'   => array( 'urls' => array( 'results_page' => 'https://example.com/results' ) ),
 			),
 			'2026-01-01 00:00:00'
 		);
@@ -483,6 +483,21 @@ class Results_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 1, $this->count_matching( $html, $share . '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-settings' ) . '"]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, $share . '//a[contains(@href, "share=") or contains(@href, "send_results_")]' ) );
+	}
+
+	public function test_with_an_unpublished_results_page_it_says_so_and_links_to_settings(): void {
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'results_page' => home_url( '/no-such-page/' ) ) ) ) );
+		$this->seed_competition(
+			'Summer Salon',
+			'summer-salon',
+			array( 'share_hash' => 'def456sharehash' )
+		);
+
+		$share = '//div[@class="photo-comp-share-results"]';
+		$html  = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, $share . '//p[contains(., "The results page saved in Settings isn")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, $share . '//a[@href="' . admin_url( 'admin.php?page=photo-competition-manager-settings' ) . '"]' ) );
 	}
 
 	public function test_render_ungraded_entries_are_listed_with_a_warning(): void {

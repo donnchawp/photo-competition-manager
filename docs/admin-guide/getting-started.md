@@ -105,7 +105,7 @@ A competition type can give a grade its own name, or leave it out. See [Competit
 | **Results Page URL** | The page with the full results. | Never. |
 | **Top 3 Page URL** | The page with the top three. | Never. |
 
-Left blank, each one falls back to the first published page with the matching shortcode.
+Left blank, each one falls back to the first published page with the matching shortcode. An address whose page isn't published counts as a missing page instead: see [Troubleshooting](troubleshooting.md).
 
 ### Results
 
@@ -143,7 +143,7 @@ See [Privacy](privacy.md) for why you might choose a limit.
 
 ## Good to know
 
-- A competition keeps its own copy of the upload and voting page addresses, taken from Settings when it's created. Changing the URLs in Settings, or running the Setup Wizard again, doesn't change competitions that already exist. Edit those on the competition's Settings tab.
+- A competition keeps its own copy of the upload and voting page addresses, taken from Settings when it's created. Changing the URLs in Settings, or running the Setup Wizard again, doesn't change competitions that already exist. Edit those on the competition's Settings tab. The results and top 3 addresses come only from Settings, for every competition.
 - The Member and Past Competitions pages aren't saved in Settings. The plugin finds them by their shortcode, so keep them published.
 - New installs start with results **Private**. If members say the results page says "These results aren't public", that's why.
 - Only JPEG images are accepted. There's no setting to allow other formats.

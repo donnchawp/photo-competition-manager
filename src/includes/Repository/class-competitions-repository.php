@@ -23,14 +23,17 @@ use function PhotoCompetitionManager\Support\utc_time;
 class Competitions_Repository extends Abstract_Repository {
 
 	/**
-	 * Fetch competitions ordered by creation date.
+	 * Fetch competitions, newest first by creation date.
+	 *
+	 * @since 0.8.0 Added $offset.
 	 *
 	 * @param int  $limit Number of records to return.
 	 * @param bool $include_archived Whether to include archived records.
 	 * @param bool $only_archived Whether to return only archived records.
+	 * @param int  $offset Number of records to skip.
 	 * @return array<int, object>
 	 */
-	public function all( int $limit = 20, bool $include_archived = false, bool $only_archived = false ): array {
+	public function all( int $limit = 20, bool $include_archived = false, bool $only_archived = false, int $offset = 0 ): array {
 		global $wpdb;
 
 		if ( $only_archived ) {
@@ -42,7 +45,7 @@ class Competitions_Repository extends Abstract_Repository {
 		}
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $conditions is a hardcoded string.
-		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE ' . $conditions . ' ORDER BY created_at DESC LIMIT %d', $this->table(), (int) $limit ) );
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE ' . $conditions . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d', $this->table(), $limit, $offset ) );
 	}
 
 	/**

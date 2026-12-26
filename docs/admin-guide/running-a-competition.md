@@ -181,7 +181,7 @@ Members are told once: the "voting opened" email goes out only when no other cat
 
 How members get in depends on **Who scores**:
 
-- **Members, with the voting password**: when you open a category, members of the type are emailed that voting is open (if the "Voting opened" notification is switched on and a voting page is set). Show the password and QR code from **Quick Actions**.
+- **Members, with the voting password**: when you open a category, members of the type are emailed that voting is open (if the "Voting opened" notification is switched on, and a voting page is set and published). Show the password and QR code from **Quick Actions**.
 - **Members, with emailed links**: once a category is open, a **Voting links** panel appears. Click **Email voting links** to send every member who may vote their own link for each open category, in one email. You can do this once per category; sending again would stop the links of members part-way through voting. The panel then says when each category's links were sent. To help one member whose link didn't arrive, pick them under **Send new links to one member whose links didn't arrive** and click **Send links**. If a voting password is set, they need it too, as a check they're in the room.
 - **Judges**: members get no voting email. See [Judges](judges.md).
 
@@ -288,6 +288,8 @@ Archiving tidies away a competition you no longer want anywhere public.
 2. Hover over the competition and click **Archive**.
 
 It moves to the **Archived** view. To bring it back, open **Archived** and click **Restore**; this is refused if its dates now overlap another competition. An archived competition can't be edited until you restore it.
+
+The **Active** and **Archived** views each list 10 competitions at a time, the most recently created first. Use **Next** and **Last** under the list to reach older ones.
 
 **Delete** removes a competition for good, with all its images, votes and tokens. It opens a page where you type the competition's name to confirm. Capitals and extra spaces don't matter.
 
