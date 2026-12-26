@@ -418,7 +418,8 @@ class DragDropUpload {
 		// Refresh all category selects/labels to reflect current quota availability.
 		this.selectedFiles.forEach((fileData) => {
 			const item = this.previewGrid.querySelector(`[data-file-id="${fileData.id}"]`);
-			if (!item) {
+			// Rebuilding a locked image's control would unlock it.
+			if (!item || fileData.locked) {
 				return;
 			}
 
@@ -530,6 +531,7 @@ class DragDropUpload {
 		}
 
 		this.updateUploadButton();
+		this.updateQuotaWarning();
 	}
 
 	updateUploadButton() {
@@ -695,18 +697,20 @@ class DragDropUpload {
 		const entered = [];
 		let removed = 0;
 
-		for (const [index, file] of files.entries()) {
+		for (const [index, fileData] of files.entries()) {
 			// The member took it out while it waited its turn.
-			if (!this.selectedFiles.includes(file)) {
+			if (!this.selectedFiles.includes(fileData)) {
 				removed += 1;
 				continue;
 			}
 
-			// A copy as it's sent, since the member can still change the image's category while it uploads.
-			const fileData = { ...file };
+			this.setLocked(fileData, true);
 			const result = await this.uploadOne(fileData, (sent) => {
 				this.updateProgressBar(Math.round(((index + sent) / files.length) * 100));
 			});
+			if (!result.success) {
+				this.setLocked(fileData, false);
+			}
 
 			// The link or session was refused, so the rest would be too: say why once and stop.
 			if (result.refused) {
@@ -748,6 +752,29 @@ class DragDropUpload {
 		this.updateUI();
 
 		this.showResults(results, files.length - removed);
+	}
+
+	/**
+	 * Lock or unlock an image's controls.
+	 *
+	 * An image is locked once it's being sent, because removing it or changing
+	 * its category then couldn't change what's entered.
+	 *
+	 * @param {Object}  fileData The selected file.
+	 * @param {boolean} locked   Whether to lock it.
+	 */
+	setLocked(fileData, locked) {
+		fileData.locked = locked;
+		this.previewGrid
+			.querySelectorAll(`[data-file-id="${fileData.id}"] :is(select, input, button)`)
+			.forEach((control) => {
+				control.disabled = locked;
+			});
+
+		// Its category control wasn't rebuilt while it was locked.
+		if (!locked) {
+			this.refreshCategorySelects();
+		}
 	}
 
 	/**
@@ -905,11 +932,38 @@ class DragDropUpload {
 
 		// Everything went in and nothing is left to send: reload to show the new entries once the message has been seen.
 		if (failedCount === 0 && this.selectedFiles.length === 0) {
-			setTimeout(() => window.location.reload(), 2000);
+			setTimeout(() => this.reloadOrOffer(), 2000);
 			return;
 		}
 
 		// A reload would lose the images still selected and any failures listed, so leave it to the member.
+		this.offerReload();
+	}
+
+	/**
+	 * Reload the page to show the new entries, unless the member has picked more images since.
+	 */
+	reloadOrOffer() {
+		// The batch that's uploading shows its own results when it ends.
+		if (this.uploading) {
+			return;
+		}
+
+		if (this.selectedFiles.length > 0) {
+			this.offerReload();
+			return;
+		}
+
+		window.location.reload();
+	}
+
+	/**
+	 * Show a button that reloads the page.
+	 */
+	offerReload() {
+		// A second batch may have shown one already.
+		this.progressSection.querySelector('.photo-comp-refresh-btn')?.remove();
+
 		const refreshButton = document.createElement('button');
 		refreshButton.type = 'button';
 		refreshButton.className = 'photo-comp-refresh-btn';
