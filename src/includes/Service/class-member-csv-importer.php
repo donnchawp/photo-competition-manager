@@ -86,6 +86,11 @@ class Member_CSV_Importer {
 			return new WP_Error( 'file_read_failed', __( 'Could not read CSV file.', 'photo-competition-manager' ) );
 		}
 
+		// Excel's "CSV UTF-8" files start with a byte order mark, which would become part of the first cell.
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+		$data_start = "\xEF\xBB\xBF" === fread( $handle, 3 ) ? 3 : 0;
+		fseek( $handle, $data_start );
+
 		$stats = array(
 			'total'    => 0,
 			'imported' => 0,
@@ -128,9 +133,8 @@ class Member_CSV_Importer {
 			$row_number = 1; // The header is row 1, as in a spreadsheet.
 		} else {
 			// First row is data - assume format: name,email or name,email,grade,active,committee.
-			// Rewind to process first row as data.
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rewind
-			rewind( $handle );
+			// Go back to process first row as data.
+			fseek( $handle, $data_start );
 
 			// Assume columns: name, email, grade, active, committee and type, all but the first two optional.
 			$col_name      = 0;
