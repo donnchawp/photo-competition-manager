@@ -289,6 +289,8 @@ Archiving tidies away a competition you no longer want anywhere public.
 
 It moves to the **Archived** view. To bring it back, open **Archived** and click **Restore**; this is refused if its dates now overlap another competition. An archived competition can't be edited until you restore it.
 
+The **Active** and **Archived** views each list 10 competitions at a time, the most recently created first. Use **Next** and **Last** under the list to reach older ones.
+
 **Delete** removes a competition for good, with all its images, votes and tokens. It opens a page where you type the competition's name to confirm. Capitals and extra spaces don't matter.
 
 ## What each public page shows

@@ -633,6 +633,80 @@ class Competitions_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertStringNotContainsString( 'View Results', $html );
 	}
 
+	/**
+	 * @dataProvider provide_views
+	 */
+	public function test_paging_through_the_list_shows_every_competition_once( string $view ): void {
+		$this->seed_monthly_competitions( 24, $view );
+
+		$this->set_query( array( 'view' => $view ) );
+		$titles = array();
+		do {
+			$html = $this->render_normalized();
+			preg_match_all( '/Month \d\d/', $html, $matches );
+			$titles = array_merge( $titles, $matches[0] );
+		} while ( $this->follow_link( $html, 'Next' ) );
+
+		$expected = array_map( static fn( int $month ): string => sprintf( 'Month %02d', $month ), range( 24, 1 ) );
+		$this->assertSame( $expected, $titles );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_views(): array {
+		return array(
+			'active'   => array( 'active' ),
+			'archived' => array( 'archived' ),
+		);
+	}
+
+	public function test_a_page_past_the_end_shows_the_last_page(): void {
+		// As when the only competition on the last page has just been deleted in another tab.
+		$this->seed_monthly_competitions( 11, 'active' );
+
+		$this->set_query( array( 'paged' => '9' ) );
+
+		$this->assertStringContainsString( 'Month 01', $this->render_normalized() );
+	}
+
+	/**
+	 * Seed competitions titled Month 01 (the oldest) and up, each created and run in its own month.
+	 *
+	 * @param int    $count How many.
+	 * @param string $view  The view they belong in: active or archived.
+	 */
+	private function seed_monthly_competitions( int $count, string $view ): void {
+		for ( $month = 1; $month <= $count; $month++ ) {
+			$opens  = gmdate( 'Y-m-d H:i:s', gmmktime( 0, 0, 0, $month, 1, 2024 ) );
+			$closes = gmdate( 'Y-m-d H:i:s', gmmktime( 0, 0, 0, $month, 5, 2024 ) );
+			$force  = array( 'created_at' => $opens );
+			if ( 'archived' === $view ) {
+				$force['deleted_at'] = '2026-03-01 00:00:00';
+			}
+			$this->seed_competition( sprintf( 'Month %02d', $month ), sprintf( 'month-%02d', $month ), array( 'open_date' => $opens, 'close_date' => $closes ), $force );
+		}
+	}
+
+	/**
+	 * Set the query to that of a paging link on the page.
+	 *
+	 * @param string $html Page HTML.
+	 * @param string $text Text of the link.
+	 * @return bool False when the page has no such link.
+	 */
+	private function follow_link( string $html, string $text ): bool {
+		if ( ! preg_match( '/<a class="button" href="([^"]*)">[^<]*\b' . $text . '\b[^<]*<\/a>/', $html, $matches ) ) {
+			return false;
+		}
+
+		wp_parse_str( (string) wp_parse_url( html_entity_decode( $matches[1] ), PHP_URL_QUERY ), $query );
+		$_GET = array(); // A followed link keeps nothing from the address before it.
+		$this->set_query( $query );
+
+		return true;
+	}
+
 	public function test_a_save_error_shows_above_the_list(): void {
 		add_settings_error(
 			'photo_competition_manager',
