@@ -30,7 +30,7 @@ make up
 This starts:
 - WordPress at http://localhost:8888
 - Mailpit Web UI at http://localhost:8026
-- Mailpit SMTP server at localhost:1025
+- Mailpit SMTP server at localhost:1026
 
 ### 2. Verify Mailpit is Running
 
@@ -40,7 +40,7 @@ docker ps | grep mailpit
 
 You should see:
 ```
-club-competitions-mailpit   axllent/mailpit:latest   ...   0.0.0.0:8026->8026/tcp, 0.0.0.0:1025->1025/tcp
+photo-competition-manager-mailpit   axllent/mailpit:latest   ...   0.0.0.0:8026->8025/tcp, 0.0.0.0:1026->1025/tcp
 ```
 
 ### 3. Access the Mailpit Web Interface
@@ -215,20 +215,20 @@ add_action('phpmailer_init', function($phpmailer) {
 
 ### Mailpit Container Not Starting
 
-**Check if port 8026 or 1025 are in use**:
+**Check if port 8026 or 1026 are in use**:
 ```bash
 lsof -i :8026
-lsof -i :1025
+lsof -i :1026
 ```
 
 **View Mailpit logs**:
 ```bash
-docker logs photo-comp-mailpit
+docker logs photo-competition-manager-mailpit
 ```
 
 **Restart Mailpit**:
 ```bash
-docker restart club-competitions-mailpit
+docker restart photo-competition-manager-mailpit
 ```
 
 ### WordPress Not Sending Emails
@@ -304,7 +304,7 @@ public function test_upload_token_email_sent() {
  * Clear Mailpit inbox.
  */
 private function clear_mailpit_inbox() {
-    wp_remote_request('http://mailpit:8026/api/v1/messages', [
+    wp_remote_request('http://photo-competition-manager-mailpit:8025/api/v1/messages', [
         'method' => 'DELETE'
     ]);
 }
@@ -313,7 +313,7 @@ private function clear_mailpit_inbox() {
  * Get messages from Mailpit.
  */
 private function get_mailpit_messages() {
-    $response = wp_remote_get('http://mailpit:8026/api/v1/messages');
+    $response = wp_remote_get('http://photo-competition-manager-mailpit:8025/api/v1/messages');
     $body = json_decode(wp_remote_retrieve_body($response), true);
     return $body['messages'] ?? [];
 }
@@ -399,7 +399,7 @@ Use Mailpit's HTML preview to verify emails look good on mobile devices.
 |---------|-----|---------|
 | WordPress | http://localhost:8888 | Main application |
 | Mailpit Web UI | http://localhost:8026 | View captured emails |
-| Mailpit SMTP | localhost:1025 | SMTP server endpoint |
+| Mailpit SMTP | localhost:1026 | SMTP server endpoint |
 | WordPress Admin | http://localhost:8888/wp-admin | Admin dashboard |
 
 ### Useful Commands
@@ -412,10 +412,10 @@ npx @wordpress/env start
 npx @wordpress/env stop
 
 # View Mailpit logs
-docker logs -f club-competitions-mailpit
+docker logs -f photo-competition-manager-mailpit
 
 # Restart Mailpit
-docker restart club-competitions-mailpit
+docker restart photo-competition-manager-mailpit
 
 # Access WP-CLI
 npx @wordpress/env run cli wp shell

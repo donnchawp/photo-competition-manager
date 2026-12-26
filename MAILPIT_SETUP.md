@@ -24,7 +24,7 @@ npx @wordpress/env start
 This starts:
 - ✅ WordPress (http://localhost:8888)
 - ✅ Mailpit Web UI (http://localhost:8026)
-- ✅ Mailpit SMTP Server (localhost:1025)
+- ✅ Mailpit SMTP Server (localhost:1026)
 
 **Subsequent starts:**
 After the first setup, just run:
