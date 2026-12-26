@@ -121,13 +121,19 @@ class Admin_Screen_Test extends Admin_Controller_Test_Case {
 	 * Register the menu, then load each of its pages from nothing.
 	 *
 	 * @param Admin_Screen $screen Admin screen, with its hooks registered.
-	 * @return array<string, array<int, string>> The queued script and style handles, by page slug.
+	 * @return array<string, array<int, string>> The plugin's queued script and style handles, by page slug.
 	 */
 	private function handles_by_page( Admin_Screen $screen ): array {
 		$handles = array();
 		foreach ( $this->menu_pages( $screen ) as $page ) {
 			$this->plugin_assets_on( get_plugin_page_hookname( $page, 'photo-competition-manager' ) );
-			$handles[ $page ] = array_merge( wp_scripts()->queue, wp_styles()->queue );
+			// Only the plugin's own: WordPress queues some of its styles on the first page load alone.
+			$handles[ $page ] = array_values(
+				array_filter(
+					array_merge( wp_scripts()->queue, wp_styles()->queue ),
+					static fn( $handle ) => str_starts_with( $handle, 'photo-comp' )
+				)
+			);
 		}
 
 		return $handles;
