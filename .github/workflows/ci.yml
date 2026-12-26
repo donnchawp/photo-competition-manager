@@ -120,12 +120,13 @@ jobs:
       - name: Download WordPress
         run: |
           set -euo pipefail
-          version=$(curl -fsS https://api.wordpress.org/core/version-check/1.7/ | jq -r '.offers[0].version')
+          version=$(curl -fsS --retry 3 --retry-all-errors https://api.wordpress.org/core/version-check/1.7/ | jq -r '.offers[0].version')
           tag=$version
           [[ $tag =~ ^[0-9]+\.[0-9]+$ ]] && tag=$tag.0
           echo "WordPress $version"
           mkdir -p "$WP"
-          curl -fsS "https://wordpress.org/wordpress-$version.tar.gz" | tar -xz --strip-components=1 -C "$WP"
+          curl -fsS --retry 3 --retry-all-errors -o /tmp/wordpress.tar.gz "https://wordpress.org/wordpress-$version.tar.gz"
+          tar -xzf /tmp/wordpress.tar.gz --strip-components=1 -C "$WP"
           git clone -q --depth 1 --branch "$tag" --filter=blob:none --sparse https://github.com/WordPress/wordpress-develop.git /tmp/wordpress-develop
           git -C /tmp/wordpress-develop sparse-checkout set tests/phpunit
 
@@ -139,6 +140,7 @@ jobs:
           sudo mount --bind "$GITHUB_WORKSPACE/mu-plugins" "$WP/wp-content/mu-plugins"
           sudo mount --bind "$GITHUB_WORKSPACE/src" "$WP/wp-content/plugins/photo-competition-manager"
 
+      # Nothing should be skipped here. The author-stripping tests skip themselves when WordPress doesn't choose Imagick.
       - name: Run PHPUnit
         env:
           WP_TESTS_DIR: /tmp/wordpress-develop/tests/phpunit
@@ -146,4 +148,4 @@ jobs:
           WP_ENV_TEST_DB_HOST: 127.0.0.1
         run: |
           cd "$WP/wp-content/pcm"
-          ./vendor/bin/phpunit -c phpunit.xml.dist
+          ./vendor/bin/phpunit -c phpunit.xml.dist --fail-on-skipped
