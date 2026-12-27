@@ -924,7 +924,7 @@ class Activator {
 
 		foreach ( $columns as list( $table, $column, $type ) ) {
 			if ( ! self::column_exists( $table, $column ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type is one of the literals above.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- $type is one of the literals above.
 				$wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN %i {$type}", $table, $column ) );
 			}
 
