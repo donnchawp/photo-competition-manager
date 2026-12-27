@@ -373,6 +373,16 @@ class Registration_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertSame( array(), array_keys( array_filter( array_count_values( $ids[1] ), fn( $count ) => $count > 1 ) ) );
 	}
 
+	public function test_a_failed_email_is_not_reported_as_sent_and_the_form_keeps_the_address(): void {
+		add_filter( 'pre_wp_mail', '__return_false' );
+
+		$reply = $this->post_form();
+
+		$this->assertStringNotContainsString( 'Check your email', $reply );
+		$this->assertStringContainsString( '<p class="error">', $reply );
+		$this->assertStringContainsString( 'value="new@example.com"', $reply );
+	}
+
 	public function test_a_filled_in_hidden_field_gets_the_usual_reply_and_sends_nothing(): void {
 		$reply = $this->post_form( array( Registration_Shortcode::HONEYPOT => 'http://spam.example' ) );
 

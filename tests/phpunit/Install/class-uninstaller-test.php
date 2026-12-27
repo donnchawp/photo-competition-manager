@@ -59,6 +59,15 @@ class Uninstaller_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Club Site', get_option( 'blogname' ) );
 	}
 
+	public function test_delete_data_removes_each_admins_progress_guide_choice(): void {
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		update_user_meta( $admin, 'photo_comp_progress_guide_hidden', 1 );
+
+		Uninstaller::delete_data();
+
+		$this->assertSame( '', get_user_meta( $admin, 'photo_comp_progress_guide_hidden', true ) );
+	}
+
 	public function test_delete_data_removes_plugin_transients(): void {
 		set_transient( 'photo_comp_closed_notif_1', 1, YEAR_IN_SECONDS );
 		set_transient( 'photo_comp_admin_upload_1_2_3', true, 300 );

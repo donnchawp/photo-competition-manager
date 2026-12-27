@@ -193,6 +193,34 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * The nonced Close or Reopen Uploads link. It carries what it means, so a
+	 * double click or a stale tab can't do the opposite.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param bool   $uploads_closed Whether uploads are closed now, so the link reopens them.
+	 * @param string $ref_page       Page to return to ('voting', 'members'), or '' for the dashboard.
+	 * @return string
+	 */
+	private function toggle_uploads_url( int $competition_id, bool $uploads_closed, string $ref_page = '' ): string {
+		$args = array(
+			'page'        => 'photo-competition-manager',
+			'action'      => 'toggle_uploads',
+			'competition' => $competition_id,
+			'uploads'     => $uploads_closed ? 'reopen' : 'close',
+		);
+		if ( '' !== $ref_page ) {
+			$args['ref_page'] = $ref_page;
+		}
+
+		return wp_nonce_url(
+			add_query_arg( $args, admin_url( 'admin.php' ) ),
+			'photo_competition_toggle_uploads_' . $competition_id
+		);
+	}
+
+	/**
 	 * Settings screen URL.
 	 *
 	 * @since 0.4.0
@@ -243,6 +271,20 @@ trait Form_Rendering {
 	}
 
 	/**
+	 * A competition's edit screen URL, on a tab.
+	 *
+	 * @since 0.4.0
+	 * @since 0.8.0 Shared by every screen.
+	 *
+	 * @param int    $competition_id Competition ID.
+	 * @param string $tab            Tab slug.
+	 * @return string
+	 */
+	private function tab_url( int $competition_id, string $tab ): string {
+		return add_query_arg( 'tab', $tab, $this->edit_url( $competition_id ) );
+	}
+
+	/**
 	 * The Judges section of a competition's settings tab, where judges are
 	 * assigned and Last sent shows each link's email.
 	 *
@@ -253,7 +295,7 @@ trait Form_Rendering {
 	 * @return string
 	 */
 	private function judges_section_url( int $competition_id ): string {
-		return add_query_arg( 'tab', 'settings', $this->edit_url( $competition_id ) ) . '#photo-comp-judges';
+		return $this->tab_url( $competition_id, 'settings' ) . '#photo-comp-judges';
 	}
 
 	/**
@@ -381,6 +423,61 @@ trait Form_Rendering {
 
 		wp_safe_redirect( $url );
 		exit;
+	}
+
+	/**
+	 * Keep what the current user typed into a refused form, so the form the
+	 * redirect lands on shows it again instead of the saved values.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string               $name   Which kind of form, e.g. 'type' or 'competition'.
+	 * @param string               $form   Which form of that kind: 'create', or the ID being edited.
+	 * @param array<string, mixed> $values What was typed.
+	 * @return void
+	 */
+	private function keep_form_draft( string $name, string $form, array $values ): void {
+		set_transient(
+			$this->form_draft_key( $name ),
+			array(
+				'form'   => $form,
+				'values' => $values,
+			),
+			5 * MINUTE_IN_SECONDS
+		);
+	}
+
+	/**
+	 * Take the current user's refused form of a kind, once.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string $name Which kind of form, as passed to keep_form_draft().
+	 * @param string $form Which form of that kind is being shown.
+	 * @return array<string, mixed>|null What was typed, or null when that form wasn't refused.
+	 */
+	private function take_form_draft( string $name, string $form ): ?array {
+		$draft = get_transient( $this->form_draft_key( $name ) );
+
+		if ( ! is_array( $draft ) ) {
+			return null;
+		}
+
+		delete_transient( $this->form_draft_key( $name ) );
+
+		return ( $draft['form'] ?? null ) === $form ? (array) $draft['values'] : null;
+	}
+
+	/**
+	 * The transient holding the current user's refused form of a kind.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string $name Which kind of form.
+	 * @return string
+	 */
+	private function form_draft_key( string $name ): string {
+		return 'photo_comp_' . $name . '_draft_' . get_current_user_id();
 	}
 
 	/**

@@ -19,10 +19,6 @@
 			this.$statusMessage = this.$container.find('.status-message');
 
 			// Parse data attributes
-			this.competitionId = this.$container.data('competition-id');
-			this.category = this.$container.data('category');
-			this.nonce = this.$container.data('nonce');
-			this.ajaxUrl = this.$container.data('ajax-url');
 			this.meterType = this.$container.data('meter-type') || 'bar';
 			this.images = this.$container.data('images');
 
@@ -49,7 +45,14 @@
 			this.$container.find('.slideshow-pause').on('click', () => this.pause());
 			this.$container.find('.slideshow-resume').on('click', () => this.resume());
 			this.$container.find('.slideshow-stop').on('click', () => this.stop());
-			this.$container.find('.slideshow-exit').on('click', () => this.exitFullscreen());
+			this.$container.find('.slideshow-exit').on('click', () => this.stop());
+
+			// Escape in full screen only leaves full screen: the page never sees the key.
+			$(document).on('fullscreenchange webkitfullscreenchange', () => {
+				if (!this.isFullscreen()) {
+					this.stop();
+				}
+			});
 
 			// Keyboard controls for fullscreen
 			$(document).on('keydown.slideshow', function(e) {
@@ -224,32 +227,22 @@
 			this.$statusMessage.text('Slideshow running...');
 		}
 
-		stop() {
+		stop(message = 'Slideshow stopped') {
 			if (!this.isRunning) {
 				return;
 			}
 
+			this.isRunning = false;
+			this.isPaused = false;
+			this.stopAutoAdvance();
 
-			// Stop slideshow via AJAX (voting remains open)
-			this.stopSlideshow().then((response) => {
-				this.isRunning = false;
-				this.isPaused = false;
-				this.stopAutoAdvance();
+			this.updateButtonStates();
+			this.$display.fadeOut(300);
+			this.$statusMessage.text(message);
+			this.meterRenderer.reset();
+			this.meterRenderer.destroy();
 
-				// Update UI
-				this.updateButtonStates();
-				this.$display.fadeOut(300);
-				this.$statusMessage.text(response.message || 'Slideshow stopped');
-				if (this.meterRenderer) {
-					this.meterRenderer.reset();
-					this.meterRenderer.destroy();
-				}
-
-				// Exit fullscreen
-				this.exitFullscreen();
-			}).catch((error) => {
-				alert('Failed to stop slideshow: ' + error.message);
-			});
+			this.exitFullscreen();
 		}
 
 		showImage(index, shouldAutoAdvance = false) {
@@ -311,48 +304,12 @@
 			// Check if we've reached the end
 			if (nextIndex >= this.images.length) {
 				// Slideshow has ended naturally
-				this.endSlideshow();
+				this.stop('Slideshow complete. Close voting manually when ready.');
 				return;
 			}
 
 			// Pass true to restart auto-advance after image loads
 			this.showImage(nextIndex, true);
-		}
-
-		endSlideshow() {
-			if (!this.isRunning) {
-				return;
-			}
-
-			this.$statusMessage.text('Slideshow complete. Close voting manually when ready.');
-
-			// Stop slideshow via AJAX (voting remains open)
-			this.stopSlideshow().then((response) => {
-				this.isRunning = false;
-				this.isPaused = false;
-				this.stopAutoAdvance();
-
-				// Update UI
-				this.updateButtonStates();
-				this.$display.fadeOut(300);
-				this.$statusMessage.text(response.message || 'Slideshow ended');
-				if (this.meterRenderer) {
-					this.meterRenderer.reset();
-					this.meterRenderer.destroy();
-				}
-
-				// Exit fullscreen
-				this.exitFullscreen();
-			}).catch((error) => {
-				console.error('Failed to stop slideshow:', error);
-				// Still end the slideshow even if AJAX fails
-				this.isRunning = false;
-				this.isPaused = false;
-				this.stopAutoAdvance();
-				this.updateButtonStates();
-				this.$display.fadeOut(300);
-				this.exitFullscreen();
-			});
 		}
 
 		previousImage() {
@@ -430,14 +387,16 @@
 			}
 		}
 
-		exitFullscreen() {
-			// Check if we're actually in fullscreen before trying to exit
-			const isFullscreen = document.fullscreenElement ||
+		isFullscreen() {
+			return Boolean(document.fullscreenElement ||
 				document.webkitFullscreenElement ||
 				document.mozFullScreenElement ||
-				document.msFullscreenElement;
+				document.msFullscreenElement);
+		}
 
-			if (!isFullscreen) {
+		exitFullscreen() {
+			// Check if we're actually in fullscreen before trying to exit
+			if (!this.isFullscreen()) {
 				return; // Already exited, nothing to do
 			}
 
@@ -500,31 +459,6 @@
 				}
 			}
 		}
-
-	stopSlideshow() {
-		return new Promise((resolve, reject) => {
-			$.ajax({
-				url: this.ajaxUrl,
-				type: 'POST',
-				data: {
-					action: 'photo_comp_slideshow_stop',
-					nonce: this.nonce,
-					competition_id: this.competitionId,
-					category: this.category
-				},
-				success: function(response) {
-					if (response.success) {
-						resolve(response.data);
-					} else {
-						reject(new Error(response.data.message || 'Failed to stop slideshow'));
-					}
-				},
-				error: function(xhr, status, error) {
-					reject(new Error('AJAX error: ' + error));
-				}
-			});
-		});
-	}
 }
 
 	// Initialize slideshow on page load

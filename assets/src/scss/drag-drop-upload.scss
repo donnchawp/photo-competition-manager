@@ -201,6 +201,11 @@
 	&:hover {
 		background: #a00;
 	}
+
+	&:disabled {
+		background: #ccc;
+		cursor: not-allowed;
+	}
 }
 
 // Upload all button

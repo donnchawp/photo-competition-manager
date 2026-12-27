@@ -131,7 +131,7 @@ class Upload_Link_Service {
 	public function upload_url( object $competition, int $member_id ) {
 		$upload_page_url = Competition_Settings::page_url( 'upload_page', $competition );
 		if ( '' === $upload_page_url ) {
-			return self::no_upload_page();
+			return self::no_upload_page( $competition );
 		}
 
 		return $this->token_repo->generate_upload_url( (int) $competition->id, $member_id, $upload_page_url );
@@ -243,7 +243,11 @@ class Upload_Link_Service {
 				$competition_id,
 				'upload_link_no_upload_page',
 				'email',
-				__( 'A member asked for an upload link, but no upload page is set and no published page has the upload shortcode.', 'photo-competition-manager' )
+				sprintf(
+					/* translators: %s: Reason */
+					__( 'A member asked for an upload link, but it couldn\'t be sent. %s', 'photo-competition-manager' ),
+					Competition_Settings::no_page_reason( 'upload_page', $competition, __( 'No upload page is set and no published page has the upload shortcode.', 'photo-competition-manager' ) )
+				)
 			);
 			return false;
 		}
@@ -360,7 +364,7 @@ class Upload_Link_Service {
 		}
 
 		if ( '' === Competition_Settings::page_url( 'upload_page', $competition ) ) {
-			return self::no_upload_page();
+			return self::no_upload_page( $competition );
 		}
 
 		return $email_jobs->queue( 'upload_reminder', $competition_id, $member_ids );
@@ -382,12 +386,17 @@ class Upload_Link_Service {
 	/**
 	 * The refusal for a competition with no upload page to link to.
 	 *
+	 * @param object $competition Competition row.
 	 * @return WP_Error
 	 */
-	private static function no_upload_page(): WP_Error {
+	private static function no_upload_page( object $competition ): WP_Error {
 		return new WP_Error(
 			'no_upload_page',
-			__( 'No upload page is set, so there is no upload link to send. Set the upload page in Settings, or publish a page with the [competition_upload] shortcode.', 'photo-competition-manager' )
+			Competition_Settings::no_page_reason(
+				'upload_page',
+				$competition,
+				__( 'No upload page is set, so there is no upload link to send. Set the upload page in Settings, or publish a page with the [competition_upload] shortcode.', 'photo-competition-manager' )
+			)
 		);
 	}
 }

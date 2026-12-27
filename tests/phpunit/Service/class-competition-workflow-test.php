@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Service\Competition_Workflow;
+use PhotoCompetitionManager\Service\Upload_Link_Service;
 use PhotoCompetitionManager\Tests\Entry_Fixtures;
 use PhotoCompetitionManager\Tests\Member_Fixtures;
 use PhotoCompetitionManager\Tests\Workflow_Fixtures;
@@ -596,6 +597,37 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->assertCount( 1, $votes->find_by_competition( $id, 'mono' ) );
 		$this->assertNull( $tokens->find_valid_token( hash( 'sha256', 'colour-token' ) ) );
 		$this->assertNotNull( $tokens->find_valid_token( hash( 'sha256', 'mono-token' ) ) );
+	}
+
+	public function test_a_competition_with_every_category_at_step_1_has_nothing_to_reset(): void {
+		$id = $this->create_competition();
+		Entry_Fixtures::insert_entry( $id, 'colour', 1, array() );
+		$this->workflow->close_uploads( $id );
+
+		$this->assertFalse( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
+	}
+
+	public function test_a_competition_taking_votes_has_voting_to_reset(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->open_voting( $id, 'colour' );
+
+		$this->assertTrue( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
+	}
+
+	public function test_a_previewed_category_has_voting_to_reset(): void {
+		$id = $this->ready_to_open( 'colour' );
+		$this->workflow->advance( $id, 'colour', Competition_Workflow::STAGE_PREVIEWED );
+
+		$this->assertTrue( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
+	}
+
+	public function test_votes_kept_by_a_reset_still_leave_voting_to_reset(): void {
+		$id = $this->ready_to_open( 'colour' );
+		Entry_Fixtures::insert_entry( $id, 'colour', 3, array( 9 ) );
+		$this->workflow->open_voting( $id, 'colour' );
+		$this->workflow->reset_competition( $id, false );
+
+		$this->assertTrue( $this->workflow->has_voting_to_reset( $this->row( $id ) ) );
 	}
 
 	public function test_resetting_the_competition_starts_voting_over(): void {
@@ -1263,5 +1295,31 @@ class Competition_Workflow_Test extends WP_UnitTestCase {
 		$this->competitions->save_workflow( $id, array( 'stages' => array( 'colour' => Competition_Workflow::STAGE_DONE ) ) );
 
 		$this->assertTrue( $this->workflow->can_show_scores( $this->row( $id ) ) );
+	}
+
+	public function test_upload_emails_count_as_sent_when_they_went_out_as_uploads_opened(): void {
+		$id = $this->create_competition();
+		$this->assertNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+
+		$this->workflow->record_upload_links_sent_on_open( $id );
+
+		$this->assertNotNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+	}
+
+	/**
+	 * Every upload link that goes out is marked as sent: from the Send Upload
+	 * Emails link, to one entrant, or with a registration email, and before
+	 * this was counted (#432).
+	 */
+	public function test_upload_emails_count_as_sent_once_any_upload_link_was_emailed(): void {
+		$id     = $this->create_competition();
+		$member = Member_Fixtures::insert_with_grade( 'Ann Entrant', 'ann@example.com', 'beginner' );
+		$this->assertNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+
+		( new Upload_Link_Service() )->record_sent( $id, $member );
+
+		$this->assertNotNull( $this->workflow->upload_emails_sent_at( $this->row( $id ) ) );
+		// Sending them by hand doesn't stop the automatic send on opening.
+		$this->assertNull( $this->workflow->upload_links_sent_on_open_at( $this->row( $id ) ) );
 	}
 }

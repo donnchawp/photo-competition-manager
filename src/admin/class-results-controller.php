@@ -252,7 +252,7 @@ class Results_Controller {
 				add_settings_error(
 					'photo_competition_results',
 					'no_results_page',
-					__( 'No results page is set. Set the results page in Settings, or publish a page with the [competition_results] shortcode.', 'photo-competition-manager' ),
+					Competition_Settings::no_page_reason( 'results_page', $competition, __( 'No results page is set. Set the results page in Settings, or publish a page with the [competition_results] shortcode.', 'photo-competition-manager' ) ),
 					'error'
 				);
 				$this->redirect_with_settings_errors( $redirect_url );
@@ -586,6 +586,7 @@ class Results_Controller {
 				'email_url'                 => $email_url,
 				'share_hash'                => $share_hash,
 				'results_page'              => $results_page,
+				'no_results_page_reason'    => Competition_Settings::no_page_reason( 'results_page', $competition, __( 'No results page URL configured.', 'photo-competition-manager' ) ),
 				'share_url'                 => $share_url,
 				'send_committee_url'        => $send_committee_url,
 				'send_all_url'              => $send_all_url,

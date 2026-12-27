@@ -107,13 +107,22 @@ require( '../../assets/src/js/drag-drop-upload' );
 /**
  * Pick files in the file input, without waiting for the uploader to read them.
  *
+ * jsdom doesn't let a test set the input's files, so this stands in for them. As in a browser, clearing the
+ * input's value empties them.
+ *
  * @param {string[]} names The file names.
  * @param {string}   type  The files' MIME type.
  */
 function pickFiles( names, type = 'image/jpeg' ) {
 	const input = document.querySelector( '#batch-file-input' );
-	const files = names.map( ( name ) => new File( [ 'data' ], name, { type } ) );
-	Object.defineProperty( input, 'files', { value: files, configurable: true } );
+	let files = names.map( ( name ) => new File( [ 'data' ], name, { type } ) );
+	Object.defineProperty( input, 'files', { get: () => files, configurable: true } );
+	Object.defineProperty( input, 'value', {
+		set: () => {
+			files = [];
+		},
+		configurable: true,
+	} );
 	input.dispatchEvent( new Event( 'change' ) );
 }
 
@@ -126,6 +135,20 @@ async function selectFiles( names ) {
 		await settle();
 	}
 	expect( button.disabled ).toBe( false );
+}
+
+/**
+ * Select files and wait until each one's preview is on the page.
+ *
+ * @param {string[]} names The file names.
+ */
+async function selectUnassigned( names ) {
+	const before = document.querySelectorAll( '.photo-comp-preview-item' ).length;
+	pickFiles( names );
+
+	for ( let i = 0; i < 50 && document.querySelectorAll( '.photo-comp-preview-item' ).length < before + names.length; i++ ) {
+		await settle();
+	}
 }
 
 /**
@@ -215,6 +238,19 @@ function setSubstitute( index, checked ) {
 }
 
 /**
+ * Whether each control under a file's preview is off: its category, photographer, Substitute and Remove.
+ *
+ * @param {string} name The file name.
+ * @return {boolean[]} One for each control.
+ */
+function controlsOff( name ) {
+	const item = Array.from( document.querySelectorAll( '.photo-comp-preview-item' ) ).find(
+		( preview ) => preview.querySelector( 'img' ).alt === name
+	);
+	return Array.from( item.querySelectorAll( 'select, input, button' ), ( control ) => control.disabled );
+}
+
+/**
  * Send one.jpg and two.jpg, and answer the first request with a success.
  */
 async function sendTwoWithFirstUploaded() {
@@ -282,6 +318,84 @@ describe( 'drag-and-drop upload', () => {
 		expect( FakeXhr.requests[ 2 ].body.get( 'file_0' ).name ).toBe( 'two.jpg' );
 	} );
 
+	it( 'keeps Upload All off while a batch is uploading, whatever changes in the selection', async () => {
+		await sendTwoWithFirstUploaded();
+		const uploadAll = document.querySelector( '.photo-comp-upload-all-btn' );
+
+		await selectUnassigned( [ 'three.jpg' ] );
+		expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
+		expect( uploadAll.disabled ).toBe( true );
+
+		document.querySelectorAll( '.photo-comp-remove-btn' )[ 2 ].click();
+		expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg' ] );
+		expect( uploadAll.disabled ).toBe( true );
+
+		uploadAll.click();
+		await settle();
+		expect( FakeXhr.requests ).toHaveLength( 2 );
+
+		await answerLastAndWait( () => FakeXhr.requests[ 1 ].fail() );
+		expect( uploadAll.disabled ).toBe( false );
+	} );
+
+	it( 'keeps an image added during a batch, so it can be sent once the batch is done', async () => {
+		await sendTwoWithFirstUploaded();
+		await selectUnassigned( [ 'three.jpg' ] );
+		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, uploaded ) );
+
+		// A reload would lose the image, so the member gets the button instead.
+		expect( window.location.reload ).not.toHaveBeenCalled();
+		const progress = document.querySelector( '.photo-comp-upload-progress' );
+		expect( progress.style.display ).toBe( 'block' );
+		expect( progress.querySelector( '.photo-comp-refresh-btn' ).textContent ).toBe( 'Show my entries' );
+		expect( summary().className ).toBe( 'success' );
+
+		document.querySelector( '.photo-comp-upload-all-btn' ).click();
+		await jest.advanceTimersByTimeAsync( 0 );
+		expect( FakeXhr.requests ).toHaveLength( 3 );
+		expect( FakeXhr.requests[ 2 ].body.get( 'file_0' ).name ).toBe( 'three.jpg' );
+	} );
+
+	it( 'keeps an image added after a batch, just before the page would have reloaded', async () => {
+		await sendTwoWithFirstUploaded();
+		FakeXhr.requests[ 1 ].respond( 200, uploaded );
+		await settle();
+		expect( selectedNames() ).toEqual( [] );
+
+		await selectUnassigned( [ 'three.jpg' ] );
+		await new Promise( ( resolve ) => setTimeout( resolve, 2100 ) );
+
+		expect( window.location.reload ).not.toHaveBeenCalled();
+		expect( selectedNames() ).toEqual( [ 'three.jpg' ] );
+		expect( document.querySelector( '.photo-comp-refresh-btn' ).textContent ).toBe( 'Show my entries' );
+	} );
+
+	it( "doesn't reload the page while a batch started just after another is uploading", async () => {
+		await sendTwoWithFirstUploaded();
+		FakeXhr.requests[ 1 ].respond( 200, uploaded );
+		await settle();
+
+		await selectFiles( [ 'three.jpg' ] );
+		document.querySelector( '.photo-comp-upload-all-btn' ).click();
+		await new Promise( ( resolve ) => setTimeout( resolve, 2100 ) );
+
+		expect( window.location.reload ).not.toHaveBeenCalled();
+		// Nor is there a button that would cut the upload off.
+		expect( document.querySelector( '.photo-comp-refresh-btn' ) ).toBeNull();
+	} );
+
+	it( "doesn't send an image removed while it was waiting its turn", async () => {
+		await selectFiles( [ 'one.jpg', 'two.jpg' ] );
+		document.querySelector( '.photo-comp-upload-all-btn' ).click();
+		await settle();
+
+		document.querySelectorAll( '.photo-comp-remove-btn' )[ 1 ].click();
+		await answerLastAndWait( () => FakeXhr.requests[ 0 ].respond( 200, uploaded ) );
+
+		expect( FakeXhr.requests ).toHaveLength( 1 );
+		expect( summary().textContent ).toBe( 'Successfully uploaded 1 image.' );
+	} );
+
 	it( "takes the last batch's summary away when the next batch starts", async () => {
 		await sendTwoWithFirstUploaded();
 		await answerLastAndWait( () => FakeXhr.requests[ 1 ].respond( 200, refused( 'Only JPEG images are allowed.' ) ) );
@@ -321,6 +435,14 @@ describe( 'drag-and-drop upload', () => {
 
 		expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
 		expect( quotaMessage() ).toBeNull();
+	} );
+
+	it( 'clears the file input once its files are read, so a removed image can be picked again', async () => {
+		// A browser fires no change event when the same file is picked again, unless the input was cleared.
+		await selectFiles( [ 'one.jpg' ] );
+
+		expect( selectedNames() ).toEqual( [ 'one.jpg' ] );
+		expect( document.querySelector( '#batch-file-input' ).files ).toHaveLength( 0 );
 	} );
 
 	it( 'turns away an image in a second go once the quota is full', async () => {
@@ -549,6 +671,16 @@ describe( 'drag-and-drop upload', () => {
 
 			setSubstitute( 2, false );
 			expect( quotaWarning() ).toBeNull();
+		} );
+
+		it( "locks an image's photographer and substitute box once it's being sent", async () => {
+			await pickAndPreview( [ 'one.jpg' ] );
+			typePhotographer( 0, 'Ann Murphy' );
+
+			document.querySelector( '.photo-comp-upload-all-btn' ).click();
+			await settle();
+
+			expect( controlsOff( 'one.jpg' ) ).toEqual( [ true, true, true ] );
 		} );
 
 		it( "sends each image's photographer and whether it's a substitute", async () => {
@@ -827,20 +959,6 @@ describe( 'drag-and-drop upload', () => {
 		} );
 
 		/**
-		 * Select files and wait until each one's preview is on the page.
-		 *
-		 * @param {string[]} names The file names.
-		 */
-		async function selectUnassigned( names ) {
-			const before = document.querySelectorAll( '.photo-comp-preview-item' ).length;
-			pickFiles( names );
-
-			for ( let i = 0; i < 50 && document.querySelectorAll( '.photo-comp-preview-item' ).length < before + names.length; i++ ) {
-				await settle();
-			}
-		}
-
-		/**
 		 * The category control under a file's preview.
 		 *
 		 * @param {string} name The file name.
@@ -896,6 +1014,63 @@ describe( 'drag-and-drop upload', () => {
 
 			expect( selectedNames() ).toEqual( [ 'one.jpg', 'two.jpg', 'three.jpg' ] );
 			expect( quotaMessage() ).toBeNull();
+		} );
+
+		it( "locks an image once it's being sent, and unlocks it if the upload fails", async () => {
+			await selectUnassigned( [ 'one.jpg', 'two.jpg' ] );
+			choose( 'one.jpg', 'colour' );
+			choose( 'one.jpg', 'mono' );
+			document.querySelector( '.photo-comp-upload-all-btn' ).click();
+			await settle();
+
+			// Removing or moving it now couldn't change what's entered. The one still waiting can change.
+			expect( controlsOff( 'one.jpg' ) ).toEqual( [ true, true ] );
+			expect( controlsOff( 'two.jpg' ) ).toEqual( [ false, false ] );
+
+			// Changing the other image refreshes every category control.
+			choose( 'two.jpg', 'colour' );
+			expect( controlsOff( 'one.jpg' ) ).toEqual( [ true, true ] );
+
+			FakeXhr.requests[ 0 ].fail();
+			await settle();
+			expect( controlsOff( 'one.jpg' ) ).toEqual( [ false, false ] );
+			expect( controlsOff( 'two.jpg' ) ).toEqual( [ true, true ] );
+
+			FakeXhr.requests[ 1 ].respond( 200, uploaded );
+			await settle();
+			expect( selectedNames() ).toEqual( [ 'one.jpg' ] );
+		} );
+
+		it( "keeps an image locked while it's being sent, even when its only category stops being the only one", async () => {
+			await selectUnassigned( [ 'one.jpg', 'two.jpg' ] );
+			choose( 'two.jpg', 'colour' );
+			expect( categoryControl( 'one.jpg' ).textContent ).toBe( 'Category: Mono (1 remaining)' );
+			document.querySelector( '.photo-comp-upload-all-btn' ).click();
+			await settle();
+
+			choose( 'two.jpg', 'mono' );
+
+			expect( controlsOff( 'one.jpg' ) ).not.toContain( false );
+		} );
+
+		it( "takes the quota warning away when the image that didn't fit is removed during a batch", async () => {
+			await selectUnassigned( [ 'one.jpg', 'two.jpg' ] );
+			choose( 'one.jpg', 'mono' );
+			choose( 'two.jpg', 'colour' );
+			choose( 'two.jpg', 'mono' );
+			choose( 'one.jpg', 'colour' );
+			document.querySelector( '.photo-comp-upload-all-btn' ).click();
+			await settle();
+			choose( 'two.jpg', 'colour' );
+			expect( quotaWarning() ).toContain( 'You have assigned more images to a category' );
+
+			document.querySelectorAll( '.photo-comp-remove-btn' )[ 1 ].click();
+			FakeXhr.requests[ 0 ].fail();
+			await settle();
+
+			expect( selectedNames() ).toEqual( [ 'one.jpg' ] );
+			expect( document.querySelector( '.photo-comp-upload-all-btn' ).disabled ).toBe( false );
+			expect( quotaWarning() ).toBeNull();
 		} );
 
 		it( 'counts every selected image against the total when a category has more than its quota', async () => {

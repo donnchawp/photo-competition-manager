@@ -146,12 +146,28 @@ class Competition_Settings {
 	);
 
 	/**
+	 * Settings URL keys of the pages a competition can have its own address
+	 * for. The others come from the club's settings only.
+	 *
+	 * @var string[]
+	 */
+	private const COMPETITION_PAGES = array( 'upload_page', 'voting_page' );
+
+	/**
 	 * Competition page URLs found this request, keyed by the posts "last
 	 * changed" time they were found at, then by shortcode tag.
 	 *
 	 * @var array<string, array<string, string>>
 	 */
 	private static $page_urls = array();
+
+	/**
+	 * Which saved page addresses are dead, keyed by the posts "last changed"
+	 * time they were checked at, then by address.
+	 *
+	 * @var array<string, array<string, bool>>
+	 */
+	private static $dead_addresses = array();
 
 	/**
 	 * Default settings structure.
@@ -598,7 +614,7 @@ class Competition_Settings {
 	/**
 	 * The settings a new competition of a type starts with.
 	 *
-	 * Competitions keep their own copy of the club's page links.
+	 * Competitions keep their own copy of the club's upload and voting page links.
 	 *
 	 * @since 0.4.0
 	 * @param object $type Type row.
@@ -606,7 +622,7 @@ class Competition_Settings {
 	 */
 	public static function settings_for_new_competition( object $type ): array {
 		$settings         = self::type_settings( $type );
-		$settings['urls'] = self::global_settings()['urls'] ?? array();
+		$settings['urls'] = array_intersect_key( self::global_settings()['urls'] ?? array(), array_flip( self::COMPETITION_PAGES ) );
 
 		return $settings;
 	}
@@ -1097,25 +1113,26 @@ class Competition_Settings {
 	 *
 	 * Every email with a page link, the Members screen and the reminder job
 	 * use this, so a competition always gets the same link. It takes the
-	 * competition's own setting, then the club's, then a published page
-	 * containing the page's shortcode. It reads the stored settings rather
-	 * than parse(), which fills in a shortcode page before the club's
-	 * setting gets a say.
+	 * address saved_page() finds or, when none is saved, a published page
+	 * containing the page's shortcode.
+	 *
+	 * A dead saved address means there's no page. Nothing else is tried, so
+	 * members are never quietly sent to a page the admin didn't choose;
+	 * dead_page_saved_in() says where the address can be corrected.
 	 *
 	 * @since 0.4.0
+	 * @since 0.8.0 Returns '' when the saved address is dead, and takes the results and top 3 pages from the club's settings only.
 	 * @param string      $page        'voting_page', 'upload_page', 'results_page' or 'top3_page'.
 	 * @param object|null $competition Competition row, or null for the club's page.
 	 * @return string The page URL, or '' when no page can be found.
 	 */
 	public static function page_url( string $page, ?object $competition = null ): string {
-		$url = $competition ? self::stored_page_url( $competition->settings ?? '', $page ) : '';
-
-		if ( '' === $url ) {
-			$url = self::stored_page_url( self::stored_club_settings(), $page );
-		}
+		$url = self::saved_page( $page, $competition )['url'];
 
 		if ( '' === $url && isset( self::PAGE_SHORTCODES[ $page ] ) ) {
 			$url = self::find_page_url_with_shortcode( self::PAGE_SHORTCODES[ $page ] );
+		} elseif ( self::is_dead_address( $url ) ) {
+			$url = '';
 		}
 
 		if ( 'upload_page' === $page ) {
@@ -1124,6 +1141,7 @@ class Competition_Settings {
 			 *
 			 * @since 0.3.0
 			 * @since 0.4.0 Runs on every upload link, and may be passed ''.
+			 * @since 0.8.0 Passed '' when the saved page isn't published.
 			 *
 			 * @param string      $url         Upload page URL, or '' when none was found.
 			 * @param object|null $competition Competition row.
@@ -1132,6 +1150,50 @@ class Competition_Settings {
 		}
 
 		return $url;
+	}
+
+	/**
+	 * Where the dead address is saved, when that's why page_url() finds no page.
+	 *
+	 * @since 0.8.0
+	 * @param string      $page        'voting_page', 'upload_page', 'results_page' or 'top3_page'.
+	 * @param object|null $competition Competition row, or null for the club's page.
+	 * @return string 'competition' or 'settings', or '' when there's a page or no address is saved.
+	 */
+	public static function dead_page_saved_in( string $page, ?object $competition = null ): string {
+		$saved = self::saved_page( $page, $competition );
+
+		return self::is_dead_address( $saved['url'] ) && '' === self::page_url( $page, $competition ) ? $saved['in'] : '';
+	}
+
+	/**
+	 * Why there's no page to link to, once page_url() has found none.
+	 *
+	 * @since 0.8.0
+	 * @param string      $page        'voting_page', 'upload_page' or 'results_page'.
+	 * @param object|null $competition Competition row, or null for the club's page.
+	 * @param string      $not_set     What to say when no address is saved.
+	 * @return string The saved page isn't published or has a new address, and where to correct it, or $not_set.
+	 */
+	public static function no_page_reason( string $page, ?object $competition, string $not_set ): string {
+		$names = array(
+			'upload_page'  => _x( 'upload', 'the upload page', 'photo-competition-manager' ),
+			'voting_page'  => _x( 'voting', 'the voting page', 'photo-competition-manager' ),
+			'results_page' => _x( 'results', 'the results page', 'photo-competition-manager' ),
+		);
+
+		switch ( self::dead_page_saved_in( $page, $competition ) ) {
+			case 'competition':
+				/* translators: %s: which page, 'upload' or 'voting' */
+				return sprintf( __( 'The %s page saved in this competition\'s settings isn\'t published, or its address has changed, so there is no link to it. Publish it again, or correct its address on the competition\'s Settings tab.', 'photo-competition-manager' ), $names[ $page ] );
+
+			case 'settings':
+				/* translators: %s: which page, 'upload', 'voting' or 'results' */
+				return sprintf( __( 'The %s page saved in Settings isn\'t published, or its address has changed, so there is no link to it. Publish it again, or correct its address in Settings.', 'photo-competition-manager' ), $names[ $page ] );
+
+			default:
+				return $not_set;
+		}
 	}
 
 	/**
@@ -1148,6 +1210,123 @@ class Competition_Settings {
 		$url  = '' === $hash ? '' : self::page_url( $page, $competition );
 
 		return '' === $url ? '' : add_query_arg( self::SHARE_PARAM, $hash, $url );
+	}
+
+	/**
+	 * The address saved for a page: the competition's own, then the club's.
+	 *
+	 * A competition's copies of the results and top 3 addresses aren't used,
+	 * because no screen shows them. It reads the stored settings rather than
+	 * parse(), which fills in a shortcode page before the club's setting gets
+	 * a say.
+	 *
+	 * @param string      $page        Settings URL key.
+	 * @param object|null $competition Competition row, or null for the club's page.
+	 * @return array{url: string, in: string} The address, or '', and 'competition' or 'settings'.
+	 */
+	private static function saved_page( string $page, ?object $competition ): array {
+		if ( $competition && in_array( $page, self::COMPETITION_PAGES, true ) ) {
+			$url = self::stored_page_url( $competition->settings ?? '', $page );
+			if ( '' !== $url ) {
+				return array(
+					'url' => $url,
+					'in'  => 'competition',
+				);
+			}
+		}
+
+		return array(
+			'url' => self::stored_page_url( self::stored_club_settings(), $page ),
+			'in'  => 'settings',
+		);
+	}
+
+	/**
+	 * Whether an address belongs to this site but doesn't lead to a published
+	 * post or page. Another site's address can't be checked, so it never is.
+	 *
+	 * Emails look a page up for each member, so the answer is kept until a
+	 * post changes.
+	 *
+	 * @param string $url Saved address, or ''.
+	 * @return bool
+	 */
+	private static function is_dead_address( string $url ): bool {
+		if ( '' === $url || ! self::is_on_this_site( $url ) ) {
+			return false;
+		}
+
+		$last_changed = wp_cache_get_last_changed( 'posts' );
+		if ( ! isset( self::$dead_addresses[ $last_changed ] ) ) {
+			self::$dead_addresses = array( $last_changed => array() );
+		}
+
+		if ( ! isset( self::$dead_addresses[ $last_changed ][ $url ] ) ) {
+			// A plain address (?page_id=N) gives its ID back even when the page is gone, so its status decides.
+			$post_id = url_to_postid( $url );
+
+			self::$dead_addresses[ $last_changed ][ $url ] = $post_id ? 'publish' !== get_post_status( $post_id ) : ! self::is_moved_page( $url );
+		}
+
+		return self::$dead_addresses[ $last_changed ][ $url ];
+	}
+
+	/**
+	 * Whether an address that leads to no post is the old address of a
+	 * published page, moved under another page or out of one, that WordPress
+	 * redirects, so links to it still work.
+	 *
+	 * WordPress also redirects to a page whose name only starts the same. That
+	 * could be a different page, so it doesn't count.
+	 *
+	 * @param string $url Address on this site.
+	 * @return bool
+	 */
+	private static function is_moved_page( string $url ): bool {
+		global $wp_rewrite;
+
+		if ( ! $wp_rewrite->using_permalinks() ) {
+			return false;
+		}
+
+		$home  = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+		$path  = substr( (string) wp_parse_url( $url, PHP_URL_PATH ), strlen( $home ) );
+		$names = explode( '/', trim( preg_replace( '#^index\.php/#', '', $path ), '/' ) );
+
+		// With these permalinks an old page address isn't taken for a page's, but for a post's. It has to look like one to
+		// be redirected: the post's name comes first in them, and there are at most two names in the address.
+		if ( $wp_rewrite->use_verbose_page_rules && ( count( $names ) > 2 || ! preg_match( '#^/(?:index\.php/)?%postname%#', $wp_rewrite->permalink_structure ) ) ) {
+			return false;
+		}
+
+		$name = sanitize_title( end( $names ) );
+
+		return '' !== $name && array() !== get_posts(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'name'        => $name,
+				'numberposts' => 1,
+				'fields'      => 'ids',
+			)
+		);
+	}
+
+	/**
+	 * Whether an address is under this site's, ignoring www. and the scheme
+	 * as url_to_postid() does.
+	 *
+	 * @param string $url Address.
+	 * @return bool
+	 */
+	private static function is_on_this_site( string $url ): bool {
+		$location = static function ( string $address ): string {
+			$parts = wp_parse_url( $address );
+
+			return str_replace( 'www.', '', $parts['host'] ?? '' ) . trailingslashit( $parts['path'] ?? '' );
+		};
+
+		return str_starts_with( $location( $url ), $location( home_url() ) );
 	}
 
 	/**

@@ -92,6 +92,7 @@ class Export_Screen {
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Export Data', 'photo-competition-manager' ); ?></h1>
+			<?php settings_errors( 'photo_competition_export' ); ?>
 
 			<div class="card">
 				<h2><?php esc_html_e( 'Export Votes', 'photo-competition-manager' ); ?></h2>
@@ -249,28 +250,46 @@ class Export_Screen {
 			return;
 		}
 
-		$votes = $this->votes_repository->get_votes_by_competition( $competition_id );
-		if ( empty( $votes ) ) {
+		$export = $this->votes_export( $competition_id );
+		if ( null === $export ) {
+			add_settings_error( 'photo_competition_export', 'no_votes', __( 'That competition has no votes to export.', 'photo-competition-manager' ), 'warning' );
 			return;
 		}
 
-		// Votes on a disqualified entry don't count, and a substitute or an entry left out of the run has none.
-		$competition = $this->competitions_repository->find( $competition_id );
-		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
-		$rows        = $this->votes_csv_rows( $votes, $judged );
-		$filename    = 'votes-' . ( $competition ? $competition->slug : $competition_id ) . '.csv';
-
 		header( 'Content-Type: text/csv' );
-		header( 'Content-Disposition: attachment; filename=' . $filename );
+		header( 'Content-Disposition: attachment; filename=' . $export['filename'] );
 
 		$output = fopen( 'php://output', 'w' );
-		foreach ( $rows as $row ) {
+		foreach ( $export['rows'] as $row ) {
 			fputcsv( $output, sanitize_csv_row( $row ) );
 		}
 
 		// phpcs:ignore
 		fclose( $output );
 		exit;
+	}
+
+	/**
+	 * A competition's votes CSV, archived or not.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param int $competition_id Competition ID.
+	 * @return array{filename: string, rows: array<int, array<int, int|string>>}|null Null when it has no votes that count.
+	 */
+	public function votes_export( int $competition_id ): ?array {
+		// Votes on a disqualified entry don't count, and a substitute or an entry left out of the run has none.
+		$competition = $this->competitions_repository->find( $competition_id, true );
+		$judged      = $competition ? ( new Competition_Workflow( $this->competitions_repository, $this->images_repository ) )->judged_entries( $competition ) : array();
+		$rows        = $this->votes_csv_rows( $this->votes_repository->get_votes_by_competition( $competition_id ), $judged );
+		if ( ! $rows ) {
+			return null;
+		}
+
+		return array(
+			'filename' => $this->export_filename( 'votes', $competition_id, 'csv' ),
+			'rows'     => $rows,
+		);
 	}
 
 	/**
@@ -410,11 +429,8 @@ class Export_Screen {
 			return;
 		}
 
-		$competition = $this->competitions_repository->find( $competition_id );
-		$filename    = 'uploading-users-' . ( $competition ? $competition->slug : $competition_id ) . '.csv';
-
 		header( 'Content-Type: text/csv' );
-		header( 'Content-Disposition: attachment; filename=' . $filename );
+		header( 'Content-Disposition: attachment; filename=' . $this->export_filename( 'uploading-users', $competition_id, 'csv' ) );
 
 		$output = fopen( 'php://output', 'w' );
 
@@ -513,7 +529,7 @@ class Export_Screen {
 
 		// Send the ZIP file to the browser.
 		header( 'Content-Type: application/zip' );
-		header( 'Content-Disposition: attachment; filename=' . $this->originals_zip_name( $competition_id ) );
+		header( 'Content-Disposition: attachment; filename=' . $this->export_filename( 'originals', $competition_id, 'zip' ) );
 		header( 'Content-Length: ' . filesize( $zip_path ) );
 
 		// Streamed, since a ZIP of full-size originals can be bigger than PHP's memory limit.
@@ -530,17 +546,20 @@ class Export_Screen {
 	}
 
 	/**
-	 * The name the originals ZIP downloads as.
+	 * The name an export downloads as: the prefix and the competition's slug, archived or not.
 	 *
 	 * @since 0.7.0
+	 * @since 0.8.0 Names every export, not only the originals ZIP.
 	 *
-	 * @param int $competition_id Competition ID.
+	 * @param string $prefix         What the file holds, e.g. 'votes'.
+	 * @param int    $competition_id Competition ID, used when the competition is gone.
+	 * @param string $extension      File extension.
 	 * @return string File name.
 	 */
-	private function originals_zip_name( int $competition_id ): string {
-		$competition = $this->competitions_repository->find( $competition_id );
+	private function export_filename( string $prefix, int $competition_id, string $extension ): string {
+		$competition = $this->competitions_repository->find( $competition_id, true );
 
-		return 'originals-' . ( $competition ? $competition->slug : $competition_id ) . '.zip';
+		return $prefix . '-' . ( $competition ? $competition->slug : $competition_id ) . '.' . $extension;
 	}
 
 	/**
@@ -555,7 +574,7 @@ class Export_Screen {
 	 */
 	public function build_originals_zip( int $competition_id, array $originals ) {
 		// Outside uploads, which the web server may serve, and under a random name.
-		$zip_path = wp_tempnam( $this->originals_zip_name( $competition_id ) );
+		$zip_path = wp_tempnam( $this->export_filename( 'originals', $competition_id, 'zip' ) );
 
 		// However the request ends: after the download, a cancelled one, a timeout or a fatal error.
 		add_action(

@@ -21,15 +21,10 @@ echo '<label for="competition_id" class="screen-reader-text">' . esc_html__( 'Co
 echo '<select name="competition_id" id="competition_id">';
 $labels = new \PhotoCompetitionManager\Service\Competition_Labels();
 foreach ( $data['competitions'] as $competition ) {
-	$label = $labels->title_for_everyone( $competition );
-	if ( ! empty( $competition->deleted_at ) ) {
-		$label .= ' ' . esc_html__( '(Archived)', 'photo-competition-manager' );
-	}
-
 	printf(
 		'<option value="%1$d" %3$s>%2$s</option>',
 		(int) $competition->id,
-		esc_html( $label ),
+		esc_html( $labels->picker_title( $competition ) ),
 		selected( $data['competition_id'], $competition->id, false )
 	);
 }

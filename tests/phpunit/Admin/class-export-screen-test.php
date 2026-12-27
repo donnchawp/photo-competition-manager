@@ -14,6 +14,7 @@ use PhotoCompetitionManager\Tests\Type_Fixtures;
 use PhotoCompetitionManager\Repository\Competitions_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Service\Actor;
 use PhotoCompetitionManager\Service\Competition_Workflow;
 use PhotoCompetitionManager\Service\Entries;
@@ -197,6 +198,61 @@ class Export_Screen_Test extends Admin_Controller_Test_Case {
 			),
 			( new Export_Screen() )->votes_csv_rows( array( $judged( $bob, 8 ), $judged( $ann, 7 ), $judged( $gone, 9 ) ), array( $image ) )
 		);
+	}
+
+	public function test_an_archived_competitions_votes_export_as_before_it_was_archived(): void {
+		$this->competition_id = $this->create_competition();
+		$entry_id             = ( new Entries() )->add( Actor::admin(), $this->competition_id, $this->create_member(), 'colour', $this->photo( array( 200, 0, 0 ) ) );
+		$this->assertIsInt( $entry_id );
+		$votes = new Votes_Repository();
+		$votes->create_ballot( $this->competition_id, 'colour', 'Ann', array( $entry_id => 7 ) );
+		$votes->create_ballot( $this->competition_id, 'colour', 'Bob', array( $entry_id => 4 ) );
+		$random_number = (int) ( new Images_Repository() )->find( $entry_id )->random_number;
+
+		$this->assertNotWPError( ( new Competitions_Repository() )->archive( $this->competition_id ) );
+		$export = ( new Export_Screen() )->votes_export( $this->competition_id );
+
+		$this->assertSame( 'votes-export-comp.csv', $export['filename'] );
+		$this->assertSame(
+			array(
+				array( 'Category: colour' ),
+				array( 'Voter', 'Image #' . $random_number ),
+				array( 'Ann', 7 ),
+				array( 'Bob', 4 ),
+				array( '' ),
+			),
+			$export['rows']
+		);
+	}
+
+	public function test_exporting_a_competition_without_votes_says_there_are_none(): void {
+		$this->competition_id = $this->create_competition();
+		$this->set_post(
+			array(
+				'action'         => 'export_votes',
+				'competition_id' => $this->competition_id,
+			)
+		);
+		$this->set_post_nonce( 'photo_competition_export_votes', 'photo_competition_export_nonce' );
+
+		$screen = new Export_Screen();
+		$screen->handle_actions();
+		ob_start();
+		$screen->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'setting-error-no_votes', $html );
+	}
+
+	public function test_a_competition_whose_only_votes_are_on_a_disqualified_entry_has_none_to_export(): void {
+		$this->competition_id = $this->create_competition();
+		$entries              = new Entries();
+		$entry_id             = $entries->add( Actor::admin(), $this->competition_id, $this->create_member(), 'colour', $this->photo( array( 200, 0, 0 ) ) );
+		$this->assertIsInt( $entry_id );
+		( new Votes_Repository() )->create_ballot( $this->competition_id, 'colour', 'Ann', array( $entry_id => 7 ) );
+		$this->assertTrue( $entries->set_entry_status( Actor::admin(), $this->competition_id, $entry_id, 'disqualified' ) );
+
+		$this->assertNull( ( new Export_Screen() )->votes_export( $this->competition_id ) );
 	}
 
 	public function test_exporting_a_large_original_puts_the_full_size_file_in_the_zip(): void {

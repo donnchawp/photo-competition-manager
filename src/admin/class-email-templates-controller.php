@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Admin\Traits\Form_Rendering;
 use PhotoCompetitionManager\Service\Email_Kinds;
 use PhotoCompetitionManager\Service\Email_Service;
@@ -20,6 +21,7 @@ use PhotoCompetitionManager\Service\Email_Service;
  */
 class Email_Templates_Controller {
 
+	use Current_Plugin_Page;
 	use Form_Rendering;
 
 	/**
@@ -41,7 +43,7 @@ class Email_Templates_Controller {
 	 * @return void
 	 */
 	public function enqueue_assets( string $hook ): void {
-		if ( 'competitions_page_photo-competition-manager-email-templates' !== $hook ) {
+		if ( ! self::is_page_hook( $hook, 'photo-competition-manager-email-templates' ) ) {
 			return;
 		}
 

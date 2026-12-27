@@ -9,6 +9,7 @@ namespace PhotoCompetitionManager\Admin;
 
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Admin\Traits\Form_Rendering;
 use PhotoCompetitionManager\Repository\Competition_Types_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -21,6 +22,7 @@ use PhotoCompetitionManager\Support\Competition_Settings;
  */
 class Types_Controller {
 
+	use Current_Plugin_Page;
 	use Form_Rendering;
 
 	private const GROUP = 'photo_competition_types';
@@ -66,7 +68,7 @@ class Types_Controller {
 	 * @return void
 	 */
 	public function enqueue_assets( string $hook ): void {
-		if ( 'competitions_page_photo-competition-manager-types' !== $hook ) {
+		if ( ! self::is_page_hook( $hook, 'photo-competition-manager-types' ) ) {
 			return;
 		}
 
@@ -98,7 +100,7 @@ class Types_Controller {
 
 			$back = $this->types_url();
 			if ( is_wp_error( $result ) ) {
-				$this->keep_draft( 0, $posted );
+				$this->keep_form_draft( 'type', 'create', $posted );
 				$back = $this->types_url( array( 'type_action' => 'add' ) );
 			}
 
@@ -118,7 +120,7 @@ class Types_Controller {
 
 			$back = $this->types_url();
 			if ( is_wp_error( $result ) && $type ) {
-				$this->keep_draft( $type_id, $posted );
+				$this->keep_form_draft( 'type', (string) $type_id, $posted );
 				$back = $this->types_url(
 					array(
 						'type_action' => 'edit',
@@ -231,7 +233,7 @@ class Types_Controller {
 	 */
 	private function render_form( string $mode, int $type_id ): string {
 		$type  = 'edit' === $mode ? $this->types->find( $type_id ) : null;
-		$draft = $this->take_draft( 'edit' === $mode ? $type_id : 0 );
+		$draft = $this->take_form_draft( 'type', 'edit' === $mode ? (string) $type_id : 'create' );
 
 		$name        = $draft['name'] ?? ( $type ? $type->name : '' );
 		$grade_names = $draft['grade_names'] ?? ( $type ? $type->grade_names : array() );
@@ -280,43 +282,6 @@ class Types_Controller {
 			'grade_names'   => $this->posted_grade_names(),
 			'unused_grades' => $this->posted_unused_grades( $type ),
 		);
-	}
-
-	/**
-	 * Keep a refused save so the form it goes back to shows what was typed.
-	 *
-	 * @param int                  $type_id The type being edited, or 0 for a new one.
-	 * @param array<string, mixed> $posted  posted_type()'s result.
-	 * @return void
-	 */
-	private function keep_draft( int $type_id, array $posted ): void {
-		set_transient( $this->draft_key(), array( 'type_id' => $type_id ) + $posted, 5 * MINUTE_IN_SECONDS );
-	}
-
-	/**
-	 * Take the current user's refused save for a form, once.
-	 *
-	 * @param int $type_id The type the form edits, or 0 for the add form.
-	 * @return array<string, mixed>|null posted_type()'s shape, or null when there's none for this form.
-	 */
-	private function take_draft( int $type_id ): ?array {
-		$draft = get_transient( $this->draft_key() );
-		if ( ! is_array( $draft ) ) {
-			return null;
-		}
-
-		delete_transient( $this->draft_key() );
-
-		return (int) ( $draft['type_id'] ?? -1 ) === $type_id ? $draft : null;
-	}
-
-	/**
-	 * The transient holding the current user's refused save.
-	 *
-	 * @return string
-	 */
-	private function draft_key(): string {
-		return 'photo_comp_type_draft_' . get_current_user_id();
 	}
 
 	/**

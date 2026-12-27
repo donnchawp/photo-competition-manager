@@ -168,6 +168,19 @@ class Competition_Labels {
 	}
 
 	/**
+	 * A competition's title in an admin drop-down that lists archived ones: marked "(Archived)" when it is.
+	 *
+	 * @since 0.8.0
+	 * @param object $competition Competition row.
+	 * @return string
+	 */
+	public function picker_title( object $competition ): string {
+		$title = $this->title_for_everyone( $competition );
+
+		return empty( $competition->deleted_at ) ? $title : $title . ' ' . __( '(Archived)', 'photo-competition-manager' );
+	}
+
+	/**
 	 * The names of the grades that hold entries, joined; the names of every grade
 	 * the type uses when none do.
 	 *

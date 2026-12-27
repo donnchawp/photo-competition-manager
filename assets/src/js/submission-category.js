@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	const pendingChanges = new Map(); // Track unsaved changes
+	let lastSwap = null; // The entry the page last swapped, and the category it came from, until saved
 
 	// The button's label as the page printed it, already in the site's language.
 	const saveLabel = saveButton.textContent.trim();
@@ -94,7 +95,34 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 
 	/**
-	 * Auto-swap categories for 2-image case.
+	 * Note an entry's new category as a change to save, or drop it when the entry is back where it started.
+	 */
+	function trackChange(select) {
+		const { submissionId, originalCategory } = select.dataset;
+
+		if (select.value === originalCategory) {
+			pendingChanges.delete(submissionId);
+		} else {
+			pendingChanges.set(submissionId, select.value);
+		}
+	}
+
+	/**
+	 * Put back the entry the page swapped when the member moves their own one again.
+	 * If they move the swapped entry themselves, their choice stands.
+	 */
+	function undoLastSwap(changedSelect) {
+		if (lastSwap && lastSwap.select !== changedSelect) {
+			lastSwap.select.value = lastSwap.from;
+			trackChange(lastSwap.select);
+		}
+
+		lastSwap = null;
+	}
+
+	/**
+	 * With two entries and two categories, swap the other entry out of the
+	 * chosen category when it can't take both.
 	 */
 	function autoSwapForTwoImages(changedSelect) {
 		if (categorySelects.length !== 2) {
@@ -114,14 +142,15 @@ document.addEventListener('DOMContentLoaded', () => {
 		const newCategory = changedSelect.value;
 		const otherCategory = otherSelect.value;
 
-		// If both are now in the same category, swap the other one
-		if (newCategory === otherCategory) {
+		// Both entries are in the chosen category, so any quota error is about that one.
+		if (newCategory === otherCategory && validateQuotas().length > 0) {
 			const categoryKeys = Object.keys(categories);
 			const targetCategory = categoryKeys.find((key) => key !== newCategory);
 
 			if (targetCategory) {
+				lastSwap = { select: otherSelect, from: otherCategory };
 				otherSelect.value = targetCategory;
-				pendingChanges.set(otherSelect.dataset.submissionId, targetCategory);
+				trackChange(otherSelect);
 				return true;
 			}
 		}
@@ -185,17 +214,8 @@ document.addEventListener('DOMContentLoaded', () => {
 	 */
 	categorySelects.forEach((select) => {
 		select.addEventListener('change', () => {
-			const submissionId = select.dataset.submissionId;
-			const originalCategory = select.dataset.originalCategory;
-			const newCategory = select.value;
-
-			if (newCategory === originalCategory) {
-				// Reverted to original
-				pendingChanges.delete(submissionId);
-			} else {
-				// Track pending change
-				pendingChanges.set(submissionId, newCategory);
-			}
+			trackChange(select);
+			undoLastSwap(select);
 
 			// Auto-swap for 2-image case
 			autoSwapForTwoImages(select);
@@ -286,6 +306,7 @@ document.addEventListener('DOMContentLoaded', () => {
 					}
 				});
 				pendingChanges.clear();
+				lastSwap = null;
 				saveButton.style.display = 'none';
 			} else {
 				showError(data.message || __('Failed', 'photo-competition-manager'));

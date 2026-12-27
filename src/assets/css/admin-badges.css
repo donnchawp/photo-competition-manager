@@ -1,0 +1,18 @@
+/* Small status labels: Voting Controls' badges and the Open label on the Competitions page (#437). */
+.photo-comp-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 3px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.photo-comp-badge-success {
+	background: #d4edda;
+	color: #155724;
+}
+
+.photo-comp-badge-warning {
+	background: #fcf0c3;
+	color: #6e4e00;
+}

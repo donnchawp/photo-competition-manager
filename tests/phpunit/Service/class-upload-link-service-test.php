@@ -253,6 +253,42 @@ class Upload_Link_Service_Test extends WP_UnitTestCase {
 		$this->assertCount( 0, $this->sent_mail );
 	}
 
+	public function test_upload_links_are_refused_while_the_saved_page_is_not_published_and_sent_once_it_is() {
+		$this->set_permalink_structure( '/%postname%/' );
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => get_permalink( $page_id ) ) ) ) );
+		$competition_id = $this->make_open_competition();
+		$member_id      = $this->make_member( 'Alice', 'alice@example.com' );
+		wp_trash_post( $page_id );
+
+		$result = $this->service->send_to_member( $competition_id, $member_id, true );
+
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'The upload page saved in Settings isn\'t published', $result->get_error_message() );
+		$this->assertCount( 0, $this->sent_mail );
+
+		wp_untrash_post( $page_id );
+		wp_publish_post( $page_id );
+
+		$this->assertTrue( $this->service->send_to_member( $competition_id, $member_id, true ) );
+		$this->assertCount( 1, $this->sent_mail );
+	}
+
+	public function test_a_member_asking_while_the_saved_page_is_not_published_is_logged_with_the_reason() {
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => home_url( '/no-such-page/' ) ) ) ) );
+		$competition_id = $this->make_open_competition();
+
+		$this->assertFalse( $this->service->send_by_email( $competition_id, 'bob@example.com' ) );
+
+		$logs = ( new Logs_Repository() )->find_by_competition( $competition_id, 50, 0, array( 'event_type' => 'upload_link_no_upload_page' ) );
+		$this->assertStringContainsString( 'isn\'t published', $logs[0]->description );
+	}
+
 	public function test_send_by_email_fails_visibly_when_no_upload_page_can_be_found() {
 		delete_option( 'photo_comp_default_settings' );
 		$competition_id = $this->make_open_competition();

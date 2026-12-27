@@ -43,6 +43,11 @@ class Voting_Controller {
 	use Form_Rendering;
 
 	/**
+	 * The page's slug.
+	 */
+	const PAGE = 'photo-competition-manager-voting';
+
+	/**
 	 * The number the workflow steps know each voting stage by. The page counts
 	 * only the steps it lists, so it can show a lower one.
 	 */
@@ -266,7 +271,7 @@ class Voting_Controller {
 		$competition    = $this->load_competition_or_fail( $competition_id );
 
 		if ( '' === Competition_Settings::page_url( 'voting_page', $competition ) ) {
-			$this->fail_voting( 'no_voting_page', __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) );
+			$this->fail_voting( 'no_voting_page', Competition_Settings::no_page_reason( 'voting_page', $competition, __( 'No voting page is set, so there is no link to send.', 'photo-competition-manager' ) ) );
 		}
 
 		$categories = $this->workflow->categories_awaiting_links( $competition );
@@ -579,6 +584,8 @@ class Voting_Controller {
 		}
 
 		settings_errors( 'photo_competition_voting' );
+		// From the Competitions screen, which handles this page's uploads links.
+		settings_errors( 'photo_competition_manager' );
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_email_job_notice( $this->email_jobs );
@@ -591,10 +598,13 @@ class Voting_Controller {
 
 		// Act on the same competition as the public voting and upload pages.
 		$active_competition = $this->competitions->find_current_active();
+		$guide              = new Progress_Guide( $this->competitions, $this->workflow );
 
 		if ( ! $active_competition ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 			echo $this->render_template( 'admin/voting/notice-no-open-competitions.php' );
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $guide->render_without_open_competition();
 			return;
 		}
 
@@ -615,35 +625,25 @@ class Voting_Controller {
 			return; // Stop rendering the rest of the page.
 		}
 
+		// The competition's steps, and what to do next. After the check
+		// above, which stops the page before the steps card.
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		echo $guide->render_for_voting_controls( $active_competition, $images );
+
 		$active_settings = Competition_Settings::parse( $active_competition->settings );
 
-		// Check that required pages are configured.
+		// Page links for the quick actions and the competition-complete panel.
 		$voting_page  = Competition_Settings::page_url( 'voting_page', $active_competition );
 		$results_page = Competition_Settings::page_url( 'results_page', $active_competition );
 		$top3_page    = Competition_Settings::page_url( 'top3_page', $active_competition );
-		if ( empty( $voting_page ) || empty( $results_page ) ) {
-			$missing = array();
-			if ( empty( $voting_page ) ) {
-				$missing[] = __( 'Voting', 'photo-competition-manager' );
-			}
-			if ( empty( $results_page ) ) {
-				$missing[] = __( 'Results', 'photo-competition-manager' );
-			}
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			echo $this->render_template( 'admin/voting/notice-missing-pages.php', array( 'missing' => $missing ) );
-		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_unpaid_notice( $active_competition, $images );
 
-		$finalise_link = $this->render_template(
-			'admin/voting/finalise-link.php',
-			array(
-				'url'       => Finalise_Entries_Controller::url( (int) $active_competition->id ),
-				'finalised' => $this->workflow->is_finalised( $active_competition ),
-			)
-		);
-		echo $finalise_link; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		if ( $this->workflow->is_finalised( $active_competition ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			echo $this->render_template( 'admin/voting/run-order-link.php', array( 'url' => Finalise_Entries_Controller::url( (int) $active_competition->id ) ) );
+		}
 
 		// The Results and Top 3 buttons carry the share link, so they work
 		// while the club's results are private. It shows results before
@@ -667,18 +667,17 @@ class Voting_Controller {
 		$voting_open_globally = null !== $voting_competition;
 
 		// Build list of the competition's categories with images.
-		$image_counts   = array_count_values( wp_list_pluck( $images, 'category' ) );
+		$with_entries   = $this->workflow->categories_with_entries( $active_competition, $images );
 		$all_categories = array();
 		foreach ( Competition_Settings::get_categories( $active_settings ) as $cat ) {
-			$cat_slug    = $cat['slug'] ?? '';
-			$image_count = $image_counts[ $cat_slug ] ?? 0;
+			$cat_slug = (string) ( $cat['slug'] ?? '' );
 
-			if ( $image_count > 0 ) {
+			if ( isset( $with_entries[ $cat_slug ] ) ) {
 				$all_categories[] = array(
 					'competition' => $active_competition,
 					'settings'    => $active_settings,
 					'category'    => $cat,
-					'image_count' => $image_count,
+					'image_count' => $with_entries[ $cat_slug ],
 					'key'         => $active_competition->id . '_' . $cat_slug,
 				);
 			}
@@ -951,10 +950,14 @@ class Voting_Controller {
 			add_settings_error(
 				'photo_competition_voting',
 				'no_voting_page',
-				sprintf(
-					/* translators: %s: URL of the plugin's Settings screen */
-					__( 'Members weren\'t emailed that voting is open, because no voting page is set. <a href="%s">Set the voting page in Settings</a>, or publish a page with the [competition_voting] shortcode.', 'photo-competition-manager' ),
-					esc_url( $this->settings_url() )
+				__( 'Members weren\'t emailed that voting is open.', 'photo-competition-manager' ) . ' ' . Competition_Settings::no_page_reason(
+					'voting_page',
+					$competition,
+					sprintf(
+						/* translators: %s: URL of the plugin's Settings screen */
+						__( 'No voting page is set. <a href="%s">Set the voting page in Settings</a>, or publish a page with the [competition_voting] shortcode.', 'photo-competition-manager' ),
+						esc_url( $this->settings_url() )
+					)
 				),
 				'warning'
 			);
@@ -993,18 +996,7 @@ class Voting_Controller {
 		$reopen_check    = $uploads_closed ? $this->workflow->can_reopen_uploads( $competition ) : true;
 
 		// Build action URLs.
-		$toggle_uploads_url = wp_nonce_url(
-			add_query_arg(
-				array(
-					'page'        => 'photo-competition-manager',
-					'action'      => 'toggle_uploads',
-					'competition' => (int) $competition->id,
-					'ref_page'    => 'voting',
-				),
-				admin_url( 'admin.php' )
-			),
-			'photo_competition_toggle_uploads_' . (int) $competition->id
-		);
+		$toggle_uploads_url = $this->toggle_uploads_url( (int) $competition->id, $uploads_closed, 'voting' );
 
 		$show_results_url = wp_nonce_url(
 			add_query_arg(
@@ -1358,8 +1350,7 @@ class Voting_Controller {
 				'open_refusal'      => is_wp_error( $open_check ) ? $open_check->get_error_message() : '',
 				'open_all_url'      => $action_url( 'open_all_voting' ),
 				'close_all_url'     => $action_url( 'close_all_voting' ),
-				'reset_panel'       => ! empty( array_diff( $stages, array( Competition_Workflow::STAGE_NOT_STARTED ) ) )
-					|| $this->votes->has_votes( $comp_id )
+				'reset_panel'       => $this->workflow->has_voting_to_reset( $competition )
 					? $this->render_reset_panel(
 						$action_url( 'reset_all_voting' ),
 						esc_html__( 'Reset every category back to step 1?', 'photo-competition-manager' ),
@@ -1476,7 +1467,7 @@ class Voting_Controller {
 			'admin/voting/notice-unpaid-entrants.php',
 			array(
 				'names'        => array_values( $names ),
-				'entrants_url' => add_query_arg( 'tab', 'entrants', $this->edit_url( (int) $competition->id ) ),
+				'entrants_url' => $this->tab_url( (int) $competition->id, 'entrants' ),
 			)
 		);
 	}

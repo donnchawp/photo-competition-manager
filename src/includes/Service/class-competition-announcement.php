@@ -173,7 +173,7 @@ class Competition_Announcement {
 		if ( ! Competition_Entry::is_selected( $competition ) ) {
 			$url = Competition_Settings::page_url( 'upload_page', $competition );
 
-			return '' !== $url ? $url : new WP_Error( 'no_upload_page', __( 'No upload page is set, so the email would have no link. Set the upload page in Settings, or publish a page with the [competition_upload] shortcode.', 'photo-competition-manager' ) );
+			return '' !== $url ? $url : new WP_Error( 'no_upload_page', Competition_Settings::no_page_reason( 'upload_page', $competition, __( 'No upload page is set, so the email would have no link. Set the upload page in Settings, or publish a page with the [competition_upload] shortcode.', 'photo-competition-manager' ) ) );
 		}
 
 		if ( ! ( new Registration() )->is_open( $competition ) ) {

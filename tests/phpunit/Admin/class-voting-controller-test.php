@@ -751,6 +751,17 @@ class Voting_Controller_Test extends Admin_Controller_Test_Case {
 		$this->assertSame( 'warning', $notices['no_voting_page'] );
 	}
 
+	public function test_opening_voting_with_an_unpublished_voting_page_says_where_to_correct_it(): void {
+		$this->voting_opened_email_on();
+		$this->competitions->update( $this->competition_id, array( 'settings' => array( 'urls' => array( 'voting_page' => home_url( '/no-such-page/' ) ) ) ) );
+		$this->colour_at( Competition_Workflow::STAGE_PREVIEWED );
+
+		$this->open_colour_voting();
+
+		$notices = wp_list_pluck( get_settings_errors( 'photo_competition_voting' ), 'message', 'code' );
+		$this->assertStringContainsString( 'The voting page saved in this competition\'s settings isn\'t published', $notices['no_voting_page'] );
+	}
+
 	/**
 	 * Judges score a judged competition, so members aren't told voting is open
 	 * and no warning about a missing voting page is shown.

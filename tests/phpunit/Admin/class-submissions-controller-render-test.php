@@ -57,7 +57,7 @@ class Submissions_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 	public function set_up(): void {
 		parent::set_up();
-		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => 'http://example.org/photo-upload/' ) ) ) );
+		update_option( 'photo_comp_default_settings', wp_json_encode( array( 'urls' => array( 'upload_page' => 'https://example.com/photo-upload/' ) ) ) );
 		$this->competitions = new Competitions_Repository();
 		$this->members      = new Members_Repository();
 		$this->images       = new Images_Repository();

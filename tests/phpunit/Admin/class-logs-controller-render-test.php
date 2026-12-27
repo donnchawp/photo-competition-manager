@@ -315,4 +315,41 @@ class Logs_Controller_Render_Test extends Admin_Controller_Test_Case {
 			$this->assertSame( 1, $this->count_matching( $html, '//div[@class="tablenav-pages"]//a[contains(., "' . $link . '")][contains(@href, "' . $filters . '&paged=' . $page . '")]' ), $link );
 		}
 	}
+
+	public function test_an_archived_competitions_logs_show_its_name_and_can_be_filtered(): void {
+		$archived = $this->seed_competition( 'Winter Salon' );
+		$this->seed_log( array( 'competition_id' => $archived ) );
+		$this->competitions->archive( $archived );
+
+		$html = $this->render_normalized();
+
+		$this->assertSame( 1, $this->count_matching( $html, '//td[normalize-space()="Winter Salon"]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//select[@name="competition"]/option[@value="' . $archived . '"][.="Winter Salon (Archived)"]' ) );
+	}
+
+	public function test_a_competition_older_than_the_newest_hundred_keeps_its_name(): void {
+		$oldest = $this->seed_competition( 'Winter Salon', '2019-01-01 10:00:00' );
+		$this->seed_log( array( 'competition_id' => $oldest ) );
+		for ( $i = 0; $i < 100; $i++ ) {
+			$this->seed_competition( 'Monthly ' . $i );
+		}
+
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), '//td[normalize-space()="Winter Salon"]' ) );
+	}
+
+	public function test_the_csv_names_archived_competitions_and_only_deleted_ones_are_unknown(): void {
+		$archived = $this->seed_competition( 'Winter Salon' );
+		$deleted  = $this->seed_competition( 'Summer Showcase' );
+		$this->seed_log( array( 'competition_id' => $archived, 'created_at' => '2026-01-15 10:00:00' ) );
+		$this->seed_log( array( 'competition_id' => $deleted, 'created_at' => '2026-01-14 10:00:00' ) );
+		$this->competitions->archive( $archived );
+		$this->competitions->delete( $deleted );
+
+		$rows = $this->controller->csv_rows( $this->logs->paginate( 10, 0, array() ) );
+
+		$this->assertSame(
+			array( 'Competition', 'Winter Salon', 'Unknown' ),
+			array_column( $rows, 6 )
+		);
+	}
 }

@@ -12,6 +12,7 @@ namespace PhotoCompetitionManager\Tests\Admin;
 
 require_once __DIR__ . '/class-admin-controller-test-case.php';
 
+use PhotoCompetitionManager\Admin\Progress_Guide;
 use PhotoCompetitionManager\Admin\Voting_Controller;
 use PhotoCompetitionManager\Tests\Vote_Fixtures;
 use PhotoCompetitionManager\Tests\Type_Fixtures;
@@ -145,7 +146,9 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(concat(" ", normalize-space(@class), " "), " photo-comp-step ")]' ) );
 		$this->assertSame( 0, $this->count_matching( $html, '//*[contains(@class, "photo-comp-category-tabs")]' ) );
-		$this->assertSame( 1, $this->count_matching( $html, '//p[@class="photo-comp-finalise-link"]/a[contains(@href, "competition=' . $comp_id . '")]' ) );
+		// The competition's steps still show, with what to do next.
+		$this->assertSame( 1, $this->count_matching( $html, '//ol[contains(@class, "photo-comp-progress-steps")]' ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//div[@class="photo-comp-progress-next"]//a[contains(@href, "competition=' . $comp_id . '")]' ) );
 	}
 
 	public function test_render_happy_path(): void {
@@ -592,10 +595,11 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * The Results and Top 3 buttons use the competition's own pages, the same
-	 * ones the missing-pages check and the emails go by, over the club's.
+	 * The quick actions use the same pages the missing-pages check and the
+	 * emails go by: the competition's own voting page, and the club's results
+	 * and top 3 pages.
 	 */
-	public function test_render_quick_actions_link_the_competitions_own_pages(): void {
+	public function test_render_quick_actions_link_the_competitions_pages(): void {
 		update_option(
 			'photo_comp_default_settings',
 			Competition_Settings::encode(
@@ -621,8 +625,7 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 						),
 					),
 					'urls'       => array(
-						'results_page' => 'https://example.com/spring-results',
-						'top3_page'    => 'https://example.com/spring-top3',
+						'voting_page' => 'https://example.com/spring-vote',
 					),
 				),
 			)
@@ -648,10 +651,10 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->controller->render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'href="https://example.com/spring-results"', $html );
-		$this->assertStringContainsString( 'href="https://example.com/spring-top3"', $html );
-		$this->assertStringNotContainsString( 'club-results', $html );
-		$this->assertStringNotContainsString( 'club-top3', $html );
+		$this->assertStringContainsString( 'data-voting-url="https://example.com/spring-vote"', $html );
+		$this->assertStringNotContainsString( 'club-vote', $html );
+		$this->assertStringContainsString( 'href="https://example.com/club-results"', $html );
+		$this->assertStringContainsString( 'href="https://example.com/club-top3"', $html );
 	}
 
 	/**
@@ -867,6 +870,17 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	 * results are published, so they work while the club's results are private.
 	 */
 	public function test_render_results_buttons_carry_the_share_link(): void {
+		update_option(
+			'photo_comp_default_settings',
+			Competition_Settings::encode(
+				array(
+					'urls' => array(
+						'results_page' => 'https://example.com/results',
+						'top3_page'    => 'https://example.com/top3',
+					),
+				)
+			)
+		);
 		$hash      = '0123456789abcdef0123456789abcdef';
 		$comp_id   = $this->competitions->create(
 			array(
@@ -880,11 +894,6 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 							'slug'  => 'colour',
 							'label' => 'Colour',
 						),
-					),
-					'urls'       => array(
-						'voting_page'  => 'https://example.com/vote',
-						'results_page' => 'https://example.com/results',
-						'top3_page'    => 'https://example.com/top3',
 					),
 				),
 			)
@@ -1154,7 +1163,8 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 		$this->assertMatchesRegularExpression( '/Ann<\/td>\s*<td>Scored</', $html );
 		$this->assertMatchesRegularExpression( '/Bob<\/td>\s*<td>Draft: 1 of 1 scored</', $html );
 		$this->assertMatchesRegularExpression( '/Cat<\/td>\s*<td>Draft: 0 of 1 scored</', $html );
-		$this->assertStringNotContainsString( '>7<', $html );
+		// The progress guide numbers its seventh step 7; that isn't a score.
+		$this->assertStringNotContainsString( '>7<', preg_replace( '#<ol class="photo-comp-progress-steps">.*?</ol>#s', '', $html ) );
 	}
 
 	/**
@@ -1309,19 +1319,30 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
-	 * Guard: when neither the competition nor the global settings configure a
-	 * voting page, the missing-pages notice must still appear. The fix for
-	 * the bug above must not suppress a genuinely-missing page.
+	 * Once entries are finalised, Voting Controls still links to the run
+	 * order the club sorts prints by, with the steps guide shown or hidden (#432).
 	 */
-	public function test_render_missing_pages_notice_appears_when_no_urls_configured(): void {
-		// Open competition with default (empty) settings and no global
-		// default settings option saved at all.
-		$this->seed_competition( array() );
+	public function test_render_links_the_run_order_once_entries_are_finalised(): void {
+		$comp_id = $this->seed_competition(
+			array(
+				array(
+					'slug'  => 'colour',
+					'label' => 'Colour',
+				),
+			)
+		);
+		Entry_Fixtures::insert_scored_entry( $comp_id, 'colour', 'Ada', 'beginner', array() );
+		$workflow = new Competition_Workflow( $this->competitions );
+		$this->assertTrue( $workflow->close_uploads( $comp_id ) );
+		$this->assertTrue( $workflow->finalise_entries( $comp_id ) );
+		$run_order = '//a[contains(@href, "page=photo-competition-manager-finalise")][normalize-space(.)="Run order"]';
 
-		ob_start();
-		$this->controller->render();
-		$html = (string) ob_get_clean();
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), $run_order ) );
 
-		$this->assertStringContainsString( 'Missing pages', $html );
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin );
+		update_user_meta( $admin, Progress_Guide::HIDDEN_META, '1' );
+
+		$this->assertSame( 1, $this->count_matching( $this->render_normalized(), $run_order ) );
 	}
 }

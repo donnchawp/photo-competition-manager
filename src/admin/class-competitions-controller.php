@@ -52,6 +52,13 @@ class Competitions_Controller {
 	use Form_Rendering;
 
 	/**
+	 * Competitions listed per page.
+	 *
+	 * @since 0.8.0
+	 */
+	private const PER_PAGE = 10;
+
+	/**
 	 * Competitions repository.
 	 *
 	 * @var Competitions_Repository
@@ -164,7 +171,7 @@ class Competitions_Controller {
 	}
 
 	/**
-	 * Enqueue inline scripts for competitions page.
+	 * Enqueue the competitions page's scripts, and the badge style for the Open label.
 	 *
 	 * @param string $hook Current admin page hook.
 	 * @return void
@@ -174,6 +181,8 @@ class Competitions_Controller {
 			return;
 		}
 
+		// Registered by Admin_Screen::enqueue_admin_assets().
+		wp_enqueue_style( 'photo-competition-manager-admin-badges' );
 		$this->enqueue_category_grade_script();
 		$this->enqueue_award_list_script();
 		$this->enqueue_confirm_script();
@@ -231,6 +240,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->create( $data ) );
 
 			if ( is_wp_error( $result ) ) {
+				$this->keep_form_draft( 'competition', 'create', $this->typed_values( $title, $slug_raw, $open_date_raw, $close_date_raw, $type ? (int) $type->id : null ) );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -279,6 +289,7 @@ class Competitions_Controller {
 			$result = $this->link_overlap_error( $this->competitions->update( $competition_id, $data ) );
 
 			if ( is_wp_error( $result ) ) {
+				$this->keep_form_draft( 'competition', (string) $competition_id, $this->typed_values( $title, $slug_raw, $open_date_raw, $close_date_raw, $data['type_id'] ?? null ) );
 				add_settings_error(
 					'photo_competition_manager',
 					$result->get_error_code(),
@@ -362,7 +373,7 @@ class Competitions_Controller {
 					add_settings_error(
 						'photo_competition_manager',
 						'results_link_generated',
-						__( 'Results share hash generated. Configure a results page URL to get a shareable link.', 'photo-competition-manager' ),
+						__( 'Results share hash generated.', 'photo-competition-manager' ) . ' ' . Competition_Settings::no_page_reason( 'results_page', $competition, __( 'Configure a results page URL to get a shareable link.', 'photo-competition-manager' ) ),
 						'updated'
 					);
 				}
@@ -397,15 +408,18 @@ class Competitions_Controller {
 			$this->redirect_with_settings_errors( $this->dashboard_url() );
 		}
 
-		if ( in_array( $action, array( 'archive', 'restore', 'send_emails', 'email_judges', 'delete', 'reset_votes' ), true ) && isset( $_GET['competition'] ) ) {
+		// Delete and Reset Voting come from their confirmation screen, where the admin types the competition's name.
+		if ( in_array( $action, array( 'delete', 'reset_votes' ), true ) && isset( $_GET['competition'] ) ) {
+			$this->handle_confirmed_by_name( $action, absint( wp_unslash( $_GET['competition'] ) ) );
+		}
+
+		if ( in_array( $action, array( 'archive', 'restore', 'send_emails', 'email_judges' ), true ) && isset( $_GET['competition'] ) ) {
 			$competition_id = absint( wp_unslash( $_GET['competition'] ) );
 			$nonces         = array(
 				'send_emails'  => 'photo_competition_send_emails_',
 				'email_judges' => 'photo_competition_email_judges_',
 				'archive'      => 'photo_competition_archive_',
 				'restore'      => 'photo_competition_restore_',
-				'delete'       => 'photo_competition_delete_',
-				'reset_votes'  => 'photo_competition_reset_votes_',
 			);
 			$nonce_action   = $nonces[ $action ];
 
@@ -420,57 +434,6 @@ class Competitions_Controller {
 
 				$this->send_judge_links( $competition, $this->competition_judges->judges_for( $competition_id ) );
 				$this->redirect_with_settings_errors( $this->judges_section_url( $competition_id ) );
-			}
-
-			if ( 'delete' === $action ) {
-				// The entries go first, so their files and originals go with them.
-				$result = $this->entries->remove_competition_entries( Actor::admin(), $competition_id );
-				if ( ! is_wp_error( $result ) ) {
-					$result = $this->competitions->delete( $competition_id );
-				}
-
-				if ( is_wp_error( $result ) ) {
-					add_settings_error(
-						'photo_competition_manager',
-						$result->get_error_code(),
-						$result->get_error_message(),
-						'error'
-					);
-				} else {
-					$this->email_jobs->discard_competition_jobs( $competition_id, __( 'Competition deleted', 'photo-competition-manager' ) );
-					$this->upload_links_on_open()->unschedule( $competition_id );
-
-					add_settings_error(
-						'photo_competition_manager',
-						'deleted',
-						__( 'Competition permanently deleted.', 'photo-competition-manager' ),
-						'updated'
-					);
-				}
-
-				$this->redirect_with_settings_errors( $this->dashboard_url() );
-			}
-
-			if ( 'reset_votes' === $action ) {
-				$result = $this->workflow->reset_competition( $competition_id );
-
-				if ( is_wp_error( $result ) ) {
-					add_settings_error(
-						'photo_competition_manager',
-						$result->get_error_code(),
-						$result->get_error_message(),
-						'error'
-					);
-				} else {
-					add_settings_error(
-						'photo_competition_manager',
-						'votes_reset',
-						__( 'All votes, tokens, and voting progress have been reset for this competition.', 'photo-competition-manager' ),
-						'updated'
-					);
-				}
-
-				$this->redirect_with_settings_errors( $this->dashboard_url() );
 			}
 
 			if ( 'send_emails' === $action ) {
@@ -540,32 +503,13 @@ class Competitions_Controller {
 
 			check_admin_referer( 'photo_competition_toggle_uploads_' . $competition_id );
 
+			// The link says what it means, so a double click or a stale tab
+			// can't do the opposite of what the button says.
+			$intent      = isset( $_GET['uploads'] ) ? sanitize_key( wp_unslash( $_GET['uploads'] ) ) : '';
 			$competition = $this->competitions->find( $competition_id );
 
 			if ( $competition ) {
-				$uploads_closed = $this->workflow->uploads_closed( $competition );
-				$result         = $uploads_closed
-					? $this->workflow->reopen_uploads( $competition_id )
-					: $this->workflow->close_uploads( $competition_id );
-
-				if ( is_wp_error( $result ) ) {
-					add_settings_error(
-						'photo_competition_manager',
-						$result->get_error_code(),
-						$result->get_error_message(),
-						'error'
-					);
-				} else {
-					$message = $uploads_closed
-						? __( 'Uploads reopened. Members can now upload images.', 'photo-competition-manager' )
-						: __( 'Uploads closed. Members can no longer upload images.', 'photo-competition-manager' );
-					add_settings_error(
-						'photo_competition_manager',
-						'uploads_toggled',
-						$message,
-						'updated'
-					);
-				}
+				$this->apply_uploads_intent( $competition, $intent );
 			}
 
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Safe read of ref_page for redirect routing.
@@ -617,7 +561,7 @@ class Competitions_Controller {
 				add_settings_error(
 					'photo_competition_manager',
 					'scored_by_locked',
-					__( 'Votes have been cast, so this competition can\'t switch between members and judges scoring it. Reset its votes first.', 'photo-competition-manager' ),
+					__( 'Votes have been cast, so this competition can\'t switch between members and judges scoring it. Reset it and clear its votes first.', 'photo-competition-manager' ),
 					'error'
 				);
 
@@ -998,7 +942,7 @@ class Competitions_Controller {
 			$link = Judge_Link::url( $competition, $judge->token );
 
 			if ( '' === $link ) {
-				$this->queue_notice( 'judge_link_no_voting_page', __( 'No voting page is set for this competition and no published page has the voting shortcode, so there is no link to send.', 'photo-competition-manager' ), 'error' );
+				$this->queue_notice( 'judge_link_no_voting_page', Competition_Settings::no_page_reason( 'voting_page', $competition, __( 'No voting page is set for this competition and no published page has the voting shortcode, so there is no link to send.', 'photo-competition-manager' ) ), 'error' );
 				return;
 			}
 
@@ -1056,19 +1000,6 @@ class Competitions_Controller {
 	 */
 	private function settings_tab_url( int $competition_id ): string {
 		return $this->tab_url( $competition_id, 'settings' );
-	}
-
-	/**
-	 * A competition's edit screen URL, on a tab.
-	 *
-	 * @since 0.4.0
-	 *
-	 * @param int    $competition_id Competition ID.
-	 * @param string $tab            Tab slug.
-	 * @return string
-	 */
-	private function tab_url( int $competition_id, string $tab ): string {
-		return add_query_arg( 'tab', $tab, $this->edit_url( $competition_id ) );
 	}
 
 	/**
@@ -1151,14 +1082,23 @@ class Competitions_Controller {
 			return;
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars to render a confirmation screen; the action it posts checks a nonce.
+		$confirm_query = isset( $_GET['confirm'] ) ? sanitize_key( wp_unslash( $_GET['confirm'] ) ) : '';
+		if ( in_array( $confirm_query, array( 'delete', 'reset_votes' ), true ) && $competition_query ) {
+			settings_errors( 'photo_competition_manager' );
+			echo $this->render_confirm_screen( $confirm_query, $competition_query ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+			return;
+		}
+
 		settings_errors( 'photo_competition_manager' );
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_email_job_notice( $this->email_jobs );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars for filtering only; no data mutation.
-		$view         = isset( $_GET['view'] ) ? sanitize_text_field( wp_unslash( $_GET['view'] ) ) : 'active';
-		$competitions = $this->competitions->all( 10, 'archived' === $view, 'archived' === $view );
+		$view = isset( $_GET['view'] ) && 'archived' === $_GET['view'] ? 'archived' : 'active';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading query vars for paging only; no data mutation.
+		$paged = isset( $_GET['paged'] ) ? absint( wp_unslash( $_GET['paged'] ) ) : 1;
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Photo Competition Manager Dashboard', 'photo-competition-manager' ) . '</h1>';
@@ -1169,11 +1109,184 @@ class Competitions_Controller {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 		echo $this->render_judges_needed_notice();
 
-		echo $this->render_competition_table( $competitions, $view ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
+		echo $this->render_competition_table( $view, $paged ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 		echo $this->render_create_form(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
 
 		echo '</div>';
+	}
+
+	/**
+	 * Delete a competition, or reset its voting, once the admin has typed its
+	 * name on the confirmation screen. A name that doesn't match, as from an
+	 * old link that sends none, changes nothing and goes back to the screen.
+	 *
+	 * @since 0.8.0
+	 * @param string $action         delete or reset_votes.
+	 * @param int    $competition_id Competition ID.
+	 * @return void
+	 */
+	private function handle_confirmed_by_name( string $action, int $competition_id ): void {
+		check_admin_referer( self::confirm_nonce_action( $action, $competition_id ) );
+
+		$competition = $this->competitions->find( $competition_id, true );
+		if ( ! $competition ) {
+			$this->queue_notice( 'competition_not_found', __( 'Competition not found.', 'photo-competition-manager' ), 'error' );
+			$this->redirect_with_settings_errors( $this->dashboard_url() );
+		}
+
+		// An old link from before the screen sends no name: it just opens the screen.
+		if ( ! isset( $_POST['confirm_name'] ) ) {
+			wp_safe_redirect( $this->confirm_url( $action, $competition_id ) );
+			exit;
+		}
+
+		$typed = sanitize_text_field( wp_unslash( $_POST['confirm_name'] ) );
+		if ( ! self::names_match( $typed, $this->confirm_name( $competition ) ) ) {
+			$this->queue_notice( 'confirm_name_mismatch', __( 'The name you typed doesn\'t match the competition\'s name, so nothing was changed.', 'photo-competition-manager' ), 'error' );
+			$this->redirect_with_settings_errors( $this->confirm_url( $action, $competition_id ) );
+		}
+
+		if ( 'delete' === $action ) {
+			$this->delete_competition( $competition_id );
+		} elseif ( 'reset_votes' === $action ) {
+			$this->reset_voting( $competition_id, ! empty( $_POST['keep_votes'] ) );
+		}
+
+		$this->redirect_with_settings_errors( $this->dashboard_url() );
+	}
+
+	/**
+	 * Delete a competition and everything it holds, and say how it went.
+	 *
+	 * @since 0.8.0
+	 * @param int $competition_id Competition ID.
+	 * @return void
+	 */
+	private function delete_competition( int $competition_id ): void {
+		// The entries go first, so their files and originals go with them.
+		$result = $this->entries->remove_competition_entries( Actor::admin(), $competition_id );
+		if ( ! is_wp_error( $result ) ) {
+			$result = $this->competitions->delete( $competition_id );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			$this->queue_notice( $result->get_error_code(), $result->get_error_message(), 'error' );
+			return;
+		}
+
+		$this->email_jobs->discard_competition_jobs( $competition_id, __( 'Competition deleted', 'photo-competition-manager' ) );
+		$this->upload_links_on_open()->unschedule( $competition_id );
+		$this->queue_notice( 'deleted', __( 'Competition permanently deleted.', 'photo-competition-manager' ), 'updated' );
+	}
+
+	/**
+	 * Put every category of a competition back to step 1, and say how it went.
+	 *
+	 * @since 0.8.0
+	 * @param int  $competition_id Competition ID.
+	 * @param bool $keep_votes     Whether to keep the votes.
+	 * @return void
+	 */
+	private function reset_voting( int $competition_id, bool $keep_votes ): void {
+		$result = $this->workflow->reset_competition( $competition_id, ! $keep_votes );
+
+		if ( is_wp_error( $result ) ) {
+			$this->queue_notice( $result->get_error_code(), $result->get_error_message(), 'error' );
+			return;
+		}
+
+		$this->queue_notice(
+			'votes_reset',
+			$keep_votes
+				? __( 'Every category reset to step 1. Existing votes were kept.', 'photo-competition-manager' )
+				: __( 'Every category reset to step 1 and all votes cleared.', 'photo-competition-manager' ),
+			'updated'
+		);
+	}
+
+	/**
+	 * Whether a typed name matches a competition's name, ignoring case and
+	 * extra spaces.
+	 *
+	 * @since 0.8.0
+	 * @param string $typed What the admin typed.
+	 * @param string $name  The competition's name.
+	 * @return bool
+	 */
+	private static function names_match( string $typed, string $name ): bool {
+		$normal = static fn( string $text ): string => mb_strtolower( sanitize_text_field( $text ) );
+		$want   = $normal( $name );
+
+		return '' !== $want && $normal( $typed ) === $want;
+	}
+
+	/**
+	 * The name the admin types to confirm: the title as the list shows it.
+	 *
+	 * @since 0.8.0
+	 * @param object $competition Competition row.
+	 * @return string
+	 */
+	private function confirm_name( object $competition ): string {
+		return ( new Competition_Labels() )->title_for_everyone( $competition );
+	}
+
+	/**
+	 * The nonce action of a delete or reset_votes confirmation.
+	 *
+	 * @since 0.8.0
+	 * @param string $action         delete or reset_votes.
+	 * @param int    $competition_id Competition ID.
+	 * @return string
+	 */
+	private static function confirm_nonce_action( string $action, int $competition_id ): string {
+		return 'photo_competition_' . $action . '_' . $competition_id;
+	}
+
+	/**
+	 * The URL of the confirmation screen for deleting a competition or
+	 * resetting its voting. Its form posts back to the same URL.
+	 *
+	 * @since 0.8.0
+	 * @param string $action         delete or reset_votes.
+	 * @param int    $competition_id Competition ID.
+	 * @return string
+	 */
+	private function confirm_url( string $action, int $competition_id ): string {
+		return add_query_arg(
+			array(
+				'confirm'     => $action,
+				'competition' => $competition_id,
+			),
+			$this->dashboard_url()
+		);
+	}
+
+	/**
+	 * Render the confirmation screen, where the admin types the competition's name.
+	 *
+	 * @since 0.8.0
+	 * @param string $action         delete or reset_votes.
+	 * @param int    $competition_id Competition ID.
+	 * @return string
+	 */
+	private function render_confirm_screen( string $action, int $competition_id ): string {
+		$competition = $this->competitions->find( $competition_id, true );
+
+		return $this->render_template(
+			'admin/competitions/confirm-by-name.php',
+			array(
+				'found'         => (bool) $competition,
+				'action'        => $action,
+				// Reset Voting on a competition whose voting hasn't started only warns.
+				'nothing_to_do' => $competition && 'reset_votes' === $action && ! $this->workflow->has_voting_to_reset( $competition ),
+				'name'          => $competition ? $this->confirm_name( $competition ) : '',
+				'form_url'      => $this->confirm_url( $action, $competition_id ),
+				'nonce_action'  => self::confirm_nonce_action( $action, $competition_id ),
+				'dashboard_url' => $this->dashboard_url(),
+			)
+		);
 	}
 
 	/**
@@ -1281,20 +1394,21 @@ class Competitions_Controller {
 		$types   = $this->types->all();
 		$type    = array_column( $types, null, 'id' )[ (int) $competition->type_id ] ?? null;
 		$several = count( $types ) > 1;
+		$typed   = $this->take_form_draft( 'competition', (string) $competition->id ) ?? array();
 
 		return $this->render_template(
 			'admin/competitions/general-form.php',
 			array(
 				'types'            => $several ? $types : array(),
-				'type_id'          => (int) $competition->type_id,
+				'type_id'          => (int) ( $typed['type_id'] ?? $competition->type_id ),
 				'type_name'        => $type ? $type->name : '',
 				'type_locked'      => $several && $this->competitions->has_entries( (int) $competition->id ),
 				'competition_id'   => (int) $competition->id,
-				'title'            => $competition->title,
-				'slug'             => $competition->slug,
+				'title'            => $typed['title'] ?? $competition->title,
+				'slug'             => $typed['slug'] ?? $competition->slug,
 				'label_format'     => $this->get_ui_date_label(),
-				'open_date_value'  => $this->format_date_for_input( $competition->open_date ),
-				'close_date_value' => $this->format_date_for_input( $competition->close_date ),
+				'open_date_value'  => $typed['open_date'] ?? $this->format_date_for_input( $competition->open_date ),
+				'close_date_value' => $typed['close_date'] ?? $this->format_date_for_input( $competition->close_date ),
 			)
 		);
 	}
@@ -1306,7 +1420,8 @@ class Competitions_Controller {
 	 * @return string
 	 */
 	private function render_competition_settings_form( object $competition ): string {
-		$settings            = Competition_Settings::parse( $competition->settings );
+		// Saving the form stores its page addresses, so it shows only the ones already saved.
+		$settings            = Competition_Settings::parse_without_pages( $competition->settings );
 		$categories          = Competition_Settings::get_categories( $settings );
 		$upload              = Competition_Settings::get_upload_constraints( $settings );
 		$voting              = Competition_Settings::get_voting_config( $settings );
@@ -1510,13 +1625,13 @@ class Competitions_Controller {
 
 
 	/**
-	 * Render competitions list table.
+	 * Render one page of the competitions list, with links to the other pages.
 	 *
-	 * @param  array<int, object> $competitions Competitions.
-	 * @param  string             $view         Current view.
+	 * @param  string $view  Current view, 'active' or 'archived'.
+	 * @param  int    $paged Page asked for; one past the end shows the last page.
 	 * @return string
 	 */
-	private function render_competition_table( array $competitions, string $view ): string {
+	private function render_competition_table( string $view, int $paged ): string {
 		$total_active   = $this->competitions->count( false );
 		$total_archived = $this->competitions->count( true );
 
@@ -1535,16 +1650,15 @@ class Competitions_Controller {
 			$views[] = array(
 				'label'      => $view_label,
 				'count'      => $view_counts[ $view_slug ],
-				'url'        => add_query_arg(
-					array(
-						'page' => 'photo-competition-manager',
-						'view' => $view_slug,
-					),
-					admin_url( 'admin.php' )
-				),
+				'url'        => add_query_arg( 'view', $view_slug, $this->dashboard_url() ),
 				'is_current' => $view_slug === $view,
 			);
 		}
+
+		$is_archived_view = 'archived' === $view;
+		$total_pages      = max( 1, (int) ceil( $view_counts[ $view ] / self::PER_PAGE ) );
+		$paged            = min( max( 1, $paged ), $total_pages );
+		$competitions     = $this->competitions->all( self::PER_PAGE, $is_archived_view, $is_archived_view, ( $paged - 1 ) * self::PER_PAGE );
 
 		$rows   = array();
 		$labels = new Competition_Labels();
@@ -1564,17 +1678,7 @@ class Competitions_Controller {
 					$reopen_check   = $this->workflow->can_reopen_uploads( $competition );
 					$reopen_refusal = is_wp_error( $reopen_check ) ? $reopen_check->get_error_message() : '';
 				}
-				$toggle_uploads_url = wp_nonce_url(
-					add_query_arg(
-						array(
-							'page'        => 'photo-competition-manager',
-							'action'      => 'toggle_uploads',
-							'competition' => $comp_id,
-						),
-						admin_url( 'admin.php' )
-					),
-					'photo_competition_toggle_uploads_' . $comp_id
-				);
+				$toggle_uploads_url = $this->toggle_uploads_url( $comp_id, $uploads_closed );
 			}
 
 			$is_open        = $this->workflow->is_open( $competition );
@@ -1661,29 +1765,8 @@ class Competitions_Controller {
 				);
 			}
 
-			$reset_votes_url = wp_nonce_url(
-				add_query_arg(
-					array(
-						'page'        => 'photo-competition-manager',
-						'action'      => 'reset_votes',
-						'competition' => $comp_id,
-					),
-					admin_url( 'admin.php' )
-				),
-				'photo_competition_reset_votes_' . $comp_id
-			);
-
-			$delete_url = wp_nonce_url(
-				add_query_arg(
-					array(
-						'page'        => 'photo-competition-manager',
-						'action'      => 'delete',
-						'competition' => $comp_id,
-					),
-					admin_url( 'admin.php' )
-				),
-				'photo_competition_delete_' . $comp_id
-			);
+			$reset_votes_url = $this->confirm_url( 'reset_votes', $comp_id );
+			$delete_url      = $this->confirm_url( 'delete', $comp_id );
 
 			// The results page with the share link shows the results however the club has set who sees them.
 			$results_url = $is_archived ? '' : Competition_Settings::share_url( $competition );
@@ -1715,13 +1798,26 @@ class Competitions_Controller {
 			);
 		}
 
-		return $this->render_template(
+		$html = $this->render_template(
 			'admin/competitions/competitions-table.php',
 			array(
 				'views' => $views,
 				'rows'  => $rows,
 			)
 		);
+
+		if ( $total_pages > 1 ) {
+			$html .= $this->render_template(
+				'admin/shared/pagination.php',
+				array(
+					'current_page' => $paged,
+					'total_pages'  => $total_pages,
+					'base_url'     => add_query_arg( 'view', $view, $this->dashboard_url() ),
+				)
+			);
+		}
+
+		return $html;
 	}
 
 	/**
@@ -1737,7 +1833,96 @@ class Competitions_Controller {
 			array(
 				'label_format' => $this->get_ui_date_label(),
 				'types'        => count( $types ) > 1 ? $types : array(),
+				'typed'        => $this->take_form_draft( 'competition', 'create' ) ?? array(),
 			)
+		);
+	}
+
+	/**
+	 * What the admin typed into the create or edit competition form, to show
+	 * again when the save is refused.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param string   $title      Sanitised title.
+	 * @param string   $slug       Slug as typed.
+	 * @param string   $open_date  Open date as typed.
+	 * @param string   $close_date Close date as typed.
+	 * @param int|null $type_id    Chosen type, or null when none was chosen.
+	 * @return array<string, int|string> Title, slug, open_date and close_date, and type_id when a type was chosen.
+	 */
+	private function typed_values( string $title, string $slug, string $open_date, string $close_date, ?int $type_id ): array {
+		$typed = array(
+			'title'      => $title,
+			'slug'       => $slug,
+			'open_date'  => $open_date,
+			'close_date' => $close_date,
+		);
+
+		if ( null !== $type_id ) {
+			$typed['type_id'] = $type_id;
+		}
+
+		return $typed;
+	}
+
+	/**
+	 * Close or reopen uploads as the clicked link asked, doing nothing when
+	 * they are already in that state.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition.
+	 * @param string $intent      'close', 'reopen', or anything else for a link without one.
+	 * @return void
+	 */
+	private function apply_uploads_intent( object $competition, string $intent ): void {
+		if ( ! in_array( $intent, array( 'close', 'reopen' ), true ) ) {
+			add_settings_error(
+				'photo_competition_manager',
+				'uploads_intent_missing',
+				__( 'Uploads were not changed, because that link was out of date. Please try again.', 'photo-competition-manager' ),
+				'error'
+			);
+			return;
+		}
+
+		$uploads_closed = $this->workflow->uploads_closed( $competition );
+		$close          = 'close' === $intent;
+
+		if ( $close === $uploads_closed ) {
+			add_settings_error(
+				'photo_competition_manager',
+				$close ? 'uploads_already_closed' : 'uploads_already_open',
+				$close
+					? __( 'Uploads are already closed.', 'photo-competition-manager' )
+					: __( 'Uploads are already open.', 'photo-competition-manager' ),
+				'info'
+			);
+			return;
+		}
+
+		$result = $close
+			? $this->workflow->close_uploads( (int) $competition->id )
+			: $this->workflow->reopen_uploads( (int) $competition->id );
+
+		if ( is_wp_error( $result ) ) {
+			add_settings_error(
+				'photo_competition_manager',
+				$result->get_error_code(),
+				$result->get_error_message(),
+				'error'
+			);
+			return;
+		}
+
+		add_settings_error(
+			'photo_competition_manager',
+			'uploads_toggled',
+			$close
+				? __( 'Uploads closed. Members can no longer upload images.', 'photo-competition-manager' )
+				: __( 'Uploads reopened. Members can now upload images.', 'photo-competition-manager' ),
+			'updated'
 		);
 	}
 }

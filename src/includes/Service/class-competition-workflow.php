@@ -15,6 +15,7 @@ use PhotoCompetitionManager\Repository\Draft_Scores_Repository;
 use PhotoCompetitionManager\Repository\Entrants_Repository;
 use PhotoCompetitionManager\Repository\Images_Repository;
 use PhotoCompetitionManager\Repository\Members_Repository;
+use PhotoCompetitionManager\Repository\Upload_Token_Repository;
 use PhotoCompetitionManager\Repository\Votes_Repository;
 use PhotoCompetitionManager\Repository\Voting_Token_Repository;
 use PhotoCompetitionManager\Support\Competition_Settings;
@@ -265,6 +266,26 @@ class Competition_Workflow {
 	}
 
 	/**
+	 * Whether there's voting to reset: a category has moved past step 1, even
+	 * if only to Preview, or the competition has votes, as a reset that kept
+	 * them leaves.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return bool
+	 */
+	public function has_voting_to_reset( object $competition ): bool {
+		foreach ( $this->category_slugs( $competition ) as $category_slug ) {
+			if ( self::STAGE_NOT_STARTED !== $this->stage( $competition, $category_slug ) ) {
+				return true;
+			}
+		}
+
+		return $this->votes->has_votes( (int) $competition->id );
+	}
+
+	/**
 	 * Whether a category is accepting votes: its stage takes votes, and the
 	 * competition is inside its dates.
 	 *
@@ -374,7 +395,7 @@ class Competition_Workflow {
 		}
 
 		if ( $this->votes->has_votes( (int) $competition->id ) ) {
-			return new WP_Error( 'votes_exist', __( 'Votes have been cast, so uploads can\'t reopen. Reset the competition\'s votes first.', 'photo-competition-manager' ) );
+			return new WP_Error( 'votes_exist', __( 'Votes have been cast, so uploads can\'t reopen. Reset the competition and clear its votes first.', 'photo-competition-manager' ) );
 		}
 
 		return true;
@@ -1385,6 +1406,44 @@ class Competition_Workflow {
 				return $state;
 			}
 		);
+	}
+
+	/**
+	 * When upload emails last went out: automatically as uploads opened, or
+	 * any upload link emailed since, by any route. In UTC.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object $competition Competition row.
+	 * @return string|null Null when they never have.
+	 */
+	public function upload_emails_sent_at( object $competition ): ?string {
+		$times = array_filter( array( $this->upload_links_sent_on_open_at( $competition ), ( new Upload_Token_Repository() )->last_sent_at( (int) $competition->id ) ) );
+
+		return $times ? max( $times ) : null;
+	}
+
+	/**
+	 * The competition's categories that have entries to vote on, in the
+	 * order the competition lists them, with how many entries each has.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param object             $competition Competition row.
+	 * @param array<int, object> $entries     Its entries, from judged_entries().
+	 * @return array<string, int> Category slug => number of entries.
+	 */
+	public function categories_with_entries( object $competition, array $entries ): array {
+		$counts = array_count_values( wp_list_pluck( $entries, 'category' ) );
+		$with   = array();
+		foreach ( Competition_Settings::get_categories( Competition_Settings::parse( $competition->settings ) ) as $category ) {
+			$slug = (string) ( $category['slug'] ?? '' );
+			if ( ! empty( $counts[ $slug ] ) ) {
+				$with[ $slug ] = $counts[ $slug ];
+			}
+		}
+
+		return $with;
 	}
 
 	/**

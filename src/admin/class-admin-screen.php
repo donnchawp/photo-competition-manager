@@ -10,6 +10,7 @@ namespace PhotoCompetitionManager\Admin;
 defined( 'ABSPATH' ) || exit; // Exit if accessed directly.
 
 use PhotoCompetitionManager\API\Live_Judging_API;
+use PhotoCompetitionManager\Admin\Traits\Current_Plugin_Page;
 use PhotoCompetitionManager\Dependencies;
 
 /**
@@ -18,6 +19,8 @@ use PhotoCompetitionManager\Dependencies;
  * @since 0.1.0
  */
 class Admin_Screen {
+
+	use Current_Plugin_Page;
 
 	/**
 	 * Competitions controller.
@@ -132,6 +135,20 @@ class Admin_Screen {
 	private $email_job_controller;
 
 	/**
+	 * The competition progress guide.
+	 *
+	 * @var Progress_Guide
+	 */
+	private $progress_guide;
+
+	/**
+	 * The warning that a page members need is missing.
+	 *
+	 * @var Missing_Pages_Notice
+	 */
+	private $missing_pages_notice;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Dependencies|null $deps Optional dependencies container.
@@ -164,6 +181,8 @@ class Admin_Screen {
 		$this->logs_controller             = new Logs_Controller( $deps->logs, $deps->competitions );
 		$this->announcements_controller    = new Announcements_Controller( $deps->competitions, $deps->members, $deps->email_job_manager );
 		$this->email_job_controller        = new Email_Job_Controller( $deps->email_job_manager, $deps->competitions );
+		$this->progress_guide              = new Progress_Guide( $deps->competitions );
+		$this->missing_pages_notice        = new Missing_Pages_Notice( $deps->competitions );
 	}
 
 	/**
@@ -192,6 +211,11 @@ class Admin_Screen {
 		$this->logs_controller->register();
 		$this->announcements_controller->register();
 		$this->email_job_controller->register();
+
+		// The guide's line and the missing-pages warning show on every
+		// plugin page, each from this one hook.
+		$this->progress_guide->register();
+		$this->missing_pages_notice->register();
 	}
 
 	/**
@@ -214,7 +238,7 @@ class Admin_Screen {
 			__( 'Setup Wizard', 'photo-competition-manager' ),
 			__( 'Setup Wizard', 'photo-competition-manager' ),
 			'manage_photo_competitions',
-			'photo-competition-manager-setup',
+			Setup_Wizard_Controller::PAGE,
 			array( $this->setup_wizard_controller, 'render' )
 		);
 
@@ -268,7 +292,7 @@ class Admin_Screen {
 			__( 'Voting Controls', 'photo-competition-manager' ),
 			__( 'Voting Controls', 'photo-competition-manager' ),
 			'manage_photo_competitions',
-			'photo-competition-manager-voting',
+			Voting_Controller::PAGE,
 			array( $this->voting_controller, 'render' )
 		);
 
@@ -347,15 +371,23 @@ class Admin_Screen {
 	 * @return void
 	 */
 	public function enqueue_admin_assets( string $hook ): void {
-		// Only load on voting controls page.
-		if ( 'competitions_page_photo-competition-manager-voting' !== $hook ) {
+		// Registered on every admin page so other screens can enqueue the badges by handle.
+		wp_register_style(
+			'photo-competition-manager-admin-badges',
+			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-badges.css',
+			array(),
+			PHOTO_COMPETITION_MANAGER_VERSION
+		);
+
+		// Only load the slideshow on voting controls page.
+		if ( ! self::is_page_hook( $hook, Voting_Controller::PAGE ) ) {
 			return;
 		}
 
 		wp_enqueue_style(
 			'photo-competition-manager-admin-slideshow',
 			PHOTO_COMPETITION_MANAGER_URL . 'assets/css/admin-slideshow.css',
-			array(),
+			array( 'photo-competition-manager-admin-badges' ),
 			PHOTO_COMPETITION_MANAGER_VERSION
 		);
 
