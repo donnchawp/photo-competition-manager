@@ -161,6 +161,28 @@ class Slideshow_Shortcode_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'photocomp-image', $html );
 	}
 
+	/**
+	 * WordPress loads its icon font only for people who are logged in, so other
+	 * visitors saw an empty circle for the X button (#479).
+	 */
+	public function test_a_visitors_page_loads_the_icon_on_the_exit_button(): void {
+		$this->write_entry_files( $this->add_entry() );
+		wp_set_current_user( 0 );
+		$GLOBALS['wp_styles'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Start with nothing loaded.
+
+		$html   = $this->shortcode->render(
+			array(
+				'competition' => 'slideshow-comp',
+				'category'    => 'colour',
+			)
+		);
+		$styles = get_echo( array( wp_styles(), 'do_items' ) );
+
+		$GLOBALS['wp_styles'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Drop what this test loaded.
+		$this->assertStringContainsString( 'dashicons-no-alt', $html );
+		$this->assertMatchesRegularExpression( '#/dashicons(\.min)?\.css#', $styles );
+	}
+
 	public function test_a_finalised_slideshow_counts_by_run_position_gaps_included(): void {
 		$images = new Images_Repository();
 		$folder = wp_upload_dir()['basedir'] . '/competitions/slideshow-comp/colour';
