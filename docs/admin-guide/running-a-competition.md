@@ -155,7 +155,7 @@ This is the routine when members vote in the room, with the password or emailed 
 4. **Close Voting**. Click **Close Voting**. Votes for the category are locked in.
 5. **Critique**. Click **Start Critique ▶** for a slideshow to discuss each image. Its duration defaults to 0, so you move on with Space or the arrow keys. When you're done, click **Continue →**. The category is finished.
 
-Then click the next category's tab and do the same. Only one category takes votes at a time, so close one before you open the next.
+Then click the button under the finished steps, such as **Go to Mono**, or the next category's tab, and do the same. Only one category takes votes at a time, so close one before you open the next.
 
 During any slideshow: Space pauses and resumes (or moves on when the duration is 0), the arrow keys move back and forward, Escape stops it. **Pause**, **Resume** and **Stop Slideshow** buttons are on screen too. Stopping a slideshow doesn't move the category on; only **Continue →** does.
 
