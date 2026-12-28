@@ -252,6 +252,18 @@ class Email_Service_Test extends WP_UnitTestCase {
 	 * Text tag values are HTML-escaped and link tag values URL-escaped.
 	 */
 	public function test_tag_values_are_escaped_for_their_type() {
+		// The default email doesn't use {voting_page}.
+		update_option(
+			'photo_comp_email_templates',
+			array(
+				'upload_reminder' => array(
+					'enabled' => true,
+					'subject' => 'Upload',
+					'body'    => '<p>Hi {member_name},</p><p><a href="{upload_link}">Upload</a> <a href="{voting_page}">Vote</a></p>',
+				),
+			)
+		);
+
 		$this->service->send(
 			'upload_reminder',
 			$this->member( 'Seán & <Co>' ),
@@ -266,7 +278,7 @@ class Email_Service_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Hi Seán &amp; &lt;Co&gt;,', $message );
 		$this->assertStringContainsString( 'href="https://example.org/upload/?a=1&#038;b=script"', $message );
 		$this->assertStringNotContainsString( '<script>', $message );
-		$this->assertStringNotContainsString( 'javascript:', $message );
+		$this->assertStringContainsString( '<a href="">Vote</a>', $message );
 	}
 
 	/**
