@@ -759,19 +759,24 @@
 	padding-bottom: 5rem;
 }
 
-.slideshow-judges {
+/* The last-image message takes the judges' place, between the total and the buttons */
+.slideshow-judges,
+.slideshow-live-over {
 	position: absolute;
 	bottom: 20px;
 	left: 50%;
 	transform: translateX(-50%);
+	color: #fff;
+	font-weight: 600;
+}
+
+.slideshow-judges {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 0.75rem;
 	max-width: 60%;
-	color: #fff;
 	font-size: 1.25rem;
-	font-weight: 600;
 }
 
 .slideshow-judge {
@@ -786,15 +791,14 @@
 	color: #fff;
 }
 
-/* In the band above the image, where it fits however many judges there are */
 .slideshow-live-over {
-	position: absolute;
-	top: 14px;
-	left: 0;
-	right: 0;
-	color: #fff;
-	font-size: 1.25rem;
-	font-weight: 600;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: 44%;
+	padding: 0.5rem 1rem;
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.8);
+	font-size: 1.5rem;
 	line-height: 1.2;
 	text-align: center;
 	pointer-events: none;

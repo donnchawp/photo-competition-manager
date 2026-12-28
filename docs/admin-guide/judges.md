@@ -134,7 +134,7 @@ On the night:
 3. Under **Judge Live**, set **Show each total for:** in seconds, then click **Start Slideshow**.
 4. Each image appears on screen and on every judge's phone. Judges tap a score. The room sees a tick against each judge number that has scored, such as "✓ Judge 1", never names or scores.
 5. Once every judge has scored, the screen shows the **Total score** for the time you set, then moves on. At 0 seconds it waits for you to press Space.
-6. After the last image the screen says "That was the last image. Press Escape to finish." Press Escape.
+6. Once every judge has scored the last image, "That was the last image. Press Escape to finish." replaces the judge numbers at the bottom of the screen. Press Escape.
 7. Click **Close Voting**. This makes the judges' scores final. There is nothing for judges to submit.
 
 ```mermaid

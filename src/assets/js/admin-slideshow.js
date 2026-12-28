@@ -476,6 +476,7 @@
 
 				if (!data) {
 					this.$judges.text(photoCompetitionManagerSlideshow.strings.reconnecting);
+					this.showLiveOver(false);
 				} else if (!data.on_ballot) {
 					this.dropLiveImage();
 					return;
@@ -484,6 +485,8 @@
 						live.isLeaving = false;
 					}
 					this.showLiveScoring(data);
+					// Images come in run order, not by number, so nothing else says this was the last.
+					this.showLiveOver(this.isLiveOver());
 
 					if (live.isLeaving && isClosing) {
 						this.showImage(this.indexAfter(this.currentIndex), true);
@@ -516,8 +519,6 @@
 			}
 			this.live.total = data.total;
 			this.$liveTotal.toggle(data.total !== null).find('.live-total').text(data.total);
-			// Images come in run order, not by number, so nothing else says this was the last.
-			this.$liveOver.toggle(this.isLiveOver());
 
 			// A total that changes is shown for its full time again.
 			if (this.meterRenderer) this.meterRenderer.reset();
@@ -536,6 +537,14 @@
 				return;
 			}
 			this.showImage(Math.min(this.currentIndex, this.images.length - 1), true);
+		}
+
+		/**
+		 * Put the last-image message where the judges are, since that's where people look, or bring the judges back.
+		 */
+		showLiveOver(isOver) {
+			this.$liveOver.toggle(isOver);
+			this.$judges.toggle(!isOver);
 		}
 
 		/**
@@ -644,7 +653,7 @@
 			this.$display.removeClass('is-live');
 			this.$judges.empty();
 			this.$liveTotal.hide();
-			this.$liveOver.hide();
+			this.showLiveOver(false);
 		}
 
 		showImage(index, shouldAutoAdvance = false) {
@@ -729,7 +738,7 @@
 			this.showCritiques(image.critiques || []);
 
 			this.$liveTotal.hide();
-			this.$liveOver.hide();
+			this.showLiveOver(false);
 			if (this.live) {
 				this.live.total = null;
 				this.live.image = image;
