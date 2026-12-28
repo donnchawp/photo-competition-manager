@@ -462,6 +462,95 @@ class Voting_Controller_Render_Test extends Admin_Controller_Test_Case {
 	}
 
 	/**
+	 * A finished category's steps are all crossed out, so the page says which category to do next (#482).
+	 *
+	 * @dataProvider next_category_cases
+	 * @param array<string, string> $stages Each category's stage.
+	 * @param string                $on     The category the page shows.
+	 * @param string                $next   The category it should lead to, or '' for none.
+	 */
+	public function test_a_finished_category_leads_to_the_next_one( array $stages, string $on, string $next ): void {
+		$categories = array();
+		foreach ( array_keys( $stages ) as $slug ) {
+			$categories[] = array(
+				'slug'  => $slug,
+				'label' => ucfirst( $slug ),
+			);
+		}
+		$comp_id = $this->seed_competition( $categories );
+		foreach ( array_keys( $stages ) as $slug ) {
+			Entry_Fixtures::insert_scored_entry( $comp_id, $slug, 'Ada ' . $slug, 'beginner', array( 9 ) );
+		}
+		$this->competitions->save_workflow(
+			$comp_id,
+			array(
+				'uploads_closed' => true,
+				'stages'         => $stages,
+			)
+		);
+
+		$_GET['focus'] = $comp_id . '_' . $on;
+		$html          = $this->render_html();
+		unset( $_GET['focus'] );
+
+		$links = '//a[starts-with( normalize-space(), "Go to " )]';
+		if ( '' === $next ) {
+			$this->assertSame( 0, $this->count_matching( $html, $links ) );
+			return;
+		}
+		$this->assertSame( 1, $this->count_matching( $html, $links ) );
+		$this->assertSame( 1, $this->count_matching( $html, '//a[normalize-space() = "Go to ' . ucfirst( $next ) . '"][contains( @href, "focus=' . $comp_id . '_' . $next . '" )]' ) );
+	}
+
+	/**
+	 * Cases for test_a_finished_category_leads_to_the_next_one().
+	 *
+	 * @return array<string, array{array<string, string>, string, string}>
+	 */
+	public function next_category_cases(): array {
+		$new    = Competition_Workflow::STAGE_NOT_STARTED;
+		$voting = Competition_Workflow::STAGE_VOTING;
+		$done   = Competition_Workflow::STAGE_DONE;
+
+		return array(
+			'the first unfinished one, though an earlier tab' => array(
+				array(
+					'colour' => $new,
+					'mono'   => $done,
+					'nature' => $new,
+				),
+				'mono',
+				'colour',
+			),
+			'the one with voting open comes first' => array(
+				array(
+					'colour' => $done,
+					'mono'   => $new,
+					'nature' => $voting,
+				),
+				'colour',
+				'nature',
+			),
+			'not while it has steps left'          => array(
+				array(
+					'colour' => Competition_Workflow::STAGE_CRITIQUE,
+					'mono'   => $new,
+				),
+				'colour',
+				'',
+			),
+			'not once every category is done'      => array(
+				array(
+					'colour' => $done,
+					'mono'   => $done,
+				),
+				'colour',
+				'',
+			),
+		);
+	}
+
+	/**
 	 * Every slideshow asks for a category's images the same way, so a Critique button says it's one.
 	 */
 	public function test_only_critique_buttons_ask_for_what_judges_wrote(): void {

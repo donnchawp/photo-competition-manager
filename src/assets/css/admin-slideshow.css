@@ -419,6 +419,15 @@
 	margin-bottom: 4px;
 }
 
+.photo-comp-next-category {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 16px;
+	padding-bottom: 6px;
+	padding-top: 6px;
+}
+
 .step-indicator {
 	flex-shrink: 0;
 }

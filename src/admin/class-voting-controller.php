@@ -743,14 +743,8 @@ class Voting_Controller {
 		}
 
 		// Check completion: all categories must have completed critique (step 6).
-		$all_complete = true;
-		foreach ( $all_categories as $cat_data ) {
-			$step = $cat_data['current_step'] ?? 1;
-			if ( $step < 6 ) {
-				$all_complete = false;
-				break;
-			}
-		}
+		$next_category = $this->next_category( $all_categories, $open_here );
+		$all_complete  = empty( $next_category );
 
 		if ( $all_complete && ! $voting_open_globally ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
@@ -760,7 +754,7 @@ class Voting_Controller {
 			echo $this->render_competition_steps( $active_competition, $all_categories, $active_settings, $open_here );
 		} else {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted pre-escaped partial HTML.
-			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ) );
+			echo $this->render_workflow_steps( $active_category_data, $active_settings, count( $all_categories ), $next_category );
 		}
 
 		// Not when several categories take votes at once: there would be a panel for each.
@@ -1084,6 +1078,26 @@ class Voting_Controller {
 	}
 
 	/**
+	 * The category to do next: the one taking votes, or else the first with steps left.
+	 *
+	 * @since 0.8.0
+	 *
+	 * @param array              $all_categories The categories with entries, as render() builds them.
+	 * @param array<int, string> $open           Slugs of the competition's categories taking votes.
+	 * @return array One of $all_categories, or empty when every category is done.
+	 */
+	private function next_category( array $all_categories, array $open ): array {
+		$unfinished = array_values( array_filter( $all_categories, fn( $cat_data ) => $cat_data['current_step'] < 6 ) );
+		foreach ( $unfinished as $cat_data ) {
+			if ( in_array( $cat_data['category']['slug'] ?? '', $open, true ) ) {
+				return $cat_data;
+			}
+		}
+
+		return $unfinished[0] ?? array();
+	}
+
+	/**
 	 * Render the workflow steps for a category inside a postbox.
 	 *
 	 * @since 0.7.0 A competition that skips the preview starts at Open Voting.
@@ -1091,9 +1105,10 @@ class Voting_Controller {
 	 * @param array $category_data    Category data array with competition, settings, etc.
 	 * @param array $settings         The competition's settings.
 	 * @param int   $total_categories Total number of categories (for single-category heading).
+	 * @param array $next_category    The category to do next, as next_category() returns it, for when this one is done.
 	 * @return string
 	 */
-	private function render_workflow_steps( array $category_data, array $settings, int $total_categories = 1 ): string {
+	private function render_workflow_steps( array $category_data, array $settings, int $total_categories, array $next_category ): string {
 		$competition    = $category_data['competition'];
 		$category       = $category_data['category'];
 		$image_count    = $category_data['image_count'];
@@ -1252,6 +1267,7 @@ class Voting_Controller {
 				'comp_id'          => $comp_id,
 				'prereq_refusal'   => $prereq_refusal,
 				'total_categories' => $total_categories,
+				'next_category'    => $current_step >= 6 ? $next_category : array(),
 				'open_voting_hint' => $open_voting_hint,
 				'voting_open_here' => $voting_open_here,
 				'open_voting_url'  => $open_voting_url,

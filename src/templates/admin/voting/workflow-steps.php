@@ -4,6 +4,7 @@
  *
  * Reads $data keys: comp_id, category_slug, category_label,
  * total_categories, image_count, prereq_refusal, current_step,
+ * next_category (as in all_categories, empty unless this one is done and another isn't),
  * steps (keyed by the step number the workflow knows them by; one with a
  * duration and start_label offers a slideshow, a live one leads the judges, and one
  * with critiques shows what the judges wrote), open_voting_hint, voting_open_here,
@@ -143,6 +144,39 @@ $position = 0; // The number shown, which counts only the steps listed.
 						</div>
 					<?php endforeach; ?>
 				</div>
+
+				<?php if ( ! empty( $data['next_category'] ) ) : ?>
+					<?php
+					$next_label = $data['next_category']['category']['label'] ?? '';
+					$next_url   = add_query_arg(
+						array(
+							'page'  => 'photo-competition-manager-voting',
+							'focus' => $data['next_category']['key'],
+						),
+						admin_url( 'admin.php' )
+					);
+					?>
+					<div class="notice notice-success inline photo-comp-next-category">
+						<p>
+							<strong>
+								<?php
+								/* translators: %s: category name */
+								echo esc_html( sprintf( __( '%s is done.', 'photo-competition-manager' ), $data['category_label'] ) );
+								?>
+							</strong>
+							<?php
+							/* translators: %s: category name */
+							echo esc_html( sprintf( __( 'Next up: %s.', 'photo-competition-manager' ), $next_label ) );
+							?>
+						</p>
+						<a class="button button-primary" href="<?php echo esc_url( $next_url ); ?>">
+							<?php
+							/* translators: %s: category name */
+							echo esc_html( sprintf( __( 'Go to %s', 'photo-competition-manager' ), $next_label ) );
+							?>
+						</a>
+					</div>
+				<?php endif; ?>
 			</div>
 		</div>
 		<?php
