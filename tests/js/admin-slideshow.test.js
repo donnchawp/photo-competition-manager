@@ -504,6 +504,42 @@ describe( 'the live judging slideshow', () => {
 		expect( isPlaying() ).toBe( false );
 	} );
 
+	// Everyone watches the judges' labels, so the message goes where they were (#483).
+	it( 'swaps the judges for the last-image message, until it goes back an image', async () => {
+		const isShown = ( selector ) => 'none' !== document.querySelector( selector ).style.display;
+		const onScreen = () => [ '.slideshow-judges', '.slideshow-live-over' ].filter( isShown );
+		scores = { 1: [ 1, 1 ], 2: [ 2, 2 ], 3: [ 3, null ] };
+		await playLive( { from: 2 } );
+		expect( onScreen() ).toEqual( [ '.slideshow-judges' ] );
+
+		scores[ 3 ] = [ 3, 3 ];
+		await seconds( 1 );
+		expect( onScreen() ).toEqual( [ '.slideshow-live-over' ] );
+		await seconds( 5 );
+		expect( onScreen() ).toEqual( [ '.slideshow-live-over' ] );
+
+		press( 'ArrowLeft' );
+		await seconds( 0 );
+		expect( onScreen() ).toEqual( [ '.slideshow-judges' ] );
+	} );
+
+	it( 'says the connection dropped in place of the last-image message, until it is back', async () => {
+		const isShown = ( selector ) => 'none' !== document.querySelector( selector ).style.display;
+		scores = { 1: [ 1, 1 ], 2: [ 2, 2 ], 3: [ 3, 3 ] };
+		await playLive( { from: 2 } );
+		expect( isShown( '.slideshow-live-over' ) ).toBe( true );
+
+		offline = true;
+		await seconds( 1 );
+		expect( isShown( '.slideshow-judges' ) ).toBe( true );
+		expect( isShown( '.slideshow-live-over' ) ).toBe( false );
+
+		offline = false;
+		await seconds( 1 );
+		expect( isShown( '.slideshow-judges' ) ).toBe( false );
+		expect( isShown( '.slideshow-live-over' ) ).toBe( true );
+	} );
+
 	it( 'brings the judges\' progress on the page up to date when it stops', async () => {
 		window.jQuery.ajax = () => window.jQuery.Deferred().resolve( '<div><div class="photo-comp-judges-progress"><p>2 of 3 scored</p></div></div>' ).promise();
 		await playLive();
