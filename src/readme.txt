@@ -12,7 +12,7 @@ Complete photography club competition platform. Handle submissions, member votin
 
 == Description ==
 
-Photo Competition Manager provides everything photography clubs need to run professional competitions online:
+Photo Competition Manager provides everything photography clubs need to run professional competitions online. See the [plugin's website](https://photocompetitionmanager.wordpress.com/) for an overview, and how it [compares with the alternatives](https://photocompetitionmanager.wordpress.com/compare/).
 
 **Core Features**
 
