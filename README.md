@@ -1,6 +1,6 @@
 # Photo Competition Manager
 
-WordPress plugin that helps photography clubs run recurring competitions, collect submissions, and manage voting.
+WordPress plugin that helps photography clubs run recurring competitions, collect submissions, and manage voting. See [photocompetitionmanager.wordpress.com](https://photocompetitionmanager.wordpress.com/) for an overview and a comparison with the alternatives.
 
 Install it from the [WordPress.org plugin directory](https://wordpress.org/plugins/photo-competition-manager/). The plugin page has a Live Preview button that opens the latest release in WordPress Playground. The button below runs the development version instead.
 
