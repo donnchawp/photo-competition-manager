@@ -2,6 +2,8 @@
 
 The full history of Photo Competition Manager releases. readme.txt carries the latest release only.
 
+= 0.9.0 (unreleased) =
+
 = 0.8.0 =
 * **Before you upgrade**
   * The update runs three database upgrades (versions 20 to 22). The first adds an empty table for judges' unsubmitted scores. The second numbers the judges already chosen for each competition, in the order they were added. The third adds empty columns for judges' critiques to the votes and unsubmitted scores. Existing votes don't change
